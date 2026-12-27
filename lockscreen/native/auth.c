@@ -15,12 +15,6 @@
 #include <sys/resource.h>
 #include <errno.h>
 
-static bool service_exists(void){
- // Require the explicit system-admin service. Never allow PAM's implicit "other" fallback.
- int fd=open("/etc/pam.d/sangui-lock",O_RDONLY|O_CLOEXEC|O_NOFOLLOW);if(fd<0)return false;
- struct stat st;bool ok=!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_uid==0&&!(st.st_mode&(S_IWGRP|S_IWOTH))&&st.st_size>0;
- close(fd);return ok;
-}
 struct conversation {const char*password;bool used;};
 static int ask(int n,const struct pam_message**msg,struct pam_response**resp,void*data){
  struct conversation*c=data;if(n<1||n>PAM_MAX_NUM_MSG||!msg||!resp)return PAM_CONV_ERR;
@@ -37,12 +31,12 @@ static int ask(int n,const struct pam_message**msg,struct pam_response**resp,voi
  reject:for(int i=0;i<n;i++)if(r[i].resp){explicit_bzero(r[i].resp,strlen(r[i].resp));free(r[i].resp);}free(r);return PAM_CONV_ERR;
 }
 static bool authenticate(const char*user,struct lock_secret*s){
- if(!s->len)return false;
+ if(!s->len||pulse_lock_policy_status()!=LOCK_PAM_READY)return false;
  struct conversation data={s->bytes,false};struct pam_conv conv={ask,&data};pam_handle_t*handle=NULL;
  int rc=pam_start("sangui-lock",user,&conv,&handle);if(rc!=PAM_SUCCESS)return false;
  rc=pam_authenticate(handle,PAM_DISALLOW_NULL_AUTHTOK);if(rc==PAM_SUCCESS&&!data.used)rc=PAM_AUTH_ERR;
  if(rc==PAM_SUCCESS)rc=pam_acct_mgmt(handle,0);
- int end=pam_end(handle,rc);return rc==PAM_SUCCESS&&end==PAM_SUCCESS;
+ int end=pam_end(handle,rc);return rc==PAM_SUCCESS&&end==PAM_SUCCESS&&pulse_lock_policy_status()==LOCK_PAM_READY;
 }
 static bool read_full(int fd,void*p,size_t n){char*b=p;while(n){ssize_t t=read(fd,b,n);if(t<0&&errno==EINTR)continue;if(t<=0)return false;b+=t;n-=(size_t)t;}return true;}
 static bool write_full(int fd,const void*p,size_t n){const char*b=p;while(n){ssize_t t=write(fd,b,n);if(t<0&&errno==EINTR)continue;if(t<=0)return false;b+=t;n-=(size_t)t;}return true;}
@@ -58,7 +52,7 @@ static void worker(int in,int out,const char*user){
 int lock_auth_start(struct lock_auth*a){
  *a=(struct lock_auth){.tx=-1,.rx=-1,.pid=-1};
  if(!getuid()||getuid()!=geteuid()||getgid()!=getegid())return -1;
-if(!service_exists())return -1;
+ if(pulse_lock_policy_status()!=LOCK_PAM_READY)return -1;
  struct passwd pw,*result;char buf[16384];if(getpwuid_r(getuid(),&pw,buf,sizeof buf,&result)||!result||!pw.pw_name)return -1;
  if(prctl(PR_SET_DUMPABLE,0L,0L,0L,0L)<0)return -1;
  struct rlimit rl={0,0};if(setrlimit(RLIMIT_CORE,&rl)<0)return -1;

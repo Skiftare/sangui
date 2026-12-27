@@ -9,6 +9,10 @@ void lock_secret_clear(struct lock_secret*);
 bool lock_secret_append(struct lock_secret*,const char*,size_t);
 void lock_secret_backspace(struct lock_secret*);
 int lock_secret_count(const struct lock_secret*);
+enum {LOCK_PAM_READY,LOCK_PAM_MISSING,LOCK_PAM_UNTRUSTED};
+bool lock_auth_trusted_metadata(mode_t,uid_t,off_t);
+int lock_auth_check_service(const char*);
+int pulse_lock_policy_status(void);
 struct lock_auth {int tx,rx;pid_t pid;bool pending;};
 int lock_auth_start(struct lock_auth*); // requires existing administrative PAM service
 int lock_auth_send(struct lock_auth*,struct lock_secret*); // always clears original

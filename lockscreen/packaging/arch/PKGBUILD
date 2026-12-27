@@ -1,0 +1,16 @@
+pkgname=sangui-lock-pam
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Dedicated PAM service for the Sangui session locker'
+arch=('any')
+url='https://github.com/sw1ftin/sangui'
+license=('WTFPL')
+depends=('pam' 'pambase' 'util-linux')
+backup=('etc/pam.d/sangui-lock')
+source=('sangui-lock.pam' 'LICENSE')
+sha256sums=('2e6621218c279030a962e151a189dc21c9bbfa8d480db64b95245535fc72c382' '96f17857f3eb28a7d93dad930bc099a3cb65a9a2afb37069bfd1ba5ec5964389')
+
+package() {
+  install -Dm644 "$srcdir/sangui-lock.pam" "$pkgdir/etc/pam.d/sangui-lock"
+  install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

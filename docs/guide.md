@@ -374,9 +374,12 @@ A missing list entry means the application has not registered an SNI item, not t
 The separate [locker](../lockscreen/README.md) is not built or enabled by the default shell install. It requires the system PAM development package, a compositor supporting `ext-session-lock-v1`, an administrator-reviewed local PAM service, and a tested recovery path.
 
 ```sh
+# Arch/CachyOS: package-managed PAM service, normal user, prompts before install
+./lockscreen/install-pam-arch.sh
 (cd lockscreen && blood build --release -o ../sangui-lock)
 install -Dm755 sangui-lock "$HOME/.local/bin/sangui-lock"
+sangui-lock --test-auth
 sangui lock --check
 ```
 
-Only after reviewing the separate [security and verification guidance](../lockscreen/README.md#secure-lock-experimental) and testing in a disposable session, invoke `sangui lock`. The optional Lock tab manages the shared `[lockscreen]` configuration and lets you enable a Start action after the prerequisite check. No default lock binding, no PAM writes, no automatic lock or fallback overlay. Actual PAM password authentication and a real compositor lock have not been verified.
+Only after a successful explicit auth probe, reviewing the separate [security and verification guidance](../lockscreen/README.md#secure-lock-experimental) and testing in a disposable session, invoke `sangui lock`. The optional Lock tab manages the shared `[lockscreen]` configuration and lets you enable a Start action after the prerequisite check. No default lock binding, no runtime PAM writes, no automatic lock or fallback overlay. The optional Arch package refuses an existing service; other distributions require administrator-reviewed policy. Actual PAM password authentication and a real compositor lock have not been verified.

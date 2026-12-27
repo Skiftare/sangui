@@ -92,12 +92,15 @@ Settings persist in `$XDG_CONFIG_HOME/sangui/config.ini` (usually `~/.config/san
 The locker is not built or enabled by the main install. It requires `pam`, a compositor supporting `ext-session-lock-v1`, an administrator-reviewed `/etc/pam.d/sangui-lock` and a tested recovery path.
 
 ```sh
+# Arch/CachyOS: optional dedicated PAM package, normal user, prompts before install
+./lockscreen/install-pam-arch.sh
 (cd lockscreen && blood build --release -o ../sangui-lock)
 install -Dm755 sangui-lock "$HOME/.local/bin/sangui-lock"
+sangui-lock --test-auth
 sangui lock --check
 ```
 
-Preflight does not test password authentication. No default lock binding, automatic PAM changes or insecure fallback. Read the [locker safety guidance](lockscreen/README.md#secure-lock-experimental) and test in a disposable session before `sangui lock`. Real PAM authentication and live compositor lock have not yet been verified.
+The explicit auth probe tests one local password without locking; preflight checks prerequisites. The PAM package refuses to overwrite an existing service. No default lock binding, runtime PAM changes or insecure fallback. Read the [locker safety guidance](lockscreen/README.md#secure-lock-experimental) and test in a disposable session before `sangui lock`. Real PAM authentication and live compositor lock have not yet been verified.
 
 ## Documentation
 

@@ -16,6 +16,8 @@ priv extern service LockHost {
  fn text(h:u64,t:[u8],x:i32,y:i32,w:i32,ht:i32,sz:i32,bold:i32,c:u32,align:i32) = "pulse_lock_text"
  fn field(h:u64,x:i32,y:i32,w:i32,ht:i32,fill:u32,edge:u32,ink:u32,count:i32) = "pulse_lock_field"
  fn save(h:u64,path:[u8])->i32 = "pulse_lock_save"
+ fn auth_probe()->i32 = "pulse_lock_auth_probe"
+ fn policy_status()->i32 = "pulse_lock_policy_status"
  fn live_prepare()->i32 = "pulse_lock_live_prepare"
  fn live_preflight()->i32 = "pulse_lock_live_preflight"
  fn live_open()->i32 = "pulse_lock_live_open"
@@ -69,10 +71,27 @@ priv fn live_label(date:i32)->str needs {LockHost} {
  if n<=0||n>128 {return ""}
  std.text.from_utf8_lossy(buf.view_of()[0..n.to_u64()])
 }
+priv fn report_auth_unavailable() needs {std.sys.Stdio,LockHost} {
+ let status=LockHost.policy_status()
+ if status==1 {std.sys.Stdio.eprintln("sangui-lock: secure lock unavailable: /etc/pam.d/sangui-lock is missing. On Arch/CachyOS run lockscreen/install-pam-arch.sh as your normal user.")}
+ else if status==2 {std.sys.Stdio.eprintln("sangui-lock: secure lock unavailable: /etc/pam.d/sangui-lock is untrusted (must be a nonempty root-owned regular file, not a symlink or group/world writable). It was not changed.")}
+ else {std.sys.Stdio.eprintln("sangui-lock: secure lock unavailable: PAM worker or secret memory protection could not initialize.")}
+}
+priv fn test_auth()->u8 needs {std.sys.Stdio,LockHost} {
+ let result=LockHost.auth_probe()
+ if result==0 {std.sys.Stdio.eprintln("sangui-lock: authentication accepted. No session was locked.");return 0u8}
+ if result==1 {std.sys.Stdio.eprintln("sangui-lock: authentication rejected. System lockout policy may count this failure; no retry was attempted.");return 1u8}
+ if result==2 {report_auth_unavailable()}
+ else if result==3 {std.sys.Stdio.eprintln("sangui-lock: authentication test requires a foreground terminal; no password was requested.")}
+ else if result==4 {std.sys.Stdio.eprintln("sangui-lock: authentication test cancelled or invalid input; no password submitted.")}
+ else {std.sys.Stdio.eprintln("sangui-lock: authentication worker or terminal failed; no session was locked.")}
+ 2u8
+}
 priv fn live(check_only:bool) -> u8 needs {std.sys.Stdio,LockHost} {
  defer LockHost.live_close()
- if LockHost.live_prepare()!=0||LockHost.live_preflight()!=0 {
-    std.sys.Stdio.eprintln("sangui-lock: secure lock unavailable (requires a trusted local sangui-lock PAM service, keyboard and ext-session-lock-v1 compositor)")
+ if LockHost.live_prepare()!=0 {report_auth_unavailable();return 2u8}
+ if LockHost.live_preflight()!=0 {
+    std.sys.Stdio.eprintln("sangui-lock: secure lock unavailable (requires a working keyboard and ext-session-lock-v1 compositor)")
     return 2u8
  }
  if check_only {std.sys.Stdio.eprintln("sangui-lock: prerequisites present (no lock or PAM authentication requested)");return 0u8}
@@ -98,9 +117,10 @@ priv fn live(check_only:bool) -> u8 needs {std.sys.Stdio,LockHost} {
 }
 priv fn run() -> u8 needs {std.sys.Env,std.sys.Stdio,LockHost} {
  let args=std.os.args()
+ if args.len()==1&&args[0]=="--test-auth" {return test_auth()}
  if args.len()==1&&(args[0]=="--lock"||args[0]=="--check") {return live(args[0]=="--check")}
  if args.len()!=6||args[0]!="--preview" {
-    std.sys.Stdio.eprintln("sangui-lock: use --lock for secure session lock, or preview: sangui-lock --preview WIDTH HEIGHT SCALE idle|typing|caps|checking|error PATH")
+    std.sys.Stdio.eprintln("sangui-lock: use --test-auth to test one password without locking, --check for prerequisites, --lock for secure session lock, or preview: sangui-lock --preview WIDTH HEIGHT SCALE idle|typing|caps|checking|error PATH")
     return 2u8
  }
  let w=LockHost.parse_int(std.bytes.of_str(args[1]));let h=LockHost.parse_int(std.bytes.of_str(args[2]));let s=LockHost.parse_int(std.bytes.of_str(args[3]))

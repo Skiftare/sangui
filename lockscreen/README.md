@@ -35,15 +35,28 @@ duration=140
 
 ## Secure lock (experimental)
 
+For Arch Linux and CachyOS, the repository supplies a small package that owns the dedicated PAM policy. Run these from the repository root as the **normal user**, not with sudo:
+
 ```sh
-../sangui-lock --check  # prerequisite inspection only; no lock and no password attempt
-# Explicit live invocation only after administrative policy and recovery testing:
-../sangui-lock --lock
+./lockscreen/install-pam-arch.sh
+(cd lockscreen && blood build --release -o ../sangui-lock)
+./sangui-lock --test-auth
+./sangui-lock --check
 ```
 
-**Do not switch your everyday session to this experimental locker before testing a disposable session and establishing a compositor recovery path.** A conforming compositor retains the lock on client failure, possibly requiring recovery or a new login. No real compositor or real PAM password verification was performed in the development cloud. The application does not install or change PAM policies; `--check` does not validate password authentication or policy contents.
+The first command builds `sangui-lock-pam` with `makepkg` and uses the ordinary pacman confirmation to install it. No hand editing of PAM files is necessary. It installs only the dedicated `/etc/pam.d/sangui-lock` service and license, with package ownership and a backup entry. It uses `auth include login` and `account include login`, preserving the system's normal administrator-configured local authentication and account policy. The installer refuses an existing service (including a dangling symlink), an untrusted/missing login service, root execution, or an unsupported distro. It does not modify existing files or pass `--overwrite`/`--noconfirm`; package conflict checks also protect against an unexpected existing file. On an already installed custom service, stop and review the service rather than replacing it.
 
-The secure path requires an unprivileged process, working memory locking, a usable Wayland keyboard and `ext-session-lock-v1`, plus a nonempty regular administrator-owned `/etc/pam.d/sangui-lock` service file (not group/world writable, not a symlink). An administrator/package maintainer must supply and review that service using the distro's trusted local password/account policy. Do not copy a random online PAM file, use `pam_permit`, or run/setuid the locker as root. There is no implicit PAM `other` fallback. The supported flow is one non-empty local password prompt; fingerprint, multiple authentication prompts, MFA, password renewal and compose/IME handling are not implemented. The application uses no network for credentials; the PAM stack itself is administrator-controlled, so use an appropriate local-only policy. No actual password test is run by automated tests.
+`--test-auth` performs **one correct local password attempt** through the same PAM worker as the locker, using the foreground controlling terminal with echo disabled. It never requests a Wayland connection or lock, reads no password from stdin, arguments or environment, and makes no password file or history entry. Enter your own correct password once; a failure may count toward your system's normal lockout policy, so do not retry repeatedly. Ctrl+C cancels the input. Exit code 0 means accepted; 1 means PAM rejected; 2 means unavailable/cancelled or the worker/terminal failed. If the test fails, do not enable the locker. The probe checks functionality, not the security of an arbitrary administrator-supplied PAM policy.
+
+`--check` checks prerequisites without authentication or locking. After both checks succeed, test in a disposable session with a recovery path before enabling the binding:
+
+```sh
+./sangui-lock --lock
+```
+
+**Do not switch your everyday session to this experimental locker before testing a disposable session and establishing a compositor recovery path.** A conforming compositor retains the lock on client failure, possibly requiring recovery or a new login. No real compositor or real PAM password verification was performed in the development cloud. The application does not install or change PAM policies at runtime; `--check` does not validate password authentication or policy contents. Installation is always a separate user-invoked package-manager step.
+
+The secure path requires an unprivileged process, working memory locking, a usable Wayland keyboard and `ext-session-lock-v1`, plus a nonempty regular administrator-owned `/etc/pam.d/sangui-lock` service file (not group/world writable, not a symlink). The packaged Arch/CachyOS service includes the system login authentication and account policy without replacing it. On other distributions, an administrator/package maintainer must supply and review an appropriate service using the distro's trusted local password/account policy. Do not copy a random online PAM file, use `pam_permit`, or run/setuid the locker as root. There is no implicit PAM `other` fallback. The supported flow is one non-empty local password prompt; fingerprint, multiple authentication prompts, MFA, password renewal and compose/IME handling are not implemented. The application uses no network for credentials; the PAM stack itself is administrator-controlled, so use an appropriate local-only policy. Automated tests only submit fixture credentials to a separately linked mock worker; no actual password is tested.
 
 The compositor creates opaque coverage for every output before its `locked` event. Password input is ignored before that event. A private worker receives only one bounded transient UTF-8 secret at a time; the parent clears its memory after submission and the worker clears its copy after PAM returns. The process disables dumps, uses locked memory for primary secret buffers, clears on Escape, keyboard leave and backspace, and never stores or logs passwords. PAM's internal copies and administrative logging are managed by PAM itself. Enter submits, Backspace deletes one codepoint, Ctrl+U/Escape clears. The right-arrow marker denotes the keyboard submission action, not a pointer button. No clipboard paste, notification content or desktop capture.
 
@@ -56,11 +69,15 @@ blood check
 blood test
 python3 tests/preview.py ../sangui-lock
 python3 tests/lifecycle.py ../sangui-lock
+python3 tests/packaging.py
+python3 tests/auth_probe.py "$(command -v blood)"
+cc -std=c17 -Wall -Wextra -Werror tests/policy_test.c native/policy.c -o /tmp/pulse-policy-test
+/tmp/pulse-policy-test
 cc -std=c17 -Wall -Wextra -Werror tests/auth_test.c native/secret.c $(pkg-config --cflags --libs glib-2.0) -o /tmp/pulse-secret-test
 /tmp/pulse-secret-test
 python3 tests/mock_protocol.py "$(command -v blood)"
 ```
 
-The final test builds a temporary fixture with a test-only auth source instead of PAM, then invokes the real Blood entry point against a private socketpair mock Wayland server. It validates `--check`, rejection, pre-lock input ignored, real SHM buffers and 2x hotplug, auth failure and worker loss holding lock, authenticated unlock and sync, and active/reduced motion callbacks. The test binary never appears in the production package or connects to an actual session.
+The package test stages files in a temporary directory instead of installing them. The PTY test checks echo restoration, a single correct/incorrect fixture password, cancellation and non-TTY refusal without Wayland. The final protocol test builds a temporary fixture with a test-only auth source instead of PAM, then invokes the real Blood entry point against a private socketpair mock Wayland server. It validates `--check`, rejection, pre-lock input ignored, real SHM buffers and 2x hotplug, auth failure and worker loss holding lock, authenticated unlock and sync, and active/reduced motion callbacks. The test binary never appears in the production package or connects to an actual session.
 
 Protocol header and C binding are generated from official wayland-protocols 1.44 `staging/ext-session-lock/ext-session-lock-v1.xml`, with wayland-scanner 1.23.1. Copyright 2021 Isaac Freund, MIT notice retained verbatim in both generated files. All project-specific implementation is original Sangui code.

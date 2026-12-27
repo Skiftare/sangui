@@ -16,6 +16,11 @@ with tempfile.TemporaryDirectory() as d:
             x=(8+slot%4*32)*scale;y=(8+slot//4*32)*scale
             tile=im.crop((x,y,x+32*scale,y+32*scale))
             assert len(tile.getcolors(tile.width*tile.height))>1,slot
+        out=Path(d)/"actions.png"
+        subprocess.run([binary,"--preview-surface","tray",str(scale),out],env=env,check=True)
+        actions=Image.open(out).convert("RGBA")
+        assert 176*scale<=actions.width<=400*scale and actions.height==176*scale
+        assert actions.getpixel((0,0))[3]==0
         out=Path(d)/"panel.png"
         subprocess.run([binary,"--preview-tray-panel",str(scale),out],env=env,check=True)
         assert Image.open(out).size==(1280*scale,40*scale)

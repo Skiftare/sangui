@@ -95,7 +95,8 @@ def main():
             x=(1920-dock_width)//2+8
             assert any(tuple(rr[y][3*z:3*z+3])==accent for y in range(10,30) for z in range(x,x+24)), (n,x)
         render(["--preview-panel","800","1","42"],"many.png",(800,40))
-        render(["--preview-surface","tray","2"],"tray2.png",(720,880))
+        target=Path(temp)/"tray2.png";subprocess.run([str(binary),"--preview-surface","tray","2",str(target)],env=env,check=True)
+        w,h,_=load_png(target);assert 352<=w<=800 and h==352,(w,h)
         render(["--preview-hover-fallback"],"hover-fallback.png",(300,72))
         # Controlled config must affect actual native rendering.
         root=Path(env["XDG_CONFIG_HOME"])/"sangui";root.mkdir(parents=True)

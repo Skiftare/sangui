@@ -82,6 +82,9 @@ priv extern service ShmHost {
     fn tray_open() = "sangui_shm_tray_open"
     fn tray_overflow(h: u64) = "sangui_shm_tray_overflow"
     fn tray_overflow_event(h: u64, event: i32) -> i32 = "sangui_shm_tray_overflow_event"
+    fn tray_menu_width() -> i32 = "sangui_shm_tray_menu_width"
+    fn tray_menu_height() -> i32 = "sangui_shm_tray_menu_height"
+    fn resize_popup(h:u64,w:i32,height:i32,left:i32) = "sangui_shm_resize_popup"
     fn tray_menu(h: u64) = "sangui_shm_tray_menu"
     fn tray_menu_event(h: u64, event: i32) -> i32 = "sangui_shm_tray_menu_event"
     fn tray_menu_close() = "sangui_shm_tray_menu_close"
@@ -210,8 +213,7 @@ priv fn draw_menu(h: u64, mode: i32) -> i32 needs { ShmHost } {
     let ready = ShmHost.begin(h)
     if ready <= 0 { return ready }
     ShmHost.fill(h, ShmHost.color(0))
-    ShmHost.background(h)
-    if mode!=6 { ShmHost.header_rule(h) }
+    if mode!=4 && mode!=6 && mode!=10 { ShmHost.background(h); ShmHost.header_rule(h) }
     if mode == 3 { ShmHost.settings(h); if ShmHost.designer_active(h)!=0 {draw_designer(h)} }
     else if mode == 4 { ShmHost.tray_menu(h) }
     else if mode == 5 { ShmHost.screenshot_menu(h) }
@@ -225,8 +227,8 @@ priv fn draw_menu(h: u64, mode: i32) -> i32 needs { ShmHost } {
 
 priv fn open_popup(h: u64, mode: i32) -> u64 needs { ShmHost } {
     let grid=fit_tray(ShmHost.tray_hidden_count(),std.num.max(48,ShmHost.width(h)-12))
-    let width: i32 = if mode == 6 {grid.width} else if mode == 1 { 620 } else if mode == 3 { 600 } else if mode == 4 || mode == 5 { 360 } else if mode == 10 && ShmHost.hover_height()==42 {180} else if mode == 8 || mode == 10 { 300 } else { 440 }
-    let height: i32 = if mode == 2 { 500 } else if mode == 4 { 440 } else if mode == 5 { 240 } else if mode == 6 { grid.height } else if mode == 8 { 232 } else if mode == 10 { ShmHost.hover_height() } else { 620 }
+    let width: i32 = if mode == 6 {grid.width} else if mode == 1 { 620 } else if mode == 3 { 600 } else if mode == 4 {ShmHost.tray_menu_width()} else if mode == 5 { 360 } else if mode == 10 && ShmHost.hover_height()==42 {180} else if mode == 8 || mode == 10 { 300 } else { 440 }
+    let height: i32 = if mode == 2 { 500 } else if mode == 4 { ShmHost.tray_menu_height() } else if mode == 5 { 240 } else if mode == 6 { grid.height } else if mode == 8 { 232 } else if mode == 10 { ShmHost.hover_height() } else { 620 }
     if ShmHost.width(h) <= 0 { return ShmHost.menu(height, mode) }
     let placement = fit_popup(ShmHost.width(h), width, ShmHost.popup_center(h, mode))
     ShmHost.menu_at(h, height, mode, placement.x, placement.width)
@@ -293,15 +295,15 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost }
         let mode: i32 = if args[1] == "start" { 1 } else if args[1] == "runner" { 2 } else if args[1] == "settings" { 3 } else if args[1] == "tray" { 4 } else if args[1] == "screenshot" { 5 } else if args[1] == "tray-overflow" { 6 } else { 0 }
         if mode == 0 { return 2u8 }
         if mode==6 {ShmHost.tray_overflow_preview()}
+        if mode==4 {ShmHost.tray_preview()}
         let grid=fit_tray(ShmHost.tray_hidden_count(),1280)
         let scale = ShmHost.parse_int(std.bytes.of_str(args[2]))
-        let w: i32 = if mode == 1 { 620 } else if mode == 2 { 440 } else if mode == 3 { 600 } else if mode == 6 { grid.width } else { 360 }
-        let height: i32 = if mode == 1 || mode == 3 { 620 } else if mode == 2 { 500 } else if mode == 4 { 440 } else if mode == 6 { grid.height } else { 240 }
+        let w: i32 = if mode == 1 { 620 } else if mode == 2 { 440 } else if mode == 3 { 600 } else if mode == 6 { grid.width } else if mode==4 {ShmHost.tray_menu_width()} else { 360 }
+        let height: i32 = if mode == 1 || mode == 3 { 620 } else if mode == 2 { 500 } else if mode == 4 { ShmHost.tray_menu_height() } else if mode == 6 { grid.height } else { 240 }
         let preview = ShmHost.preview_scaled(w, height, scale)
         if preview == 0 { return 2u8 }
         defer ShmHost.close(preview)
         ShmHost.mode(preview, mode)
-        if mode == 4 { ShmHost.tray_preview() }
         defer ShmHost.tray_close()
         if draw_menu(preview, mode) != 1 || ShmHost.save(preview, std.bytes.of_str(args[3])) != 0 { return 2u8 }
         return 0u8
@@ -525,6 +527,10 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost }
                     else if settings == 0 { settings = open_popup(h, 3); settings_dirty = true }
                     dirty = true
                 } else {
+                    if mode==4 && (me&12)!=0 {
+                        let p=fit_popup(ShmHost.width(h),ShmHost.tray_menu_width(),ShmHost.popup_center(h,4))
+                        ShmHost.resize_popup(menu,p.width,ShmHost.tray_menu_height(),p.x)
+                    }
                     if (mode == 3 && outcome == 1) || outcome == 3 { dirty = true; menu_dirty = true }
                     if (me & 2) != 0 || (me & 4) != 0 { menu_dirty = true }
                 }

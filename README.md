@@ -1,11 +1,13 @@
 # Sangui
 
+<img src="assets/sangui.svg" alt="Sangui" width="72">
+
 A native, customizable Wayland desktop shell written in Blood. Hyprland first; a partial Niri adapter is retained. The renderer uses Wayland shared memory and Cairo, not wgpu, Vulkan, Qt, GTK or a webview. Inspired by [RSHELL](https://github.com/krimax409/RSHELL), [Noctalia](https://noctalia.dev/shell) and [Omarchy](https://learn.omacom.io/2/the-omarchy-manual/); the source and visual assets here are independent.
 
 ## Current development build
 
 - **Panel:** bottom layer-shell bar with compact icon-only app dock, left/center/right zones, configurable modules, native workspace tabs, open Hyprland windows (click to focus), actual themed app icons, active-workspace/general layout indicator, language (full name / two letters / keyboard-layout flag), clock. Empty task lists and unavailable IPC are not replaced with dummy data. No Quit button.
-- **Start:** paged four-column application grid, live UTF-8 search including Russian physical-key fallback, XDG application icon lookup, pinned apps (right-click a card to toggle), folders from config, click or Enter to launch. Right-click does not launch. Arrows navigate; Escape backs out of folders/closes.
+- **Start:** paged four-column application grid, live UTF-8 search with Cyrillic/Latin transliteration and Russian physical-key fallback; Ctrl+Backspace deletes a word, Ctrl+A selects the query, XDG application icon lookup, pinned apps (right-click a card to toggle), folders from config, click or Enter to launch. Right-click does not launch. Arrows navigate; Escape backs out of folders/closes.
 - **Runner:** separate application list; type `>` for explicit command mode (shell-style quoting, no shell expansion/pipelines). Only Enter runs the command; typing/preview never executes.
 - **Constructor:** dedicated settings opened from Start, CLI or optional keybind, live schematic, toggleable modules, persistent drag-to-zone and reorder, separate Themes, Appearance, Language, Tray and Plugins sections. Select an installed theme to apply, cycle local menu-background images, choose language representation. `sangui reload` rereads manually edited configuration.
 - **Tray:** StatusNotifierItem/AppIndicator host, starts a watcher only if none owns the standard name; uses existing watcher otherwise. Visible and hidden groups, drag reorder and drag between groups (SNI Id based, persisted), item icon theme/pixmap, dynamic registration/removal/status, click Activate, middle SecondaryActivate, right ContextMenu or basic D-BusMenu popup (submenu, enabled/visible, toggle indicators). No XEmbed fallback. The full D-Bus protocol has not been live-tested.
@@ -140,11 +142,12 @@ Reload, then enable `notes` in the constructor. The plugin identifier is the fil
 ./sangui --preview-surface start 2 start-2x.png
 ./sangui --preview-surface tray-overflow 1 tray.png
 python3 tests/preview.py ./sangui
+cc tests/search_test.c native/search.c $(pkg-config --cflags --libs glib-2.0) -o search-test && ./search-test
 cc tests/ipc_test.c -ljson-c -o ipc-test && ./ipc-test
 cc tests/control_test.c -o control-test && ./control-test
 cc tests/config_test.c native/config.c $(pkg-config --cflags --libs glib-2.0) -o config-test && ./config-test
 cc tests/tray_test.c native/icons.c native/config.c $(pkg-config --cflags --libs gio-unix-2.0 gio-2.0 glib-2.0 gobject-2.0 cairo gdk-pixbuf-2.0) -o tray-test && ./tray-test
-cc tests/ui_test.c native/{ipc,control,config,icons,tray,screenshot,editor,ui,wlr-layer-shell-unstable-v1-protocol,xdg-shell-protocol}.c $(pkg-config --cflags --libs wayland-client cairo xkbcommon gio-unix-2.0 json-c gdk-pixbuf-2.0) -lm -o ui-test && ./ui-test
+cc tests/ui_test.c native/{ipc,control,config,icons,tray,screenshot,editor,ui,search,wlr-layer-shell-unstable-v1-protocol,xdg-shell-protocol}.c $(pkg-config --cflags --libs wayland-client cairo xkbcommon gio-unix-2.0 json-c gdk-pixbuf-2.0) -lm -o ui-test && ./ui-test
 python3 tests/mock_wayland.py ./sangui
 ```
 

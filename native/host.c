@@ -15,6 +15,7 @@
 #include "screenshot.h"
 #include "editor.h"
 #include "ui.h"
+#include "search.h"
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <fcntl.h>
@@ -82,7 +83,7 @@ struct host {
     cairo_t *cr;
     int width, height, scale, shown_scale, bar_height;
     int px, py, click_x, click_y, click_button, hover_zone, press_x, press_y, popup_x;
-    bool filter_valid;unsigned filter_revision;
+    bool filter_valid,query_selected;unsigned filter_revision;
     int last_selected;uint64_t animation_start;
     struct wl_callback *frame_callback;
     bool animating;
@@ -245,6 +246,10 @@ static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,
       s->settings_scroll+=sym==XKB_KEY_Page_Up?-11:11;if(s->settings_scroll<0)s->settings_scroll=0;if(s->settings_scroll>max)s->settings_scroll=max;s->pending|=REDRAW;return;
     }
     if(sym==XKB_KEY_Escape){if(s->mode==4&&!tray_menu_back()){s->selected=0;s->pending|=REDRAW;return;}if(s->folder[0]){s->folder[0]=0;s->selected=0;s->pending|=REDRAW;return;}s->pending|=CLOSED;return;}
+    bool search=s->mode==1||s->mode==2,ctrl=xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_CTRL,XKB_STATE_MODS_EFFECTIVE)>0;
+    bool modified=ctrl||xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_ALT,XKB_STATE_MODS_EFFECTIVE)>0||xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_LOGO,XKB_STATE_MODS_EFFECTIVE)>0;
+    if(search&&ctrl&&(sym==XKB_KEY_a||sym==XKB_KEY_A||sym==XKB_KEY_Cyrillic_ef||sym==XKB_KEY_Cyrillic_EF)){s->query_selected=!!s->query[0];s->pending|=REDRAW;return;}
+    if(modified&&!(search&&ctrl&&sym==XKB_KEY_BackSpace))return;
     if(sym==XKB_KEY_Return || sym==XKB_KEY_KP_Enter)s->keycode=1;
     else if(sym==XKB_KEY_Up)s->keycode=2;
     else if(sym==XKB_KEY_Down)s->keycode=3;
@@ -252,9 +257,9 @@ static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,
     else if(sym==XKB_KEY_Right)s->keycode=5;
     else if(sym==XKB_KEY_Tab)s->keycode=6;
     else if(sym==XKB_KEY_space&&s->mode==5)s->keycode=7;
-    else if(sym==XKB_KEY_BackSpace){size_t n=strlen(s->query);if(n){char*prev=g_utf8_find_prev_char(s->query,s->query+n);if(prev)*prev=0;}s->selected=0;}
-    else {size_t n=strlen(s->query);char utf[16];int len=xkb_state_key_get_utf8(s->keys,key+8,utf,sizeof utf);
-      if(len>0 && len<(int)sizeof utf && n+(size_t)len<sizeof s->query && !g_unichar_iscntrl(g_utf8_get_char(utf)) && !xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_CTRL,XKB_STATE_MODS_EFFECTIVE)){memcpy(s->query+n,utf,len+1);s->selected=0;}}
+    else if(sym==XKB_KEY_BackSpace){if(s->query_selected)s->query[0]=0;else search_backspace(s->query,ctrl);s->query_selected=false;s->selected=0;}
+    else if(search){size_t n=s->query_selected?0:strlen(s->query);char utf[16];int len=xkb_state_key_get_utf8(s->keys,key+8,utf,sizeof utf);
+      if(len>0 && len<(int)sizeof utf && n+(size_t)len<sizeof s->query && !g_unichar_iscntrl(g_utf8_get_char(utf))){memcpy(s->query+n,utf,len+1);s->query_selected=false;s->selected=0;}}
     s->pending|=KEY|REDRAW;
 }
 static void mods(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t dep,uint32_t lat,uint32_t lock,uint32_t group){(void)k;(void)serial;struct host*s=d;if(s->keys)xkb_state_update_mask(s->keys,dep,lat,lock,0,0,group);}
@@ -562,27 +567,25 @@ static void app_filter(struct host*s){
     s->result_count=0;
     if(s->mode==1&&!s->query[0]&&!s->folder[0]){char**fs=cfg_folders();if(fs){for(int i=0;fs[i]&&s->folder_count<32;i++)if(strlen(fs[i])<sizeof s->folder)s->folders[s->folder_count++]=g_strdup(fs[i]);g_strfreev(fs);}}
     char**pins=s->mode==1?(s->folder[0]?cfg_folder_apps(s->folder):cfg_pins()):NULL;
-    char*q=g_utf8_casefold(s->query,-1);
-    /* Physical-key fallback for common Russian QWERTY layout. */
-    const char*ru="йцукенгшщзхъфывапролджэячсмитьбюё";
-    const char*en="qwertyuiop[]asdfghjkl;'zxcvbnm,.`";
-    GString*alt=g_string_new(NULL);
-    for(const char*p=q;*p;p=g_utf8_next_char(p)){
-        gunichar c=g_utf8_get_char(p);const char*r=g_utf8_strchr(ru,-1,c);
-        if(r)g_string_append_c(alt,en[g_utf8_pointer_to_offset(ru,r)]);
-        else if(c<128)g_string_append_c(alt,(char)c);
-        else g_string_append_unichar(alt,c);
-    }
+    SearchQuery q=search_query(s->query);
     if(!s->query[0]&&pins)for(int i=0;pins[i]&&s->result_count<512;i++)for(GList*l=s->apps;l;l=l->next){GAppInfo*a=l->data;const char*id=g_app_info_get_id(a);if(id&&!strcmp(id,pins[i])&&g_app_info_should_show(a)){s->results[s->result_count++]=a;break;}}
-    if(!s->folder[0]||s->query[0])for(GList*l=s->apps;l && s->result_count<512;l=l->next){
+    if(!s->folder[0]||s->query[0]){
+      int ranks[512]={0};
+      for(GList*l=s->apps;l;l=l->next){
         GAppInfo*a=l->data;if(!g_app_info_should_show(a))continue;
-        char*n=g_utf8_casefold(g_app_info_get_display_name(a),-1);
-        const char*id=g_app_info_get_id(a);char*i=g_utf8_casefold(id?id:"",-1);
-        bool dup=false;for(int z=0;z<s->result_count;z++)if(s->results[z]==a)dup=true;
-        if(!dup&&(strstr(n,q)||strstr(i,q)||strstr(n,alt->str)||strstr(i,alt->str)))s->results[s->result_count++]=a;
-        g_free(n);g_free(i);
+        int rank=search_rank(&q,g_app_info_get_display_name(a),g_app_info_get_id(a));
+        if(rank>=100)continue;
+        bool dup=false;for(int z=0;z<s->result_count;z++)if(s->results[z]==a)dup=true;if(dup)continue;
+        int pos=s->result_count;
+        while(pos>0&&ranks[pos-1]>rank)pos--;
+        if(pos>=512)continue;
+        int move=s->result_count-pos;if(s->result_count==512)move--;
+        memmove(s->results+pos+1,s->results+pos,move*sizeof s->results[0]);
+        memmove(ranks+pos+1,ranks+pos,move*sizeof ranks[0]);
+        s->results[pos]=a;ranks[pos]=rank;if(s->result_count<512)s->result_count++;
+      }
     }
-    g_free(q);g_string_free(alt,TRUE);g_strfreev(pins);
+    search_query_clear(&q);g_strfreev(pins);
     int total=s->result_count+s->folder_count;if(s->selected>=total)s->selected=total?total-1:0;
     int page=s->mode==1?16:9;s->offset=(s->selected/page)*page;
 }
@@ -601,6 +604,7 @@ static void search_box(struct host*s,bool command){
  ui_outline(s->cr,16,70,s->width-32,42,12,1,accent);
  if(command)ui_mono(s->cr,">",28,70,42,18,1,accent);else ui_search(s->cr,28,82,muted);
  cairo_save(s->cr);cairo_rectangle(s->cr,52,71,s->width-80,40);cairo_clip(s->cr);
+ if(s->query_selected)ui_fill(s->cr,52,76,ui_width(s->cr,command?s->query+1:s->query,15,0)+6,30,4,cfg_color(C_SELECTED));
  if(command)ui_mono(s->cr,s->query+1,54,70,42,15,0,fg);
  else ui_text(s->cr,s->query[0]?s->query:"Find an app…",54,70,42,15,0,s->query[0]?fg:muted);
  cairo_restore(s->cr);

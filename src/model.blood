@@ -2,7 +2,6 @@ namespace sangui
 
 @derive(Copy, Eq)
 pub enum Compositor { Niri, Hyprland, Unknown }
-
 priv fn detect_compositor(niri: bool, hyprland: bool) -> Compositor {
     if niri && !hyprland { return .Niri }
     if hyprland && !niri { return .Hyprland }
@@ -10,11 +9,7 @@ priv fn detect_compositor(niri: bool, hyprland: bool) -> Compositor {
 }
 
 pub fn compositor_name(compositor: Compositor) -> str {
-    match compositor {
-        .Niri => "Niri"
-        .Hyprland => "Hyprland"
-        .Unknown => "Wayland"
-    }
+    match compositor { .Niri => "Niri", .Hyprland => "Hyprland", .Unknown => "Wayland" }
 }
 
 pub fn clock_label(dt: std.time.DateTime) -> str {
@@ -24,11 +19,13 @@ pub fn clock_label(dt: std.time.DateTime) -> str {
 
 pub const BAR_HEIGHT: i32 = 36
 
-pub fn panel_options() -> ui.WaylandOptions {
-    ui.WaylandOptions {
-        layer: .Some(.Top)
-        top: .Some(0), left: .Some(0), right: .Some(0)
-        exclusive_zone: BAR_HEIGHT
-        keyboard: .None
-    }
+@derive(Copy, Eq)
+priv struct Rect { x: i32, y: i32, w: i32, h: i32 }
+
+priv fn quit_rect(width: i32, height: i32) -> Rect {
+    Rect { x: std.num.max(0, width - 58), y: std.num.max(0, (height - 24) / 2), w: std.num.min(48, width), h: std.num.min(24, height) }
+}
+
+priv fn hit(r: Rect, x: i32, y: i32) -> bool {
+    x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h
 }

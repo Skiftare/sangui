@@ -9,19 +9,16 @@ test "detect Niri and Hyprland without guessing" {
 
 test "wall clock is zero padded" {
     let t = std.time.Timestamp { ns: 0 }
-    let midnight = std.time.utc(t)
-    let offset = std.time.at_offset(t, 9 * 3600 + 5 * 60)
-    assert clock_label(midnight) == "00:00"
-    assert clock_label(offset) == "09:05"
+    assert clock_label(std.time.utc(t)) == "00:00"
+    assert clock_label(std.time.at_offset(t, 9 * 3600 + 5 * 60)) == "09:05"
 }
 
-test "bar reserves its height without taking focus" {
-    let options = panel_options()
-    assert options.layer == .Some(.Top)
-    assert options.exclusive_zone == 36
-    assert options.top == .Some(0)
-    assert options.left == .Some(0)
-    assert options.right == .Some(0)
-    assert options.bottom == .None
-    assert options.keyboard == .None
+test "quit bounds move with the panel and include only their interior" {
+    let r = quit_rect(1920, BAR_HEIGHT)
+    assert r == Rect { x: 1862, y: 6, w: 48, h: 24 }
+    assert hit(r, 1862, 6)
+    assert hit(r, 1909, 29)
+    assert !hit(r, 1910, 29)
+    assert !hit(r, 1909, 30)
+    assert quit_rect(20, 10) == Rect { x: 0, y: 0, w: 20, h: 10 }
 }

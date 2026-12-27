@@ -1,11 +1,21 @@
 namespace sangui
 
-@derive(Copy, Eq)
-priv enum Msg { Quit }
-
-priv struct State {
-    compositor: Compositor
-    clock: str
+priv extern service ShmHost {
+    fn preview(w: i32, height: i32) -> u64 = "sangui_shm_preview"
+    fn save(h: u64, path: [u8]) -> i32 = "sangui_shm_save"
+    fn open(height: i32) -> u64 = "sangui_shm_open"
+    fn close(h: u64) = "sangui_shm_close"
+    fn poll(h: u64, timeout: i32) -> i32 = "sangui_shm_poll"
+    fn width(h: u64) -> i32 = "sangui_shm_width"
+    fn height(h: u64) -> i32 = "sangui_shm_height"
+    fn click_x(h: u64) -> i32 = "sangui_shm_click_x"
+    fn click_y(h: u64) -> i32 = "sangui_shm_click_y"
+    fn begin(h: u64) -> i32 = "sangui_shm_begin"
+    fn fill(h: u64, rgb: u32) = "sangui_shm_fill"
+    fn rect(h: u64, x: i32, y: i32, w: i32, height: i32, rgb: u32) = "sangui_shm_rect"
+    fn text_width(h: u64, text: [u8], size: i32, bold: i32) -> i32 = "sangui_shm_text_width"
+    fn text(h: u64, text: [u8], x: i32, y: i32, height: i32, size: i32, bold: i32, rgb: u32) = "sangui_shm_text"
+    fn present(h: u64) -> i32 = "sangui_shm_present"
 }
 
 priv fn current_time() -> str needs { std.sys.Clock } {
@@ -15,30 +25,51 @@ priv fn current_time() -> str needs { std.sys.Clock } {
     }
 }
 
-priv fn draw(s: State, mut v: ui.View<Msg>) {
-    let bg = ui.Color.srgb(24u8, 20u8, 27u8, 1.0)
-    let accent = ui.Color.srgb(237u8, 98u8, 122u8, 1.0)
-    let fg = ui.Color.srgb(246u8, 233u8, 239u8, 1.0)
-    let muted = ui.Color.srgb(183u8, 168u8, 183u8, 1.0)
-    let root = v.style(ui.Style { bg: .Some(bg), pad: ui.Insets.xy(14.0, 0.0) })
-    let brand = v.style(ui.Style { color: .Some(accent), font: ui.Font.sized(14.0, ui.FACE_SEMIBOLD) })
-    let status = v.style(ui.Style { color: .Some(muted), font: ui.Font.sized(13.0, ui.FACE_USER) })
-    let clock = v.style(ui.Style { color: .Some(fg), font: ui.Font.sized(14.0, ui.FACE_SEMIBOLD) })
-    v.row("bar", ui.Box { h: .Fill, align: .Center, gap: 12.0, style: root }) { mut v =>
-        v.text("brand", "Sangui", brand)
-        v.text("compositor", compositor_name(s.compositor), status)
-        v.space()
-        v.text("clock", s.clock, clock)
-        v.button("close", "Quit", .Quit)
+priv fn draw(h: u64, compositor: Compositor, clock: str) -> i32 needs { ShmHost } {
+    let ready = ShmHost.begin(h)
+    if ready <= 0 { return ready }
+    let w = ShmHost.width(h)
+    let height = ShmHost.height(h)
+    ShmHost.fill(h, 0x18141bu32)
+    let brand = std.bytes.of_str("Sangui")
+    let comp = std.bytes.of_str(compositor_name(compositor))
+    let time = std.bytes.of_str(clock)
+    let quit = std.bytes.of_str("Quit")
+    let r = quit_rect(w, height)
+    let brand_w = ShmHost.text_width(h, brand, 14, 1)
+    let time_w = ShmHost.text_width(h, time, 14, 1)
+    let time_x = r.x - 12 - time_w
+    let comp_x = 14 + brand_w + 12
+    if time_x > 14 + brand_w {
+        ShmHost.text(h, brand, 14, 0, height, 14, 1, 0xed627au32)
     }
+    if comp_x + ShmHost.text_width(h, comp, 13, 0) + 10 < time_x {
+        ShmHost.text(h, comp, comp_x, 0, height, 13, 0, 0xb7a8b7u32)
+    }
+    if time_x >= 0 { ShmHost.text(h, time, time_x, 0, height, 14, 1, 0xf6e9efu32) }
+    ShmHost.rect(h, r.x, r.y, r.w, r.h, 0x37303bu32)
+    let label_x = r.x + (r.w - ShmHost.text_width(h, quit, 12, 0)) / 2
+    ShmHost.text(h, quit, label_x, r.y, r.h, 12, 0, 0xf6e9efu32)
+    if ShmHost.present(h) < 0 { return -1 }
+    1
 }
 
-priv fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
-    match msg { .Quit => cmds.quit() }
-    move cmds
-}
-
-priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ui.WindowHost, ui.WaylandHost } {
+priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost } {
+    let args = std.os.args()
+    if args.len() == 2 && args[0] == "--preview" {
+        let preview = ShmHost.preview(1920, BAR_HEIGHT)
+        if preview == 0 { return 2u8 }
+        defer ShmHost.close(preview)
+        if draw(preview, .Niri, "09:41") != 1 || ShmHost.save(preview, std.bytes.of_str(args[1])) != 0 {
+            std.sys.Stdio.eprintln("sangui: could not write preview PNG")
+            return 2u8
+        }
+        return 0u8
+    }
+    if args.len() != 0 {
+        std.sys.Stdio.eprintln("usage: sangui [--preview OUTPUT.png]")
+        return 2u8
+    }
     if (std.sys.Env.var("WAYLAND_DISPLAY") ?? "") == "" {
         std.sys.Stdio.eprintln("sangui: a Wayland session is required")
         return 2u8
@@ -47,39 +78,34 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ui.Window
         (std.sys.Env.var("NIRI_SOCKET") ?? "") != "",
         (std.sys.Env.var("HYPRLAND_INSTANCE_SIGNATURE") ?? "") != ""
     )
-    let sh = ui.Window.open_layer(800.0, BAR_HEIGHT.to_f32(), "Sangui", .Dark, .FloatingPanel { focus: .NoKey }, panel_options())
-    if !sh.is_open() {
-        std.sys.Stdio.eprintln("sangui: cannot open native Wayland window (check renderer dependencies)")
+    let h = ShmHost.open(BAR_HEIGHT)
+    if h == 0 {
+        std.sys.Stdio.eprintln("sangui: cannot open Wayland layer-shell surface")
         return 2u8
     }
-    defer sh.close()
-    if !sh.uses_layer_shell() {
-        std.sys.Stdio.eprintln("sangui: compositor did not grant a layer-shell surface")
-        return 2u8
-    }
-    let state = State { compositor, clock: current_time() }
-    let scene = ui.Scene.open<Msg>(64, 800.0, BAR_HEIGHT.to_f32())
-    let ev = std.buf.filled<ui.engine.HostEvent>(32, ui.engine.HostEvent { kind: 0u32, mods: 0u32, a: 0, b: 0, t_ns: 0u64 })
-    let text = ui.OutlineText {}
+    defer ShmHost.close(h)
+    let clock = current_time()
+    let dirty = true
     loop {
-        let kind = scene.step_host_with(state, mut sh, draw)
-        if !(kind is ui.engine.FrameKind.Idle) || sh.has_pending_submit() {
-            let _ = sh.present(mut scene, kind, scene.wants_frame())
+        if dirty {
+            let result = draw(h, compositor, clock)
+            if result < 0 {
+                std.sys.Stdio.eprintln("sangui: failed to render shared-memory buffer")
+                return 2u8
+            }
+            // A configure or a buffer-release event requests the next paint.
+            dirty = false
         }
-        let open = {
-            let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut ev, 0u64, 32u64)
-            sh.poll_inputs_with(1000u64, mut into, mut scene, mut state, text, draw, on)
-        }
-        if !open { break }
+        let event = ShmHost.poll(h, 1000)
+        if (event & 1) != 0 { break }
+        if (event & 4) != 0 && hit(quit_rect(ShmHost.width(h), ShmHost.height(h)), ShmHost.click_x(h), ShmHost.click_y(h)) { break }
+        if (event & 2) != 0 { dirty = true }
         let now = current_time()
-        if now != state.clock {
-            state.clock = move now
-            scene.invalidate()
-        }
+        if now != clock { clock = move now; dirty = true }
     }
     0u8
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio, ui.WindowHost, ui.WaylandHost } { run() }
+    provide { std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio, ShmHost } { run() }
 }

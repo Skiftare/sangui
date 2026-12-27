@@ -1,66 +1,65 @@
-# Sangui
+# Sangui — experimental CPU renderer
 
-Experimental native Wayland desktop shell, written in [Blood](https://github.com/anomalyco/blood) for Niri and Hyprland. No Qt, GTK, Electron or webview runtime.
+Native Wayland panel written in Blood, targeting Niri and Hyprland. This experimental branch replaces Blood's GPU-backed `ui` package with a minimal Wayland shared-memory (wl_shm) host and Cairo image renderer. It does **not** replace the main branch.
 
-## Prototype
+## What is implemented
 
-A real `wlr-layer-shell` top panel: stretches horizontally, reserves 36 logical pixels, never requests keyboard focus, displays the detected compositor and local time, and has a Quit button. The renderer is Blood's GPU-backed `ui` package. Sangui refuses to use an ordinary toplevel as a substitute for a panel.
+- Full-width top layer surface, 36 logical pixels, exclusive zone, no keyboard focus.
+- Same useful panel as the initial GPU prototype: Sangui, detected compositor, local clock, and a clickable Quit button.
+- The model, layout, styling, timer and hit testing are Blood. The small native C host owns Wayland protocol objects, bounded double buffering, pointer events and Cairo pixel primitives.
+- Only repaint after a configure, released buffer needed for repaint, or a displayed clock change. Shared-memory buffers are never overwritten before compositor release. Integer output scale is handled; fractional scale and multi-output panels are not yet implemented.
+- No WebGPU, Vulkan runtime, Qt, GTK or browser is needed by Sangui. Cairo can link X11-related libraries depending on distribution packaging but this program neither creates X11 windows nor requires an X server.
 
-Compositor detection uses `NIRI_SOCKET` and `HYPRLAND_INSTANCE_SIGNATURE`; missing or ambiguous session metadata falls back to a generic Wayland label. This is detection only, **not** workspace/window IPC yet. Start from a terminal inside the compositor session. No session configuration is modified automatically.
-
-## Build on Arch / CachyOS (x86_64)
-
-Install build prerequisites on an up-to-date system:
+## Arch / CachyOS build
 
 ```sh
-sudo pacman -S --needed base-devel clang lld git curl unzip \
-  wayland wayland-protocols libxcb libxkbcommon freetype2 harfbuzz \
-  fontconfig dbus vulkan-icd-loader ttf-dejavu
+sudo pacman -S --needed base-devel clang lld git wayland cairo ttf-dejavu
 ```
 
-A working Vulkan driver is also required (e.g. `vulkan-radeon` for AMD, `vulkan-intel` for Intel, or the matching NVIDIA driver/userspace packages already installed on your system). Blood `ui` requires Clang 19+ and wgpu-native v29. Follow the [official Blood installation instructions](https://github.com/anomalyco/blood#readme), then install the pinned toolchain:
+Install Blood 0.0.25 using the [official instructions](https://github.com/anomalyco/blood#readme). The manifest pins this version. No `blood pkg fetch`, wgpu-native download or Vulkan setup is needed by this branch.
 
 ```sh
 blood toolchain install 0.0.25
-```
-
-The repository's `package.blood` pins Blood 0.0.25, and `package.lock` records the exact upstream revisions. Install wgpu-native from the [official v29.0.1.1 release](https://github.com/gfx-rs/wgpu-native/releases/tag/v29.0.1.1); the Linux x86_64 asset is `wgpu-linux-x86_64-release.zip`. Extract it into `~/.local/wgpu-native` (that directory should directly contain `include/webgpu/` and `lib/libwgpu_native.so`). For a user-local install, create this compiler wrapper, following [Blood's Linux UI documentation](https://github.com/anomalyco/blood/blob/v0.0.25/pkg/ui/README.md#linux-install-wgpu-native-outside-the-system-search-paths):
-
-```sh
-mkdir -p "$HOME/.local/bin"
-cat > "$HOME/.local/bin/sangui-clang" <<'WRAPPER'
-#!/bin/sh
-prefix="$HOME/.local/wgpu-native"
-exec clang -DUI_LINUX_HAS_WGPU=1 -I"$prefix/include" -L"$prefix/lib" -Wl,-rpath,"$prefix/lib" "$@"
-WRAPPER
-chmod +x "$HOME/.local/bin/sangui-clang"
-export BLOOD_CC="$HOME/.local/bin/sangui-clang"
-```
-
-Alternatively, Blood's default Linux UI build searches `/usr/local/include` and `/usr/local/lib` for the wgpu headers and shared library. Set the wrapper only for a user-local installation.
-
-From the cloned repository:
-
-```sh
-blood pkg fetch
-blood check
 blood test
-blood build -o ./sangui
+blood check
+blood lint
+blood build --release -o ./sangui
 ./sangui
 ```
 
-Avoid autostart until you have tested the prototype interactively. When satisfied, launch the absolute path from your Niri `spawn-at-startup` or Hyprland `exec-once` configuration. Remove or stop your existing bar first if you don't want two panels reserving screen space.
+Run inside Niri or Hyprland. The compositor must implement wlr-layer-shell; no ordinary xdg toplevel fallback is provided. Stop any previous bar before running the experiment. Do not autostart until you have tested on your compositor. The working directory must not contain build-time variables (`BLOOD_CC`) pointing to the old wgpu toolchain wrapper.
+
+## Preview and testing (no session required)
+
+```sh
+./sangui --preview preview.png
+python3 tests/preview.py ./sangui
+```
+
+The preview uses the actual Blood layout and CPU renderer, with deterministic Niri and 09:41 labels. It does not go through Wayland. Optional test scripts use Python 3 (standard library only). `tests/mock_wayland.py` is an additional experimental client/protocol smoke test that creates a local Unix socket and inspects real client buffers; it was **not run successfully in the cloud sandbox**, which denies AF_UNIX sockets. Try it separately on your computer:
+
+```sh
+python3 tests/mock_wayland.py ./sangui
+```
+
+## Tradeoffs and results
+
+For a typical bar, GPU rendering is unnecessary: two 1920×36×4-byte XRGB8888 buffers cost at most 552,960 bytes (540 KiB) of pixel storage; two 3840×36 buffers cost 1,105,920 bytes (~1.05 MiB). Each buffer grows with scale squared; there is a 64 MiB cap per buffer. The client also uses normal process memory, Cairo glyph/font caches, and the compositor will have its own costs.
+
+Verified in a Linux x86_64 environment, using the official Blood 0.0.25 toolchain and Clang 19.1.7:
+
+- 3/3 Blood unit tests, `blood check` success, `blood lint` 0 findings, actual native release build with Wayland and Cairo headers/linking success.
+- Preview test validates drawn non-background glyphs in all four labels and the actual PNG dimensions. Its measured process peak RSS is 8.5–9.7 MiB across two measured runs (single render and PNG export, not live idle RSS or PSS).
+- The release executable is 183,152 bytes (~179 KiB), excluding its shared libraries. A like-for-like GPU release build/runtime measurement is unavailable; an older headless stub binary is not a valid GPU RSS or size baseline. The release binary's direct dynamic dependencies are `libwayland-client.so.0`, `libcairo.so.2`, and `libc.so.6` on the test system; transitive Cairo dependencies are platform-specific. No wgpu or Vulkan libraries appear in `ldd`.
+- Real Niri/Hyprland behavior, pointer events, live idle RSS and compositor memory have not been independently measured. The local protocol fixture could not open a Unix socket due to sandbox restrictions.
+
+Blood's existing `ui` package currently has a GPU-only Linux renderer. Its documented wgpu-native default memory block reservations start at 128 MiB device-local and 64 MiB CPU-visible; recompiling wgpu-native with `MemoryHints::MemoryUsage` reduces the initial block sizes to 8 and 4 MiB. See [the Blood 0.0.25 UI README](https://github.com/anomalyco/blood/blob/v0.0.25/pkg/ui/README.md#linux-use-less-gpu-memory). Reservation sizes are **not** process RSS measurements. That route keeps Blood `ui` layout, text shaping, motion, and other features, but still depends on wgpu/Vulkan and additional packages. The CPU branch deliberately does not emulate Blood `ui` wholesale: all current panel content is drawn, but complex shaping/bidi, GPU visual effects, animations and richer accessibility need additional work. Cairo's toy-text API is sufficient only for the current simple labels; a future complex layout would need HarfBuzz/Pango or a similar shaping library. Animated or larger surfaces could favor GPU rendering again.
 
 ## Architecture
 
-- `src/model.blood`: compositor detection, clock formatting and layer-shell options.
-- `src/main.blood`: native window lifecycle, event loop and GPU UI; updates the clock only when its displayed value changes.
-- `src/model_tests.blood`: deterministic tests for both compositor branches, clock formatting and layer-shell placement.
+- `src/model.blood`, `src/main.blood`: platform-independent panel model and screen-space layout, native-host service calls.
+- `native/host.c`: tiny native Wayland/Cairo host, two shared-memory buffers plus transient Cairo context.
+- `native/*protocol*`: generated Wayland protocol bindings; see third-party notices.
+- `tests/`: deterministic rendering and experimental native protocol smoke tests.
 
-Next steps: Niri and Hyprland IPC adapters for workspaces, multi-monitor/hotplug handling, settings and widgets, notifications and media. These are deliberately not implemented in the prototype.
-
-## Verification
-
-The package was tested using Blood 0.0.25 on Linux x86_64 (Clang 19.1.7): `blood test`, `blood check`, `blood lint` and `blood build` are the expected checks. The build environment had no Wayland development headers or wgpu renderer, so the build used Blood's headless native stubs. The no-Wayland startup error is tested manually; the live GPU window, reservations and Niri/Hyprland behavior still need smoke testing on a real compositor.
-
-Blood is pre-alpha and its APIs may change. Sangui is not yet a full desktop shell.
+Branch intended for evaluation; main remains the original GPU prototype.

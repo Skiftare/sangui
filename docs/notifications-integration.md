@@ -179,3 +179,5 @@ python3 tests/notifications_preview.py ./sangui
 The runtime still needs compositor smoke testing of actual layer placement,
 pointer grabs and lock/unlock propagation. Headless frames are not evidence
 of such a smoke test.
+
+The bell is immediately left of the clock/date by default; `[notifications] bell-side=right` preserves an explicit right-side preference without changing module instance ordering. The center anchors above its originating bell, stays open across pointer and keyboard focus transfer, and closes on Esc, a bell toggle, another panel click or a compositor focus-grab dismissal. On compositors lacking the focus-grab protocol, outside-window dismissal uses the explicit panel toggle or Escape rather than treating pointer movement as a click.

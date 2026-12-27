@@ -17,10 +17,10 @@ priv fn task_drag_slot(i:i32,source:i32,target:i32)->i32 {
     if source>target&&i>=target&&i<source {return i+1}
     i
 }
-priv fn task_drag_sample(s:TaskDragSlot,now:u64,motion:bool)->i32 {
-    runner_motion_height(s.from,s.to,if now>=s.started {now-s.started} else {0u64},motion)
+priv fn task_drag_sample(s:TaskDragSlot,now:u64,motion:bool,duration:u64)->i32 {
+    motion_value(s.from,s.to,if now>=s.started {now-s.started} else {0u64},duration,motion)
 }
-priv fn task_drag_step(mut state:TaskDragMotion,ids:[u64],g:TaskDragGeometry,now:u64,motion:bool,mut out:[i32])->bool {
+priv fn task_drag_step_duration(mut state:TaskDragMotion,ids:[u64],g:TaskDragGeometry,now:u64,motion:bool,duration:u64,mut out:[i32])->bool {
     let next:Vec<TaskDragSlot>=[]
     let active=false
     let n=std.num.min(ids.len(),out.len())
@@ -31,12 +31,12 @@ priv fn task_drag_step(mut state:TaskDragMotion,ids:[u64],g:TaskDragGeometry,now
         let slot=TaskDragSlot{id:ids[i],from:base,to:goal,started:now}
         for old in state.slots.view_of() {
             if old.id==ids[i] {
-                slot=if old.to==goal {old} else {TaskDragSlot{id:ids[i],from:task_drag_sample(old,now,motion),to:goal,started:now}}
+                slot=if old.to==goal {old} else {TaskDragSlot{id:ids[i],from:task_drag_sample(old,now,motion,duration),to:goal,started:now}}
                 break
             }
         }
         if ghost||!motion {slot.from=goal;slot.to=goal;slot.started=now}
-        out[i]=task_drag_sample(slot,now,motion)
+        out[i]=task_drag_sample(slot,now,motion,duration)
         if out[i]!=goal {active=true}
         next.push(slot)
     }
@@ -44,6 +44,9 @@ priv fn task_drag_step(mut state:TaskDragMotion,ids:[u64],g:TaskDragGeometry,now
     active
 }
 
+priv fn task_drag_step(mut state:TaskDragMotion,ids:[u64],g:TaskDragGeometry,now:u64,motion:bool,mut out:[i32])->bool {
+    task_drag_step_duration(mut state,ids,g,now,motion,RUNNER_MOTION_MS,mut out)
+}
 priv fn prepare_task_drag(h:u64,mut state:TaskDragMotion,x:i32,w:i32,now:u64) needs {ShmHost} {
     let info:[i32;8]=[0;8]
     let ids:[u64;128]=[0;128]
@@ -56,6 +59,6 @@ priv fn prepare_task_drag(h:u64,mut state:TaskDragMotion,x:i32,w:i32,now:u64) ne
     let ghost=std.num.max(x,std.num.min(x+(n-1)*info[1],info[4]-info[5]))
     let g=TaskDragGeometry{x:x,tile:info[0],stride:info[1],source:source,target:target,ghost:ghost}
     let positions:[i32;128]=[0;128]
-    let frames=task_drag_step(mut state,ids[0..count],g,now,info[7]!=0,mut positions)
+    let frames=task_drag_step_duration(mut state,ids[0..count],g,now,info[7]!=0,ShmHost.animation_ms(5).to_u64(),mut positions)
     ShmHost.task_drag_render(h,positions[0..count],source,target,if frames {1} else {0})
 }

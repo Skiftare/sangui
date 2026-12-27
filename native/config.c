@@ -71,6 +71,8 @@ static void plugins_load(void){
 }
 static int id_for(const char*n){if(!strcmp(n,"controls"))return M_CONTROLS;if(!strcmp(n,"screenshot"))return 0;for(int i=1;i<=M_MEDIA;i++)if(names[i]&&!strcmp(n,names[i]))return i;for(int i=0;i<np;i++)if(!strcmp(n,plugins[i].id))return M_PLUGIN+i;return 0;}
 #include "widget_instance_config.inc"
+static bool notification_bell_left=true;
+static void animation_load(void);
 void cfg_load(void){
  g_clear_pointer(&profile_valid_path,g_free); if(!root){root=g_build_filename(g_get_user_config_dir(),"sangui",NULL);file=g_build_filename(root,"config.ini",NULL);theme_dir=g_build_filename(root,"themes",NULL);bg_dir=g_build_filename(root,"backgrounds",NULL);}
  if(key)g_key_file_unref(key);key=g_key_file_new();free_strings();
@@ -107,7 +109,7 @@ void cfg_load(void){
  }
  if(list){for(gsize i=0;i<len&&nm<32;i++){int id=id_for(list[i]);bool dup=false;for(int j=0;j<nm;j++)if(modules[j]==id)dup=true;if(id&&!dup)modules[nm++]=id;}g_strfreev(list);}
  else {int def[]={M_WORKSPACES,M_START,M_RUNNER,M_TASKS,M_WM_LAYOUT,M_LANGUAGE,M_TRAY,M_CLOCK};nm=sizeof def/sizeof def[0];memcpy(modules,def,sizeof def);}
- wi_load();theme_load();video_reload();
+ wi_load();theme_load();video_reload();animation_load();char*bell=g_key_file_get_string(key,"notifications","bell-side",NULL);notification_bell_left=g_strcmp0(bell,"right")!=0;g_free(bell);
 }
 void cfg_close(void){g_clear_pointer(&profile_valid_path,g_free);video_clear();if(key)g_key_file_unref(key);key=NULL;free_strings();g_clear_pointer(&root,g_free);g_clear_pointer(&file,g_free);g_clear_pointer(&theme_dir,g_free);g_clear_pointer(&bg_dir,g_free);}
 int cfg_save(void){
@@ -338,6 +340,19 @@ int cfg_toggle_pin(const char*id){
 }
 
 int cfg_labels(void){return labels;}
+static const char*motion_names[]={"start","runner-open","runner-results","popup","hover","drag","folder","notifications","agent-drawer"};
+static const int motion_defaults[]={1,0,1,0,1,1,1,1,1},motion_times[]={110,90,120,100,100,120,120,160,140};
+int cfg_animation_options(int c){return c<0||c>=MOTION_COUNT?0:c==MOTION_START||c==MOTION_POPUP?3:2;}
+static const char*animation_style_key(int c,int option){if(!option)return "none";if(option==2||c==MOTION_RUNNER_OPEN)return "fade";if(c==MOTION_RUNNER_RESULTS||c==MOTION_FOLDER)return "expand";if(c==MOTION_HOVER||c==MOTION_DRAG)return "smooth";return "slide";}
+const char*cfg_animation_style_label(int c,int option){const char*k=animation_style_key(c,option);return !strcmp(k,"none")?"None":!strcmp(k,"fade")?"Fade":!strcmp(k,"expand")?"Expand":!strcmp(k,"smooth")?"Smooth":"Slide";}
+static int animation_styles[MOTION_COUNT]={1,0,1,0,1,1,1,1,1},animation_ms[MOTION_COUNT]={110,90,120,100,100,120,120,160,140};
+static void animation_load(void){for(int c=0;c<MOTION_COUNT;c++){char*k=g_strdup_printf("%s-style",motion_names[c]);char*v=key?g_key_file_get_string(key,"animations",k,NULL):NULL;g_free(k);animation_styles[c]=motion_defaults[c];for(int i=0;v&&i<cfg_animation_options(c);i++)if(!strcmp(v,animation_style_key(c,i)))animation_styles[c]=i;g_free(v);k=g_strdup_printf("%s-duration",motion_names[c]);int n=key&&g_key_file_has_key(key,"animations",k,NULL)?g_key_file_get_integer(key,"animations",k,NULL):motion_times[c];g_free(k);animation_ms[c]=n<60||n>300?motion_times[c]:n;}}
+int cfg_animation_style(int c){return c>=0&&c<MOTION_COUNT?animation_styles[c]:0;}
+int cfg_animation_ms(int c){return c>=0&&c<MOTION_COUNT?animation_ms[c]:120;}
+int cfg_animation_enabled(int c){return motion&&cfg_animation_style(c)!=0;}
+static int motion_write(int c,const char*suffix,const char*value){char*k=g_strdup_printf("%s-%s",motion_names[c],suffix),*old=g_key_file_get_string(key,"animations",k,NULL);g_key_file_set_string(key,"animations",k,value);int rc=cfg_save();if(rc){if(old)g_key_file_set_string(key,"animations",k,old);else g_key_file_remove_key(key,"animations",k,NULL);}g_free(old);g_free(k);return rc;}
+int cfg_set_animation_style(int c,int option){if(!key||option<0||option>=cfg_animation_options(c))return -1;int rc=motion_write(c,"style",animation_style_key(c,option));if(!rc)animation_styles[c]=option;return rc;}
+int cfg_set_animation_ms(int c,int duration){if(!key||c<0||c>=MOTION_COUNT)return -1;char n[16];duration=CLAMP(duration,60,300);snprintf(n,sizeof n,"%d",duration);int rc=motion_write(c,"duration",n);if(!rc)animation_ms[c]=duration;return rc;}
 int cfg_motion(void){return motion;}
 void cfg_toggle_labels(void){labels=!labels;cfg_save();}
 void cfg_toggle_motion(void){motion=!motion;cfg_save();}
@@ -663,6 +678,7 @@ int cfg_notifications_set(int enabled){
  if(cfg_save()==0)return 0;
  g_key_file_set_boolean(key,"notifications","enabled",old);return -1;
 }
+int cfg_notification_bell_left(void){return notification_bell_left;}
 int cfg_notification_margin(int axis){
  const char*n=axis?"margin-right":"margin-top";
  return key&&g_key_file_has_key(key,"notifications",n,NULL)?CLAMP(g_key_file_get_integer(key,"notifications",n,NULL),0,96):12;

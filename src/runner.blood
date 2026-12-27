@@ -12,12 +12,7 @@ priv fn runner_height(rows:i32,limit:i32,context:i32)->i32 {
     std.num.min(std.num.max(RUNNER_FIELD,limit),std.num.max(desired,context))
 }
 priv fn runner_motion_height(from:i32,target:i32,elapsed:u64,enabled:bool)->i32 {
-    if !enabled||elapsed>=RUNNER_MOTION_MS||from==target {return target}
-    let t=elapsed.to_f64()/RUNNER_MOTION_MS.to_f64()
-    let v=1.0-t
-    let eased=1.0-v*v*v
-    let delta=(target-from).to_f64()*eased
-    from+delta.to_i32()
+    motion_value(from,target,elapsed,RUNNER_MOTION_MS,enabled)
 }
 priv fn runner_envelope(limit:i32)->i32 {runner_height(RUNNER_ROWS,limit,316)}
 priv fn runner_desired(h:u64,limit:i32)->i32 needs {ShmHost} {

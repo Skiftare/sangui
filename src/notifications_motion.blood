@@ -6,8 +6,8 @@ priv const NOTICE_STACK_STEP:i32=148
 priv const NOTICE_STACK_LIMIT:i32=3
 priv const NOTICE_MOTION_MS:u64=160
 priv struct NoticeVisual {item:Notice,x:i32,y:i32,from_x:i32,from_y:i32,to_x:i32,to_y:i32,start:u64,until:u64,leaving:bool}
-priv struct NoticeStack {cards:Vec<NoticeVisual>,revision:u64,pressed:u32,press_x:i32,press_ms:u64,press_rev:u64,menu:u32,reduced:bool}
-priv fn notice_stack_state()->NoticeStack {NoticeStack{cards:[],revision:0,pressed:0,press_x:0,press_ms:0,press_rev:0,menu:0,reduced:false}}
+priv struct NoticeStack {cards:Vec<NoticeVisual>,revision:u64,pressed:u32,press_x:i32,press_ms:u64,press_rev:u64,menu:u32,reduced:bool,motion_ms:u64}
+priv fn notice_stack_state()->NoticeStack {NoticeStack{cards:[],revision:0,pressed:0,press_x:0,press_ms:0,press_rev:0,menu:0,reduced:false,motion_ms:NOTICE_MOTION_MS}}
 priv fn notice_copy(n:Notice)->Notice {
     let actions:Vec<NoticeAction>=[]
     for a in n.actions {actions.push(NoticeAction{key:a.key.clone(),label:a.label.clone()})}
@@ -20,10 +20,10 @@ priv fn notice_anim_value(a:i32,b:i32,start:u64,until:u64,now:u64)->i32 {
     let progress=1000-rem*rem/1000
     a+(b-a)*progress/1000
 }
-priv fn notice_visual_target(mut v:NoticeVisual,x:i32,y:i32,now:u64,reduced:bool) {
+priv fn notice_visual_target(mut v:NoticeVisual,x:i32,y:i32,now:u64,reduced:bool,duration:u64) {
     if v.to_x==x&&v.to_y==y&&!reduced {return}
     v.from_x=v.x;v.from_y=v.y;v.to_x=x;v.to_y=y;v.start=now
-    v.until=if reduced {now} else {now+NOTICE_MOTION_MS}
+    v.until=if reduced {now} else {now+duration}
     if reduced {v.x=x;v.y=y}
 }
 priv fn notice_stack_find(stack:NoticeStack,id:u32)->i32 {
@@ -69,7 +69,7 @@ priv fn notice_stack_sync(mut stack:NoticeStack,mut s:NoticeState,now:u64,reduce
         if slot<0 {
             if !stack.cards[i].leaving {
                 stack.cards[i].leaving=true
-                notice_visual_target(mut stack.cards[i],if stack.cards[i].x<0 {-NOTICE_STACK_WIDTH} else {NOTICE_STACK_WIDTH},stack.cards[i].y,now,reduced)
+                notice_visual_target(mut stack.cards[i],if stack.cards[i].x<0 {-NOTICE_STACK_WIDTH} else {NOTICE_STACK_WIDTH},stack.cards[i].y,now,reduced,stack.motion_ms)
             }
             if reduced||now>=stack.cards[i].until {notice_stack_remove(mut stack,i)}
         } else {
@@ -78,7 +78,7 @@ priv fn notice_stack_sync(mut stack:NoticeStack,mut s:NoticeState,now:u64,reduce
                 if item>=0 {stack.cards[i].item=notice_copy(s.items[item.to_u64()])}
             }
             stack.cards[i].leaving=false
-            if id!=stack.pressed {notice_visual_target(mut stack.cards[i],0,slot*NOTICE_STACK_STEP,now,reduced)}
+            if id!=stack.pressed {notice_visual_target(mut stack.cards[i],0,slot*NOTICE_STACK_STEP,now,reduced,stack.motion_ms)}
         }
     }
     for n in s.items {
@@ -88,7 +88,7 @@ priv fn notice_stack_sync(mut stack:NoticeStack,mut s:NoticeState,now:u64,reduce
             if stack.cards.len()>=6 {let j=0u64;while j<stack.cards.len()&&!stack.cards[j].leaving {j=j+1};if j<stack.cards.len() {notice_stack_remove(mut stack,j)}}
             let x=if reduced {0} else {NOTICE_STACK_WIDTH}
             let y=slot*NOTICE_STACK_STEP
-            stack.cards.push(NoticeVisual{item:notice_copy(n),x:x,y:y,from_x:x,from_y:y,to_x:0,to_y:y,start:now,until:if reduced {now} else {now+NOTICE_MOTION_MS},leaving:false})
+            stack.cards.push(NoticeVisual{item:notice_copy(n),x:x,y:y,from_x:x,from_y:y,to_x:0,to_y:y,start:now,until:if reduced {now} else {now+stack.motion_ms},leaving:false})
         }
     }
     stack.revision=s.revision
@@ -101,6 +101,11 @@ priv fn notice_stack_wait(stack:NoticeStack,now:u64,max_ms:i32)->i32 {
             if ms<0||frame<ms {ms=frame}
         }
     }
+    ms
+}
+priv fn notice_stack_end_wait(stack:NoticeStack,now:u64,max_ms:i32)->i32 {
+    let ms=max_ms
+    for v in stack.cards {if v.item.id!=stack.pressed&&v.until>now {let end=(v.until-now).to_i32();if ms<0||end<ms {ms=end}}}
     ms
 }
 priv fn notice_swipe(dx:i32,age:u64)->bool {
@@ -130,12 +135,12 @@ priv fn notice_stack_release(mut stack:NoticeStack,mut s:NoticeState,x:i32,now:u
     stack.cards[idx].x=dx
     if commit {
         stack.cards[idx].leaving=true
-        notice_visual_target(mut stack.cards[idx],if dx<0 {-NOTICE_STACK_WIDTH} else {NOTICE_STACK_WIDTH},stack.cards[idx].y,now,stack.reduced)
+        notice_visual_target(mut stack.cards[idx],if dx<0 {-NOTICE_STACK_WIDTH} else {NOTICE_STACK_WIDTH},stack.cards[idx].y,now,stack.reduced,stack.motion_ms)
         notice_dismiss(mut s,id)
     } else {
         // Force a new transition from the drag position, not the previous target.
         stack.cards[idx].to_x=dx
-        notice_visual_target(mut stack.cards[idx],0,stack.cards[idx].y,now,stack.reduced)
+        notice_visual_target(mut stack.cards[idx],0,stack.cards[idx].y,now,stack.reduced,stack.motion_ms)
     }
     commit
 }

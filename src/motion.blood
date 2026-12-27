@@ -1,0 +1,16 @@
+namespace sangui
+
+priv fn motion_value(from:i32,target:i32,elapsed:u64,duration:u64,enabled:bool)->i32 {
+    if !enabled||duration==0||elapsed>=duration||from==target {return target}
+    let t=elapsed.to_f64()/duration.to_f64()
+    let v=1.0-t
+    from+((target-from).to_f64()*(1.0-v*v*v)).to_i32()
+}
+test "motion preferences settle immediately when disabled and retarget from current sample" {
+    assert motion_value(10,0,0,110,true)==10
+    let middle=motion_value(10,0,55,110,true)
+    assert middle>0&&middle<10
+    assert motion_value(middle,10,0,90,true)==middle
+    assert motion_value(middle,10,90,90,true)==10
+    assert motion_value(10,0,1,300,false)==0
+}

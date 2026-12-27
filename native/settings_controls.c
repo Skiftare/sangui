@@ -2,6 +2,8 @@
 #include "config.h"
 
 int setting_value(int code,int widget){
+ if(code>=SET_MOTION_STYLE_BASE&&code<SET_MOTION_STYLE_BASE+MOTION_COUNT)return cfg_animation_style(code-SET_MOTION_STYLE_BASE);
+ if(code>=SET_MOTION_MS_BASE&&code<SET_MOTION_MS_BASE+MOTION_COUNT)return cfg_animation_ms(code-SET_MOTION_MS_BASE);
  switch(code){
  case SET_PANEL_PRIMARY:return cfg_panel_primary_index();case SET_PANEL_ALL:return cfg_panel_all_outputs();
  case SET_WIDGET_MIN:return cfg_instance_min_width(widget);case SET_WIDGET_GAP:return cfg_instance_gap(widget);case SET_WIDGET_ALIGN:return cfg_instance_align(widget);case SET_WIDGET_CLOCK:case SET_WIDGET_LANGUAGE:case SET_WIDGET_METRIC:case SET_WIDGET_MEDIA:return cfg_instance_option(widget);
@@ -22,6 +24,7 @@ int setting_value(int code,int widget){
  }return 0;
 }
 int setting_options(int code){
+ if(code>=SET_MOTION_STYLE_BASE&&code<SET_MOTION_STYLE_BASE+MOTION_COUNT)return cfg_animation_options(code-SET_MOTION_STYLE_BASE);
  switch(code){
  case SET_PANEL_PRIMARY:return cfg_video_output_count()+1;
  case SET_VIDEO_OUTPUT:return cfg_video_output_count();
@@ -34,6 +37,7 @@ int setting_options(int code){
 }
 char *setting_option_label(int code,int option){
  if(option<0||option>=setting_options(code))return g_strdup("");
+ if(code>=SET_MOTION_STYLE_BASE&&code<SET_MOTION_STYLE_BASE+MOTION_COUNT)return g_strdup(cfg_animation_style_label(code-SET_MOTION_STYLE_BASE,option));
  static const char*zones[]={"Left","Center","Right"},*positions[]={"Center","Bottom","Top"},*presets[]={"Soft","Opaque"},*align[]={"Center","Left","Right"},*lockbg[]={"Wallpaper","Solid"},*sources[]={"Theme","Wallpaper"},*capture[]={"Editor","Direct save"},*keyboard[]={"English if available","Last used"};
  switch(code){
  case SET_WIDGET_ALIGN:return g_strdup(zones[option]);case SET_WIDGET_CLOCK:{const char *v[]={"HH:MM","HH:MM:SS","HH:MM + DD.MM","DD.MM.YYYY","HH:MM + DD Mon","HH:MM + MM/DD"};return g_strdup(v[option]);}
@@ -50,6 +54,8 @@ char *setting_option_label(int code,int option){
  }return g_strdup("");
 }
 int setting_write(int code,int widget,int value,int persist){
+ if(code>=SET_MOTION_STYLE_BASE&&code<SET_MOTION_STYLE_BASE+MOTION_COUNT)return cfg_set_animation_style(code-SET_MOTION_STYLE_BASE,value);
+ if(code>=SET_MOTION_MS_BASE&&code<SET_MOTION_MS_BASE+MOTION_COUNT)return cfg_set_animation_ms(code-SET_MOTION_MS_BASE,value);
  if(code>=SET_OPACITY_PANEL&&code<=SET_OPACITY_TRAY)return cfg_set_surface_opacity(code-SET_OPACITY_PANEL,value,persist);
  if(code>=SET_LOCK_CLOCK&&code<SET_LOCK_ACTION)return cfg_set_lock_setting(code-SET_LOCK_CLOCK,value);
  switch(code){
@@ -73,6 +79,7 @@ int setting_write(int code,int widget,int value,int persist){
  }return -1;
 }
 int setting_step(int code,int value,int direction){
+ if(code>=SET_MOTION_MS_BASE&&code<SET_MOTION_MS_BASE+MOTION_COUNT)return CLAMP(value+10*direction,60,300);
  switch(code){
  case SET_DELAY:return value+50*direction;case SET_LOCK_DIM:case SET_LOCK_BLUR:return value+direction;
  case SET_LOCK_DURATION:return value+5*direction;case SET_WIDGET_WIDTH:if(direction<0&&value<=32)return 0;return value+8*direction;
@@ -80,6 +87,7 @@ int setting_step(int code,int value,int direction){
  }
 }
 const char*setting_unit(int code){
+ if(code>=SET_MOTION_MS_BASE&&code<SET_MOTION_MS_BASE+MOTION_COUNT)return "ms";
  switch(code){case SET_DELAY:case SET_LOCK_DURATION:return "ms";case SET_LOCK_DIM:return "%";
  case SET_PADDING:case SET_GAP:case SET_LOCK_BLUR:case SET_WIDGET_WIDTH:case SET_WIDGET_MIN:case SET_WIDGET_GAP:return "px";default:return "";}
 }

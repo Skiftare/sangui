@@ -13,7 +13,7 @@ struct clip_panel {
  struct clip_history *history;struct clip_wayland *wayland;cairo_t *cr;cairo_surface_t *surface;
  uint32_t roles[7];uint64_t ids[CLIP_MAX_ENTRIES];int count,selected,offset,width;
  char query[96];bool fixture,external_entry,clear_armed,motion,inside,pressed,reordering,query_dirty;
- uint64_t view_revision;
+ uint64_t view_revision;unsigned hover_ms,order_ms;bool hover_motion,order_motion;
  uint64_t owner,hot_id,previous_hot,hover_since,target_since,order_since,press_since,now;
  struct thumb_entry thumbs[CLIP_THUMB_CACHE];uint64_t desired[CLIP_THUMB_CACHE];int desired_count;
  struct clip_target hot,previous_target,down;
@@ -93,7 +93,7 @@ bool clip_panel_thumbnail_event(struct clip_panel *p){
 }
 struct clip_panel *clip_panel_open(struct clip_history *h,struct clip_wayland *w,const uint32_t roles[7]){
  if(!h||!roles)return NULL;struct clip_panel *p=calloc(1,sizeof *p);if(!p)return NULL;
- p->history=h;p->wayland=w;p->query_dirty=true;p->owner=++owner_serial;if(!p->owner)p->owner=++owner_serial;memcpy(p->roles,roles,sizeof p->roles);refresh(p);return p;
+ p->history=h;p->wayland=w;p->hover_ms=HOVER_MS;p->order_ms=MOTION_MS;p->hover_motion=p->order_motion=true;p->query_dirty=true;p->owner=++owner_serial;if(!p->owner)p->owner=++owner_serial;memcpy(p->roles,roles,sizeof p->roles);refresh(p);return p;
 }
 void clip_panel_close(struct clip_panel *p){if(!p)return;thumb_clear(p);if(p->fixture){cairo_destroy(p->cr);wipe_surface(p->surface);clip_clear(p->history);free(p->history);}clip_wipe(p->query,sizeof p->query);free(p);}
 void clip_panel_rebind(struct clip_panel *p,struct clip_wayland *w,const uint32_t roles[7],bool external_entry){p->wayland=w;memcpy(p->roles,roles,sizeof p->roles);p->external_entry=external_entry;}
@@ -102,8 +102,9 @@ uint64_t clip_panel_selected_id(const struct clip_panel *p){return p&&p->count?p
 static double ease(uint64_t now,uint64_t start,unsigned duration){
  if(now<=start)return 0;double t=(double)(now-start)/duration;if(t>=1)return 1;double a=1-t;return 1-a*a*a;
 }
+void clip_panel_motion(struct clip_panel*p,bool hover,unsigned hm,bool order,unsigned om){if(!p)return;p->hover_motion=hover;p->order_motion=order;p->hover_ms=hm?hm:HOVER_MS;p->order_ms=om?om:MOTION_MS;if(!hover){p->previous_hot=p->hot_id;p->previous_target=p->hot;}if(!order)p->reordering=false;}
 bool clip_panel_animating(const struct clip_panel *p,uint64_t now){
- return p&&p->motion&&((p->reordering&&now<p->order_since+MOTION_MS)||(p->hot_id!=p->previous_hot&&now<p->hover_since+HOVER_MS)||(!clip_target_equal(p->hot,p->previous_target)&&now<p->target_since+HOVER_MS)||now<p->press_since+HOVER_MS);
+ return p&&p->motion&&((p->order_motion&&p->reordering&&now<p->order_since+p->order_ms)||(p->hover_motion&&((p->hot_id!=p->previous_hot&&now<p->hover_since+p->hover_ms)||(!clip_target_equal(p->hot,p->previous_target)&&now<p->target_since+p->hover_ms)||now<p->press_since+p->hover_ms)));
 }
 void clip_panel_frame(struct clip_panel *p,cairo_t *cr,uint64_t now,bool motion){
  p->cr=cr;p->now=now;p->motion=motion;refresh(p);clip_panel_thumbnail_event(p);
@@ -112,7 +113,7 @@ void clip_panel_frame(struct clip_panel *p,cairo_t *cr,uint64_t now,bool motion)
  if(changed){
    p->clear_armed=false;
    struct row_slot old[ROWS];memcpy(old,p->slots,sizeof old);int oldn=p->slot_count;
-   p->slot_count=n;p->reordering=motion&&oldn>0;p->order_since=now;
+   p->slot_count=n;p->reordering=motion&&p->order_motion&&oldn>0;p->order_since=now;
    for(int i=0;i<n;i++){
      uint64_t id=p->ids[p->offset+i];int y=ROW_Y+i*ROW_STEP,from=y+8;
      for(int j=0;j<oldn;j++)if(old[j].id==id){from=old[j].y;break;}
@@ -120,9 +121,9 @@ void clip_panel_frame(struct clip_panel *p,cairo_t *cr,uint64_t now,bool motion)
      p->slots[i]=(struct row_slot){.id=id,.y=y,.from_y=p->reordering?from:y,.image=item&&item->kind==CLIP_PNG,.pinned=item&&item->pinned};
    }
  }
- if(!motion||now>=p->order_since+MOTION_MS)p->reordering=false;
- if(!motion||now>=p->hover_since+HOVER_MS)p->previous_hot=p->hot_id;
- if(!motion||now>=p->target_since+HOVER_MS)p->previous_target=p->hot;
+ if(!motion||!p->order_motion||now>=p->order_since+p->order_ms)p->reordering=false;
+ if(!motion||!p->hover_motion||now>=p->hover_since+p->hover_ms)p->previous_hot=p->hot_id;
+ if(!motion||!p->hover_motion||now>=p->target_since+p->hover_ms)p->previous_target=p->hot;
  if(p->inside&&!p->pressed)clip_panel_pointer(p,p->px,p->py,true,false,now,motion);
 }
 void clip_panel_begin(struct clip_panel *p,cairo_t *cr){clip_panel_frame(p,cr,0,false);}
@@ -147,7 +148,7 @@ struct clip_target clip_panel_hit(const struct clip_panel *p,int x,int y,uint64_
  if(in(x,y,w-78,12,28,30))return (struct clip_target){1,0};
  if(p->history->count&&in(x,y,w-44,12,30,30))return (struct clip_target){2,0};
  if(in(x,y,12,52,w-24,36))return (struct clip_target){3,0};
- if(p->reordering&&p->motion&&now<p->order_since+MOTION_MS)return (struct clip_target){0};
+ if(p->reordering&&p->motion&&p->order_motion&&now<p->order_since+p->order_ms)return (struct clip_target){0};
  int r=row_at(p,x,y);if(r<0)return (struct clip_target){0};
  const struct row_slot *slot=&p->slots[r];bool reveal=slot->id==p->hot_id||slot->id==clip_panel_selected_id(p);
  int cy=slot->y+10;
@@ -160,10 +161,10 @@ bool clip_panel_pointer(struct clip_panel *p,int x,int y,bool inside,bool presse
  if(!p)return false;
  int r=inside?row_at(p,x,y):-1;uint64_t id=r>=0?p->slots[r].id:0;
  bool changed=id!=p->hot_id||pressed!=p->pressed||inside!=p->inside;
- if(id!=p->hot_id){p->previous_hot=motion?p->hot_id:id;p->hot_id=id;p->hover_since=now;}
+ if(id!=p->hot_id){p->previous_hot=motion&&p->hover_motion?p->hot_id:id;p->hot_id=id;p->hover_since=now;}
  p->inside=inside;p->px=x;p->py=y;p->motion=motion;
  struct clip_target target=inside?clip_panel_hit(p,x,y,now):(struct clip_target){0};
- if(!clip_target_equal(target,p->hot)){p->previous_target=motion?p->hot:target;p->hot=target;p->target_since=now;changed=true;}
+ if(!clip_target_equal(target,p->hot)){p->previous_target=motion&&p->hover_motion?p->hot:target;p->hot=target;p->target_since=now;changed=true;}
  if(pressed!=p->pressed){p->press_since=now;p->pressed=pressed;if(pressed)p->down=target;}
  return changed;
 }
@@ -249,18 +250,18 @@ static void snippet(const struct clip_item *i,char out[160]){
  for(size_t j=0;j<n;j++){unsigned char c=i->data[j];out[j]=(c<32||c==127)?' ':(char)c;}out[n]=0;
 }
 static double hot_amount(const struct clip_panel *p,uint64_t id){
- if(!p->motion)return id==p->hot_id?1:0;
- double v=ease(p->now,p->hover_since,HOVER_MS);
+ if(!p->motion||!p->hover_motion)return id==p->hot_id?1:0;
+ double v=ease(p->now,p->hover_since,p->hover_ms);
  return id==p->hot_id?v:id==p->previous_hot?1-v:0;
 }
 static double press_amount(const struct clip_panel *p,struct clip_target target){
  if(!clip_target_equal(p->down,target))return 0;
- double v=p->motion?ease(p->now,p->press_since,HOVER_MS):1;
- return p->pressed?v:p->motion?1-v:0;
+ double v=p->motion&&p->hover_motion?ease(p->now,p->press_since,p->hover_ms):1;
+ return p->pressed?v:p->motion&&p->hover_motion?1-v:0;
 }
 static void button(struct clip_panel *p,int x,int y,int w,int kind,struct clip_target target,bool accent,double opacity){
  bool hot=clip_target_equal(p->hot,target);
- double t=p->motion?ease(p->now,p->target_since,HOVER_MS):1;
+ double t=p->motion&&p->hover_motion?ease(p->now,p->target_since,p->hover_ms):1;
  double h=hot?t:clip_target_equal(p->previous_target,target)?1-t:0;
  double press=press_amount(p,target);
  if(h>0||press>0)fill(p,x,y,w,28,7,blend(p->roles[1],p->roles[2],.07*h+.07*press));
@@ -314,7 +315,7 @@ void sangui_clip_status(uint64_t h,int32_t w){(void)h;(void)w;}
 void sangui_clip_row(uint64_t h,int32_t row,int32_t y,int32_t w){
  struct clip_panel *p=ptr(h);int index=p->offset+row;if(row<0||row>=p->slot_count||index>=p->count)return;
  struct row_slot *slot=&p->slots[row];const struct clip_item *i=clip_get(p->history,p->ids[index]);if(!i)return;
- if(p->reordering){double t=ease(p->now,p->order_since,MOTION_MS);y=(int)(slot->from_y+(y-slot->from_y)*t);}
+ if(p->reordering){double t=ease(p->now,p->order_since,p->order_ms);y=(int)(slot->from_y+(y-slot->from_y)*t);}
  slot->y=y;slot->image=i->kind==CLIP_PNG;slot->pinned=i->pinned;
  bool selected=index==p->selected;double hot=hot_amount(p,i->id);
  cairo_save(p->cr);cairo_rectangle(p->cr,0,ROW_Y,w,ROWS*ROW_STEP-6);cairo_clip(p->cr);

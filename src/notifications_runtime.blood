@@ -43,7 +43,7 @@ priv fn notice_runtime_toggle(mut rt:NoticeRuntime,parent:u64) needs {ShmHost} {
 priv fn notice_runtime_wait(rt:NoticeRuntime,now:u64,max_ms:i32)->i32 {
     if (rt.center!=0&&rt.center_dirty)||(rt.toast!=0&&rt.toast_dirty) {return 0}
     let timeout=if rt.status==1 {notice_wait(rt.state,now,max_ms)} else {max_ms}
-    notice_stack_wait(rt.stack,now,timeout)
+    notice_stack_end_wait(rt.stack,now,timeout)
 }
 priv fn notice_status_draw(h:u64,status:i32,enabled:bool,locked:bool)->i32 needs {ShmHost} {
     let ready=ShmHost.begin(h)
@@ -99,7 +99,8 @@ priv fn notice_runtime_prepare(mut rt:NoticeRuntime,parent:u64,now:u64)->bool ne
         return changed
     }
     let was_animating=rt.animating
-    notice_stack_sync(mut rt.stack,mut rt.state,now,ShmHost.runner_motion()==0)
+    rt.stack.motion_ms=ShmHost.animation_ms(7).to_u64()
+    notice_stack_sync(mut rt.stack,mut rt.state,now,ShmHost.animation_enabled(7)==0)
     if rt.hover_inside&&!rt.toast_press.pressed {
         notice_hover(mut rt.state,notice_stack_hit(rt.stack,rt.hover_x,rt.hover_y),now)
     }
@@ -116,6 +117,7 @@ priv fn notice_runtime_prepare(mut rt:NoticeRuntime,parent:u64,now:u64)->bool ne
         rt.toast_height=height;rt.toast_dirty=true
     }
     rt.animating=notice_stack_wait(rt.stack,now,-1)>=0
+    ShmHost.notice_frames(rt.toast,if rt.animating {1} else {0})
     if rt.toast_dirty||was_animating||rt.animating {
         let result=notice_stack_draw(rt.toast,rt.state,rt.stack)
         rt.toast_dirty=false;rt.toast_valid=result==1

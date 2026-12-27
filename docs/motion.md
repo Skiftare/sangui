@@ -1,0 +1,7 @@
+# Animations
+
+Appearance → Style has a global motion switch and independent style and duration controls. Disabling global motion settles each transition immediately without erasing individual preferences. Default Start opening is a short 110 ms upward slide; Quick Run opens immediately and only its results expand/collapse over 120 ms. The Quick Run input stays at the same absolute position. Close and frequent keyboard actions remain immediate. Popup opening defaults to none. Hover and drag use 100 and 120 ms, folders 120 ms, notification cards 160 ms, and the optional Agent Hub drawer 140 ms. Duration controls accept 60–300 ms.
+
+The Start slide moves content inside its already-mapped ARGB surface; its input geometry follows the painted pixels. It does not remap a layer or change its exclusive zone. Optional fades are composited only during the transition. Panel hover, task drag, clipboard reorder, folder expansion, Runner and notification transitions stop issuing frame requests when settled. Notification animation uses compositor frame callbacks and a final one-shot deadline, not a periodic 60 Hz timer. No full-frame animation atlas is retained.
+
+The renderer fixtures `tests/motion_test.c` and `tests/motion_preview.py` exercise elapsed time, reduced motion, native hit offset and exact 1×/2× PNG alpha. The native C fixture prints synthetic process CPU/frame and peak RSS for none, slide and fade; these are not live display FPS or comparative desktop measurements.

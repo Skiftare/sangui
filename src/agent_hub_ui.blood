@@ -173,16 +173,16 @@ priv fn agent_input_active(s:AgentState,f:AgentForm)->bool {s.permission_id==""&
 priv fn run_agent_hub(origin:i32)->u8 needs {ShmHost,AcpPipe} {
     let f=agent_form();f.side=AcpPipe.profile_side(-1);agent_profile_read(mut f,AcpPipe.profile_selected())
     let h=ShmHost.agent_drawer(origin,f.side);if h==0 {return 2u8};defer ShmHost.close(h)
-    let proc=0u64;let s=agent_state();let dirty=true;let animation=0u64;let motion=ShmHost.agent_motion()!=0
+    let proc=0u64;let s=agent_state();let dirty=true;let animation=0u64;let motion=ShmHost.agent_motion()!=0;let duration=ShmHost.animation_ms(8).to_u64()
     loop {
         let now=ShmHost.now_ms();let height=ShmHost.height(h);let w=ShmHost.width(h)
         if animation==0&&w>0 {animation=now}
-        let shift=if motion&&animation!=0&&now-animation<140 {let remain=(140-(now-animation)).to_i32();w*remain*remain/(140*140)} else {0}
+        let shift=if motion&&animation!=0&&now-animation<duration {let remain=(duration-(now-animation)).to_i32();let ms=duration.to_i32();w*remain*remain/(ms*ms)} else {0}
         if dirty {ShmHost.editor_text_active(h,if agent_input_active(s,f)&&ShmHost.agent_choose_state(h)==0 {1} else {0});let drawn=draw_agent_hub(h,s,mut f,shift);if drawn<0 {break};dirty=drawn==0}
-        let deadline=if shift>0&&(s.deadline==0||animation+140<s.deadline) {animation+140} else {s.deadline}
+        let deadline=if shift>0&&(s.deadline==0||animation+duration<s.deadline) {animation+duration} else {s.deadline}
         let event=ShmHost.agent_poll(h,proc,agent_poll_timeout(deadline,now))
         if (event&1)!=0 {break}
-        if shift>0&&ShmHost.now_ms()>=animation+140 {dirty=true}
+        if shift>0&&ShmHost.now_ms()>=animation+duration {dirty=true}
         if proc!=0 {let old=s.revision;s=agent_tick(proc,move s,ShmHost.now_ms());if s.phase==ACP_ERROR {AcpPipe.close(proc);proc=0;f.view=0};if old!=s.revision {dirty=true}}
         if s.permission_id!="" {ShmHost.editor_text_active(h,0)}
         if ShmHost.agent_choose_state(h)!=0&&(f.view!=1||s.permission_id!="") {ShmHost.agent_choose_cancel(h);dirty=true}

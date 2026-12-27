@@ -12,6 +12,7 @@ void clip_panel_close(struct clip_panel *);
 void clip_panel_rebind(struct clip_panel *,struct clip_wayland *,const uint32_t roles[7],bool external_entry);
 int clip_panel_visible(struct clip_panel *);
 void clip_panel_begin(struct clip_panel *,cairo_t *);
+void clip_panel_motion(struct clip_panel *,bool hover,unsigned hover_ms,bool order,unsigned order_ms);
 void clip_panel_frame(struct clip_panel *,cairo_t *,uint64_t now,bool motion);
 bool clip_panel_thumbnail_event(struct clip_panel *);
 bool clip_panel_animating(const struct clip_panel *,uint64_t now);

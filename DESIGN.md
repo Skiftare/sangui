@@ -8,14 +8,14 @@ Visual review of the actual 6104fe1 renderer versus the native Pulse implementat
 - Character: quiet, tactile, precise.
 - World: ink-dark desktop instruments, restrained warm coral.
 - Moment: installed application icons supply color; active/selected state carries the accent.
-- Signature: a hand-drawn pulse-line mark ties the app dock and shell surfaces together.
+- Signature: the three-tile Sangui drop identifies the launcher; its negative space remains legible at panel size. The project SVG uses coral, while native shell marks follow the selected theme accent.
 
 ## Findings and changes
 
 | Before | Pulse |
 | --- | --- |
 | Monospace and all-caps across the entire shell | System sans for UI, mono reserved for command input and order numbers |
-| Rectangular Windows-like Start mark; text-heavy panel | Independent Pulse glyph, icon-only Start/Run/tasks, short keyboard indicator, no default settings/screenshot button |
+| Rectangular Windows-like Start mark; text-heavy panel | Independent Sangui glyph, icon-only Start/Run/tasks, short keyboard indicator, no default settings button or screenshot module |
 | Workspace numerals optically off-center | Measured text centering in consistent 32px pills |
 | Start positioned centrally but tasks extending to the right | Left/center/right zones; current dock's natural summed width is centered and clamped between adjacent groups |
 | Tall grid with clipped first-line names, left-aligned text below centered icons | Measured two-line labels, no single-letter orphan, centered icons and labels; normal tiles remain quiet, selection has an explicit outline |
@@ -25,7 +25,7 @@ Visual review of the actual 6104fe1 renderer versus the native Pulse implementat
 | Tray actions had unsupported glyphs | Vector separators, check indicators, and separate visible/hidden icon groups with persistent arrangement |
 | Hardcoded command/placeholder colors break Paper theme | Theme roles for all text and surfaces, derived selection/hover/on-accent colors |
 | 1x icon cache scaled by Cairo at 2x | Decode at physical scale; cache path lookup and bitmap size, bounded cache |
-| Static surface states | Short eased hover/selection/header transitions; no continuous frame requests at idle; reduced-motion switch |
+| Static surface states | Short eased hover/selection transitions; fixed header accent; no continuous frame requests at idle; reduced-motion switch |
 
 ## Tokens
 

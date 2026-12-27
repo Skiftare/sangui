@@ -43,9 +43,12 @@ void ui_two_lines(cairo_t*c,const char*s,int x,int y,int w,int h,int size,uint32
  if(g_utf8_strlen(rest,-1)<3){g_free(first);char*one=clipped(c,s,w,size,TRUE);ui_center(c,one,x,y,w,h,size,0,fg);g_free(one);return;}
  char*second=clipped(c,rest,w,size,TRUE);ui_center(c,first,x,y,w,h/2,size,0,fg);ui_center(c,second,x,y+h/2,w,h/2,size,0,fg);g_free(first);g_free(second);
 }
-void ui_mark(cairo_t*c,int x,int y,int n,uint32_t bg,uint32_t fg){
- ui_fill(c,x,y,n,n,n/3,bg);rgb(c,fg);cairo_set_line_width(c,n/10.0);cairo_set_line_cap(c,CAIRO_LINE_CAP_ROUND);cairo_set_line_join(c,CAIRO_LINE_JOIN_ROUND);
- cairo_move_to(c,x+n*.17,y+n*.54);cairo_line_to(c,x+n*.34,y+n*.54);cairo_line_to(c,x+n*.44,y+n*.28);cairo_line_to(c,x+n*.58,y+n*.75);cairo_line_to(c,x+n*.70,y+n*.46);cairo_line_to(c,x+n*.83,y+n*.46);cairo_stroke(c);
+void ui_mark(cairo_t*c,int x,int y,int n,uint32_t fg){
+ cairo_save(c);cairo_translate(c,x,y);cairo_scale(c,n/32.0,n/32.0);rgb(c,fg);
+ cairo_move_to(c,15.2,6.8);cairo_line_to(c,8.8,9.4);cairo_curve_to(c,4.4,11.4,1.8,15.3,1.8,20.1);cairo_curve_to(c,1.8,26.4,7.7,31.0,15.2,30.1);cairo_close_path(c);
+ cairo_move_to(c,16.8,6.2);cairo_line_to(c,24.7,2.8);cairo_curve_to(c,25.1,2.6,25.4,2.7,25.6,3.2);cairo_line_to(c,30.2,15.7);cairo_line_to(c,16.8,15.7);cairo_close_path(c);
+ cairo_move_to(c,16.8,17.3);cairo_line_to(c,30.2,17.3);cairo_curve_to(c,30.1,23.8,24.6,29.4,16.8,30.1);cairo_close_path(c);
+ cairo_fill(c);cairo_restore(c);
 }
 void ui_search(cairo_t*c,int x,int y,uint32_t fg){rgb(c,fg);cairo_set_line_width(c,1.8);cairo_set_line_cap(c,CAIRO_LINE_CAP_ROUND);cairo_arc(c,x+7,y+7,5.5,0,6.283185307);cairo_stroke(c);cairo_move_to(c,x+11,y+11);cairo_line_to(c,x+16,y+16);cairo_stroke(c);}
 void ui_sliders(cairo_t*c,int x,int y,uint32_t fg){

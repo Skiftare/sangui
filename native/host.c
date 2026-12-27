@@ -592,7 +592,7 @@ static void label(uint64_t h,const char*t,int x,int y,int height,int size,int bo
 }
 static void section_header(struct host*s,const char*title,const char*sub){
  uint32_t accent=cfg_color(C_ACCENT),fg=cfg_color(C_TEXT),muted=cfg_color(C_MUTED);
- ui_mark(s->cr,20,17,34,accent,cfg_color(C_ON_ACCENT));ui_text(s->cr,title,66,12,30,22,1,fg);ui_text(s->cr,sub,66,40,22,12,0,muted);
+ ui_mark(s->cr,20,17,34,accent);ui_text(s->cr,title,66,12,30,22,1,fg);ui_text(s->cr,sub,66,40,22,12,0,muted);
 }
 static void separator(struct host*s,int y){ui_fill(s->cr,16,y,s->width-32,1,0,cfg_color(C_LINE));}
 static void search_box(struct host*s,bool command){
@@ -795,7 +795,7 @@ void sangui_shm_module(uint64_t h,int32_t i,int32_t x,int32_t w){
    }
  }else if(id==M_START){
    bool hot=hover(s,x,0,w,H);ui_fill(s->cr,x+4,4,w-8,H-8,11,hot?blend(card,cfg_color(C_HOVER),motion_progress(s)):card);
-   ui_mark(s->cr,x+12,(H-24)/2,24,accent,cfg_color(C_ON_ACCENT));
+   ui_mark(s->cr,x+12,(H-24)/2,24,accent);
    if(cfg_labels())ui_text(s->cr,"Start",x+44,0,H,14,1,fg);
  }else if(id==M_RUNNER){
    if(hover(s,x,0,w,H))ui_fill(s->cr,x+4,4,w-8,H-8,10,blend(card,cfg_color(C_HOVER),motion_progress(s)));
@@ -911,7 +911,7 @@ static const char*module_title(int id){
  return id>=1&&id<=M_RUNNER?n[id]:cfg_module_name(id);
 }
 static const char*module_short(int id){
- const char*n[]={NULL,"1 2","Pulse","Apps","Layout","EN","Time","Setup","Tray","···","Shot","Find"};
+ const char*n[]={NULL,"1 2","Start","Apps","Layout","EN","Time","Setup","Tray","···","Shot","Find"};
  return id>=1&&id<=M_RUNNER?n[id]:"Plugin";
 }
 static void panel_strip(struct host*s){
@@ -923,7 +923,7 @@ static void panel_strip(struct host*s){
    if(!n)ui_center(s->cr,zones[z],x,116,180,36,10,0,cfg_color(C_MUTED));
    for(int i=0;i<cfg_nmodules();i++){int id=cfg_module(i);if(cfg_zone(id)!=z)continue;
      int xx=start+slot*k++;ui_fill(s->cr,xx+1,120,slot-2,28,8,i==s->selected?cfg_color(C_SELECTED):cfg_color(C_CARD));
-     if(id==M_START&&slot>=22)ui_mark(s->cr,xx+(slot-20)/2,124,20,cfg_color(C_ACCENT),cfg_color(C_ON_ACCENT));
+     if(id==M_START&&slot>=22)ui_mark(s->cr,xx+(slot-20)/2,124,20,cfg_color(C_ACCENT));
      else if(slot>=26){cairo_save(s->cr);cairo_rectangle(s->cr,xx,120,slot,28);cairo_clip(s->cr);ui_center(s->cr,module_short(id),xx,120,slot,28,10,1,cfg_color(C_TEXT));cairo_restore(s->cr);}
    }
    if(z<2)ui_fill(s->cr,x+184,121,1,26,0,cfg_color(C_LINE));

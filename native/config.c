@@ -181,8 +181,8 @@ char**cfg_shortcut_aliases(const char*id){
 }
 static int alias_store(const char*group,char**v,int count){if(count)g_key_file_set_string_list(key,group,"aliases",(const char*const*)v,count);else g_key_file_remove_key(key,group,"aliases",NULL);return cfg_save();}
 static int alias_set(const char*group,const char*value){
- char**parts=g_strsplit_set(value,",;",-1);GPtrArray*a=g_ptr_array_new_with_free_func(g_free);bool valid=true;
- for(int i=0;parts[i];i++){if(!*g_strstrip(parts[i]))continue;char*v=alias_clean(parts[i]);if(!v){valid=false;break;}if(alias_duplicate(a,v)){g_free(v);continue;}if(a->len>=8){g_free(v);valid=false;break;}g_ptr_array_add(a,v);}
+ char**parts=g_strsplit_set(value,",;",-1);GPtrArray*a=g_ptr_array_new_with_free_func(g_free);bool valid=true;size_t total=0;
+ for(int i=0;parts[i];i++){if(!*g_strstrip(parts[i]))continue;char*v=alias_clean(parts[i]);if(!v){valid=false;break;}if(alias_duplicate(a,v)){g_free(v);continue;}if(a->len>=8||total+strlen(v)+2>255){g_free(v);valid=false;break;}total+=strlen(v)+2;g_ptr_array_add(a,v);}
  int rc=valid?alias_store(group,(char**)a->pdata,a->len):-1;g_ptr_array_free(a,TRUE);g_strfreev(parts);return rc;
 }
 int cfg_shortcut_remove_alias(const char*id,int index){

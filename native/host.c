@@ -84,6 +84,7 @@ struct host {
     int keycode;
     char query[256];
     GList *apps;
+    GHashTable *catalog_tokens;size_t catalog_token_bytes;
     GAppInfo *results[512],*candidates[2048];
     int candidate_count;
     char *folders[32];
@@ -104,6 +105,7 @@ struct host {
     struct host *popup_parent;
     int popup_left;
     int app_context,context_x,context_y,context_w,context_h,context_anchor_x,context_anchor_y,context_selection,edit_field;
+    struct {int x,y,w,h,index;} alias_hits[8];int alias_hit_count;
     int input_context,input_context_x,input_context_y,input_context_w,input_context_h;
     bool focused,caret_on,editor_entry_active,entry_focus,preview_caret_explicit;
     uint64_t caret_deadline;
@@ -321,7 +323,7 @@ static int setting_popup_pick(struct host*s,int x,int y){
 static void context_place(struct host*s){
  if(!s->app_context)return;
  s->context_w=MAX(1,MIN(s->app_context==1?236:320,s->width-16));
- s->context_h=MAX(1,MIN(s->app_context==1?152:248,s->height-16));
+ s->context_h=MAX(1,MIN(s->app_context==1?152:300,s->height-16));
  int x=s->context_anchor_x,y=s->context_anchor_y;
  if(x+s->context_w>s->width-8)x-=s->context_w;
  if(y+s->context_h>s->height-8)y-=s->context_h;
@@ -333,10 +335,15 @@ static int context_pick(struct host*s,int x,int y){
  x-=s->context_x;y-=s->context_y;int row=context_menu_row(s);
  return x>=0&&x<s->context_w&&y>=32&&y<32+4*row?(y-32)/row:-1;
 }
-static int context_field_row(struct host*s){return MAX(1,(s->context_h-94)/3);}
+static int context_field_row(struct host*s){return MAX(1,(s->context_h-94)/4);}
 static int context_edit_pick(struct host*s,int x,int y){
  x-=s->context_x;y-=s->context_y;int row=context_field_row(s);
- return x>=0&&x<s->context_w&&y>=36&&y<36+3*row?(y-36)/row:-1;
+ return x>=0&&x<s->context_w&&y>=36&&y<36+4*row?(y-36)/row:-1;
+}
+static int alias_remove_at(struct host*s,int x,int y){
+ if(s->app_context!=2||s->edit_field==3)return -1;
+ for(int i=0;i<s->alias_hit_count;i++){int l=s->alias_hits[i].x,t=s->alias_hits[i].y;if(x>=l&&x<l+s->alias_hits[i].w&&y>=t&&y<t+s->alias_hits[i].h)return s->alias_hits[i].index;}
+ return -1;
 }
 static int zone(struct host*s,int x,int y){
  if(!s->inside)return -1;
@@ -415,6 +422,7 @@ static int pointer_role(struct host*s){
  for(int i=s->cursor_hit_count-1;i>=0;i--)if(in_rect(x,y,s->cursor_hits[i].x,s->cursor_hits[i].y,s->cursor_hits[i].w,s->cursor_hits[i].h))return s->cursor_hits[i].role;
  if(s->mode==70||s->mode==7)return POINTER_DEFAULT;
  if(s->app_context==2){
+   if(alias_remove_at(s,x,y)>=0)return POINTER_HAND;
    int field=context_edit_pick(s,x,y);
    if(field>=0){int row=context_field_row(s),yy=s->context_y+36+field*row;bool compact=row<40;
      int ix=s->context_x+(compact?76:12),iy=yy+(compact?1:19);
@@ -779,6 +787,7 @@ static void destroy(struct host *s) {
     if(s->keys) xkb_state_unref(s->keys);
     if(s->keymap) xkb_keymap_unref(s->keymap);
     if(s->xkb) xkb_context_unref(s->xkb);
+    if(s->catalog_tokens)g_hash_table_destroy(s->catalog_tokens);
     g_list_free_full(s->apps,g_object_unref);
     for(int i=0;i<s->folder_count;i++)g_free(s->folders[i]);
     for (int i = 0; i < BUFFER_COUNT; ++i) free_buffer(&s->buffers[i]);
@@ -1062,6 +1071,7 @@ static bool app_eligible(struct host*s,GAppInfo*a){
 static void app_page(struct host*s){int total=s->result_count+s->folder_count;if(s->selected>=total)s->selected=total?total-1:0;int page=s->mode==1?16:s->runner_capacity>0?s->runner_capacity:7;s->offset=(s->selected/page)*page;}
 int32_t sangui_shm_catalog_prepare(uint64_t h){
  struct host*s=host(h);
+ if(s->filter_revision!=config_revision&&s->catalog_tokens){g_hash_table_remove_all(s->catalog_tokens);s->catalog_token_bytes=0;}
  if(s->filter_valid&&s->filter_revision==config_revision&&!strcmp(s->filtered_query,s->query)&&!strcmp(s->filtered_folder,s->folder)){app_page(s);return -1;}
  snprintf(s->filtered_query,sizeof s->filtered_query,"%s",s->query);snprintf(s->filtered_folder,sizeof s->filtered_folder,"%s",s->folder);
  s->filter_valid=true;s->filter_revision=config_revision;
@@ -1087,6 +1097,23 @@ uint32_t sangui_shm_catalog_record(uint64_t h,int32_t i,uint8_t*out,uint64_t cap
  struct host*s=host(h);if(i<0||i>=s->candidate_count||cap<1024)return 0;
  GAppInfo*a=s->candidates[i];const char*id=g_app_info_get_id(a);char*custom=cfg_shortcut_field(id,0);
  size_t n=folded_bytes(custom?custom:g_app_info_get_display_name(a),out,512),d=folded_bytes(id,out+n,512);g_free(custom);return (uint32_t)n|((uint32_t)d<<16);
+}
+int32_t sangui_shm_catalog_aliases(uint64_t h,int32_t i,uint8_t*out,uint64_t cap){
+ struct host*s=host(h);if(i<0||i>=s->candidate_count||!cap)return 0;char**v=cfg_shortcut_aliases(g_app_info_get_id(s->candidates[i]));size_t n=0;
+ for(int j=0;v&&v[j]&&n+1<cap;j++){n+=folded_bytes(v[j],out+n,cap-n-1);out[n++]=0;}g_strfreev(v);return (int32_t)n;
+}
+int32_t sangui_shm_catalog_token_get(uint64_t h,int32_t i,uint8_t*out,uint64_t cap){
+ struct host*s=host(h);if(!s->catalog_tokens||i<0||i>=s->candidate_count)return -1;
+ GBytes*b=g_hash_table_lookup(s->catalog_tokens,s->candidates[i]);if(!b)return -1;gsize n=0;const void*p=g_bytes_get_data(b,&n);if(n>cap)return -1;if(n)memcpy(out,p,n);return (int32_t)n;
+}
+void sangui_shm_catalog_token_set(uint64_t h,int32_t i,const uint8_t*data,uint64_t n){
+ struct host*s=host(h);if(i<0||i>=s->candidate_count||n>4096||s->catalog_token_bytes+n+64>512*1024)return;
+ if(!s->catalog_tokens)s->catalog_tokens=g_hash_table_new_full(g_direct_hash,g_direct_equal,NULL,(GDestroyNotify)g_bytes_unref);
+ if(g_hash_table_contains(s->catalog_tokens,s->candidates[i]))return;
+ g_hash_table_insert(s->catalog_tokens,s->candidates[i],g_bytes_new(data,n));s->catalog_token_bytes+=n+64;
+}
+int32_t sangui_shm_catalog_result(uint64_t h,int32_t i,uint8_t*out,uint64_t cap){
+ struct host*s=host(h);if(i<0||i>=s->result_count)return -1;const char*id=g_app_info_get_id(s->results[i]);size_t n=strlen(id);if(n>cap)return -1;memcpy(out,id,n);return (int32_t)n;
 }
 void sangui_shm_catalog_commit(uint64_t h,const int32_t*indices,uint64_t n){
  struct host*s=host(h);s->result_count=0;
@@ -1158,10 +1185,23 @@ static void open_app_context(struct host*s,const char*id,int x,int y){
  if(!cfg_valid_desktop_id(id))return;snprintf(s->context_id,sizeof s->context_id,"%s",id);
  s->app_context=1;s->context_selection=0;s->context_anchor_x=x;s->context_anchor_y=y;context_place(s);s->pending|=REDRAW;
 }
+static void alias_chips(struct host*s,int x,int y,int w,int h){
+ char**aliases=cfg_shortcut_aliases(s->context_id);uint32_t fg=cfg_color(C_TEXT),muted=cfg_color(C_MUTED);int at=x+4,end=x+w-4;
+ if(!aliases||!aliases[0])ui_text_fit(s->cr,"Add search aliases",at+2,y,end-at-4,h,12,0,muted);
+ for(int j=0;aliases&&aliases[j]&&j<8;j++){
+   int cw=MIN(112,(int)ceil(ui_width(s->cr,aliases[j],11,0))+25);if(cw>end-at){char more[16];snprintf(more,sizeof more,"+%d",(int)g_strv_length(aliases)-j);ui_text_fit(s->cr,more,at,y,end-at,h,11,0,muted);break;}
+   int ch=MIN(h-4,20),cy=y+(h-ch)/2;ui_fill(s->cr,at,cy,cw,ch,5,cfg_color(C_HOVER));ui_text_fit(s->cr,aliases[j],at+5,cy,cw-22,ch,11,0,fg);
+   int bx=at+cw-16;bool hot=hover(s,bx,cy,16,ch);if(hot)ui_fill(s->cr,bx,cy,16,ch,4,cfg_color(C_SELECTED));
+   int mx=bx+8,my=cy+ch/2;color(s->cr,hot?fg:muted);cairo_set_line_width(s->cr,1.3);cairo_move_to(s->cr,mx-3,my-3);cairo_line_to(s->cr,mx+3,my+3);cairo_move_to(s->cr,mx+3,my-3);cairo_line_to(s->cr,mx-3,my+3);cairo_stroke(s->cr);
+   if(s->alias_hit_count<8){int i=s->alias_hit_count++;s->alias_hits[i].x=bx;s->alias_hits[i].y=cy;s->alias_hits[i].w=16;s->alias_hits[i].h=ch;s->alias_hits[i].index=j;}
+   at+=cw+4;
+ }
+ g_strfreev(aliases);
+}
 static void draw_app_context(struct host*s){
  if(!s->app_context)return;
  uint32_t fg=cfg_color(C_TEXT),muted=cfg_color(C_MUTED),accent=cfg_color(C_ACCENT);
- context_place(s);int x=s->context_x,y=s->context_y,w=s->context_w,h=s->context_h;
+ context_place(s);s->alias_hit_count=0;int x=s->context_x,y=s->context_y,w=s->context_w,h=s->context_h;
  cairo_save(s->cr);cairo_reset_clip(s->cr);
  ui_fill(s->cr,x,y,w,h,10,cfg_color(C_PANEL));ui_outline(s->cr,x,y,w,h,10,1.3,cfg_color(C_LINE));
  material_shape(s->cr,x,y,w,h,10);cairo_clip(s->cr);
@@ -1173,17 +1213,17 @@ static void draw_app_context(struct host*s){
    for(int j=0;j<4;j++){int yy=y+32+j*row;if(hover(s,x+4,yy,w-8,row)||s->context_selection==j)ui_fill(s->cr,x+4,yy,w-8,row,6,cfg_color(C_HOVER));ui_text_fit(s->cr,actions[j],x+14,yy,w-28,row,13,0,fg);}
  }else{
    ui_text_fit(s->cr,"Edit local shortcut",x+14,y+3,w-28,30,16,1,fg);
-   const char*fields[]={"Name","Icon","Command"};
+   const char*fields[]={"Name","Icon","Command","Aliases"};
    int row=context_field_row(s),button_y=y+h-36;
-   for(int j=0;j<3;j++){int yy=y+36+j*row;bool active=j==s->edit_field;char*v=active?NULL:cfg_shortcut_field(s->context_id,j);
+   for(int j=0;j<4;j++){int yy=y+36+j*row;bool active=j==s->edit_field;char*v=active?NULL:cfg_shortcut_field(s->context_id,j);
      bool compact=row<40;int ix=compact?x+76:x+12,iy=compact?yy+1:yy+19,iw=x+w-12-ix,ih=compact?MAX(18,row-2):MIN(25,row-20);
      ui_text_fit(s->cr,fields[j],x+14,yy,compact?58:w-28,compact?row:19,12,1,muted);
      ui_fill(s->cr,ix,iy,iw,ih,5,active?cfg_color(C_SELECTED):cfg_color(C_CARD));
      if(active)ui_outline(s->cr,ix,iy,iw,ih,5,1,cfg_color(C_FOCUS));
      cairo_save(s->cr);cairo_rectangle(s->cr,ix+6,iy,MAX(1,iw-12),ih);cairo_clip(s->cr);
-     const char*value=active?s->edit_value:v?v:"";if(active)draw_input(s,1,0,ix+6,iy,iw-12,ih,12,false,"Desktop default",true);else ui_text_fit(s->cr,*value?value:"Desktop default",ix+6,iy,iw-12,ih,12,0,*value?fg:muted);cairo_restore(s->cr);g_free(v);
+     const char*value=active?s->edit_value:v?v:"";if(active)draw_input(s,1,0,ix+6,iy,iw-12,ih,12,false,j==3?"e.g. телега, тг":"Desktop default",true);else if(j==3)alias_chips(s,ix+6,iy,iw-12,ih);else ui_text_fit(s->cr,*value?value:"Desktop default",ix+6,iy,iw-12,ih,12,0,*value?fg:muted);cairo_restore(s->cr);g_free(v);
    }
-   ui_text_fit(s->cr,s->notice[0]?s->notice:"Empty value restores the desktop default",x+14,button_y-22,w-28,22,10,0,muted);
+   ui_text_fit(s->cr,s->notice[0]?s->notice:s->edit_field==3?"Separate search aliases with commas":"Empty value restores the desktop default",x+14,button_y-22,w-28,22,10,0,muted);
    int bw=(w-36)/2;ui_fill(s->cr,x+12,button_y,bw,28,7,cfg_color(C_CARD));ui_center(s->cr,"Back",x+12,button_y,bw,28,12,1,fg);
    ui_fill(s->cr,x+24+bw,button_y,bw,28,7,accent);ui_center(s->cr,"Save field",x+24+bw,button_y,bw,28,12,1,cfg_color(C_ON_ACCENT));
  }
@@ -1202,12 +1242,14 @@ static int app_context_event(struct host*s,int event){
    bool save=(event&KEY)&&s->keycode==1;
    if(event&CLICK&&s->click_button==0x110){
      if(x<0||x>=s->context_w||y<0||y>=s->context_h){s->app_context=1;context_place(s);return 0;}
+     int remove=alias_remove_at(s,s->click_x,s->click_y);
+     if(remove>=0){if(!cfg_shortcut_remove_alias(s->context_id,remove)){s->filter_valid=false;config_revision++;snprintf(s->notice,sizeof s->notice,"Alias removed");return 3;}return 0;}
      int field=context_edit_pick(s,s->click_x,s->click_y);
      if(field>=0&&field!=s->edit_field){edit_shortcut_field(s,field);s->notice[0]=0;}
      else if(y>=s->context_h-36&&y<s->context_h-8){if(x<s->context_w/2){s->app_context=1;context_place(s);s->notice[0]=0;return 0;}save=true;}
    }
    if(save){if(cfg_shortcut_set(s->context_id,s->edit_field,s->edit_value)){snprintf(s->notice,sizeof s->notice,"Invalid value");return 0;}
-     s->anchor[1]=s->cursor[1];caret_reset(s);s->filter_valid=false;taskbar_invalidate();snprintf(s->notice,sizeof s->notice,"Saved");return 3;}
+     s->anchor[1]=s->cursor[1];caret_reset(s);s->filter_valid=false;config_revision++;taskbar_invalidate();snprintf(s->notice,sizeof s->notice,"Saved");return 3;}
  }
  return 0;
 }
@@ -1250,6 +1292,7 @@ void sangui_shm_runner_row(uint64_t h,int32_t i,int32_t y,int32_t height){
 }
 void sangui_shm_runner_context(uint64_t h){draw_app_context(host(h));}
 void sangui_shm_preview_runner_context(uint64_t h){struct host*s=host(h);if(s->result_count)open_app_context(s,g_app_info_get_id(s->results[0]),s->width-24,runner_bottom(s)?s->height-80:90);}
+void sangui_shm_preview_runner_aliases(uint64_t h){struct host*s=host(h);sangui_shm_preview_runner_context(h);if(s->app_context==1){s->app_context=2;edit_shortcut_field(s,0);context_place(s);}}
 static int runner_event(struct host*s,int event){
  int pick=-1,total=s->query[0]=='>'?1:s->result_count;
  if(event&KEY){if(s->keycode==1)pick=s->selected;else if(s->keycode==2||s->keycode==3){int delta=s->keycode==2?-1:1;if(runner_bottom(s))delta=-delta;s->selected=CLAMP(s->selected+delta,0,MAX(0,total-1));}}

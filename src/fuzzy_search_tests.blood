@@ -1,0 +1,24 @@
+namespace sangui
+
+test "bounded typo and adjacent swap find Telegram without weakening exact matches" {
+    let t=search_tokens("telegram","org.telegram.desktop",["телега","тг"])
+    assert rank_search(make_search_query("telegram"),"telegram","org.telegram.desktop")==0
+    assert rank_aliases(make_search_query("телега"),["телега","тг"])==1
+    assert rank_aliases(make_search_query("telega"),["телега"])==2
+    assert rank_aliases(make_search_query("ntktuf"),["телега"])==3
+    assert fuzzy_rank(fuzzy_query(make_search_query("telgram")),t)<100
+    assert fuzzy_rank(fuzzy_query(make_search_query("telegarm")),t)==11
+    assert fuzzy_rank(fuzzy_query(make_search_query("телграм")),t)<100
+    assert fuzzy_rank(fuzzy_query(make_search_query("tlg")),t)==100
+    assert fuzzy_rank(fuzzy_query(make_search_query("zzzzzz")),t)==100
+    assert fuzzy_rank(fuzzy_query(make_search_query("telegarm")),search_tokens("terminal","org.example.terminal.desktop",[]))==100
+}
+
+test "OSA is Unicode aware bounded and supports insertion deletion and transposition" {
+    assert osa_distance(word_units("телеграм"),word_units("телгерам"),2)==1
+    assert osa_distance(word_units("telegarm"),word_units("telegram"),1)==1
+    assert osa_distance(word_units("telgram"),word_units("telegram"),1)==1
+    assert osa_distance(word_units("telegram"),word_units("teleggram"),1)==1
+    assert osa_distance(word_units("abcd"),word_units("zzzz"),1)>1
+    assert fuzzy_rank(fuzzy_query(make_search_query("abc")),search_tokens("abcd","abcd",[]))==100
+}

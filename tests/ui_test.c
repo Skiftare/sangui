@@ -61,6 +61,13 @@ int main(int argc,char**argv){
  struct buffer*foreground=r->drawing;assert(sangui_shm_present(runner)==0);
  assert(r->context_y+150>110);
  uint32_t menu_pixel=((uint32_t*)foreground->pixels)[foreground->stride/4*(r->context_y+150)+r->context_x+30];assert((menu_pixel>>24)==255);
+ assert(!cfg_shortcut_set("org.example.App.desktop",3,"телега, тг"));r->app_context=2;edit_shortcut_field(r,0);context_place(r);
+ assert(sangui_shm_begin(runner)==1);sangui_shm_fill(runner,cfg_color(C_BG));draw_app_context(r);assert(sangui_shm_present(runner)==0&&r->alias_hit_count==2);
+ r->inside=true;r->px=r->alias_hits[1].x+3;r->py=r->alias_hits[1].y+3;assert(pointer_role(r)==POINTER_HAND);
+ r->click_button=0x110;r->click_x=r->px;r->click_y=r->py;assert(app_context_event(r,CLICK)==3);
+ char*alias_value=cfg_shortcut_field("org.example.App.desktop",3);assert(alias_value&&!strcmp(alias_value,"телега"));g_free(alias_value);
+ r->click_x=r->context_x+16;r->click_y=r->context_y+36+3*context_field_row(r)+4;assert(app_context_event(r,CLICK)==0&&r->edit_field==3);
+ strcpy(r->edit_value,"телега, tg, тг");r->keycode=1;assert(app_context_event(r,KEY)==3);alias_value=cfg_shortcut_field("org.example.App.desktop",3);assert(alias_value&&!strcmp(alias_value,"телега, tg, тг"));g_free(alias_value);
  sangui_shm_close(runner);
  uint64_t narrow=sangui_shm_preview(320,260);assert(narrow);struct host*nr=host(narrow);sangui_shm_mode(narrow,2);
  open_app_context(nr,"org.example.App.desktop",315,245);assert(nr->context_x>=8&&nr->context_y>=8&&nr->context_x+nr->context_w<=312&&nr->context_y+nr->context_h<=252);

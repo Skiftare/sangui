@@ -80,6 +80,8 @@ priv fn refresh_app_catalog(h:u64) needs {ShmHost} {
         while i<count&&i<512 {result.push(i);i=i+1}
     }else{
         let ranks=Vec.filled<i32>(count.to_u64(),100)
+        let fq=fuzzy_query(q)
+        let scratch=Vec.filled<u8>(4096,0)
         let i=0i32
         while i<count {
             let code=ShmHost.catalog_record(h,i,mut buf.view_of_mut())
@@ -87,11 +89,26 @@ priv fn refresh_app_catalog(h:u64) needs {ShmHost} {
             let id_len=(code>>16).to_u64()
             let name=std.text.from_utf8_lossy(buf.view_of()[0..name_len])
             let id=std.text.from_utf8_lossy(buf.view_of()[name_len..name_len+id_len])
-            ranks[i.to_u64()]=rank_search(q,name,id)
+            let rank=rank_search(q,name,id)
+            if rank>0 {
+                let a=ShmHost.catalog_aliases(h,i,mut scratch.view_of_mut())
+                let aliases=unpack_search_strings(scratch.view_of()[0..a.to_u64()])
+                rank=std.num.min(rank,rank_aliases(q,aliases))
+                if rank>=100&&(fq.raw.len()>=4||fq.latin.len()>=4) {
+                    let cached=ShmHost.catalog_token_get(h,i,mut scratch.view_of_mut())
+                    let tokens=if cached>=0 {unpack_search_strings(scratch.view_of()[0..cached.to_u64()])} else {search_tokens(name,id,aliases)}
+                    if cached<0 {let packed=pack_search_strings(tokens);ShmHost.catalog_token_set(h,i,packed.view_of())}
+                    rank=fuzzy_rank(fq,tokens)
+                    if rank<100&&aliases.len()>0 {
+                        rank=std.num.min(fuzzy_rank(fq,search_tokens(name,id,[])),rank+1)
+                    }
+                }
+            }
+            ranks[i.to_u64()]=rank
             i=i+1
         }
         let rank=0i32
-        while rank<=8&&result.len()<512 {
+        while rank<=13&&result.len()<512 {
             i=0
             while i<count&&result.len()<512 {
                 if ranks[i.to_u64()]==rank {result.push(i)}

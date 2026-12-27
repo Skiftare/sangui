@@ -1,0 +1,39 @@
+namespace sangui
+
+test "resource percentages are unknown before first sample or counter reset" {
+    assert widget_percent(0u64, 0u64) == -1
+    assert widget_percent(3u64, 4u64) == 75
+    assert widget_cpu(100u64, 40u64, 100u64, 40u64) == -1
+    assert widget_cpu(100u64, 40u64, 200u64, 65u64) == 75
+    assert widget_cpu(100u64, 40u64, 50u64, 25u64) == -1
+    assert widget_cpu(100u64, 40u64, 200u64, 200u64) == -1
+}
+
+test "calendar navigates year boundaries and leap years" {
+    assert widget_month_days(2000,2)==29
+    assert widget_month_days(1900,2)==28
+    assert widget_month_days(2026,12)==31
+    assert widget_month_move(WidgetMonth{year:2026,month:12},1)==WidgetMonth{year:2027,month:1}
+    assert widget_month_move(WidgetMonth{year:2026,month:1},-1)==WidgetMonth{year:2025,month:12}
+    assert widget_month_start(2026,12)==1
+    assert widget_month_start(2027,1)==4
+}
+
+test "date is on by default and supports compact numeric alternatives" {
+    assert widget_clock_date(27,12,0,true)=="27 Dec"
+    assert widget_clock_date(7,1,1,true)=="07.01"
+    assert widget_clock_date(7,1,2,true)=="01/07"
+    assert widget_clock_date(27,12,0,false)==""
+}
+
+test "calendar navigation and media controls have explicit hit regions" {
+    let m=WidgetMonth{year:2026,month:12}
+    let today=WidgetMonth{year:2027,month:1}
+    assert widget_calendar_click(m,today,231,20)==WidgetMonth{year:2026,month:11}
+    assert widget_calendar_click(m,today,264,20)==today
+    assert widget_calendar_click(m,today,40,275)==today
+    assert widget_calendar_click(m,today,40,80)==m
+    assert widget_media_click(31,130,120)==2
+    assert widget_media_click(23,130,120)==0
+    assert widget_media_click(31,130,85)==0
+}

@@ -1,0 +1,185 @@
+namespace sangui
+
+priv const WIDGET_CAL_W:i32=300
+priv const WIDGET_CAL_H:i32=304
+priv const WIDGET_DETAIL_W:i32=300
+priv const WIDGET_DETAIL_H:i32=260
+priv const WIDGET_MEDIA_W:i32=300
+priv const WIDGET_MEDIA_H:i32=156
+priv fn widget_label(h:u64,t:str,x:i32,y:i32,w:i32,height:i32,size:i32,bold:i32,col:u32) needs {ShmHost} {
+    if w<1 {return}
+    let bytes=std.bytes.of_str(t)
+    if ShmHost.text_width(h,bytes,size,bold)<=w {ShmHost.text(h,bytes,x,y,height,size,bold,col);return}
+    let n=bytes.len()
+    while n>0 {
+        n=n-1
+        if n>0&&(bytes[n]&192u8)==128u8 {continue}
+        let short=std.text.from_utf8_lossy(bytes[0..n])
+        let out="${short}…"
+        if ShmHost.text_width(h,std.bytes.of_str(out),size,bold)<=w {ShmHost.text(h,std.bytes.of_str(out),x,y,height,size,bold,col);return}
+    }
+}
+priv fn widget_center(h:u64,t:str,x:i32,y:i32,w:i32,height:i32,size:i32,bold:i32,col:u32) needs {ShmHost} {
+    let tw=ShmHost.text_width(h,std.bytes.of_str(t),size,bold)
+    widget_label(h,t,x+std.num.max(0,(w-tw)/2),y,w,height,size,bold,col)
+}
+priv fn widget_chevron(h:u64,x:i32,y:i32,dir:i32,col:u32) needs {ShmHost} {
+    let i=0i32
+    while i<5 {
+        let xx=x+if dir<0 {4-i} else {i}
+        ShmHost.rect(h,xx,y+i,2,2,col)
+        ShmHost.rect(h,xx,y+8-i,2,2,col)
+        i=i+1
+    }
+}
+priv fn widget_percent_label(p:i32)->str {if p<0 {"N/A"} else {"${p}%"}}
+priv fn widget_rate_label(n:u64)->str {
+    if n>=1048576 {return "${n/1048576}.${(n%1048576)*10/1048576} MiB/s"}
+    "${n/1024} KiB/s"
+}
+priv fn widget_metric_name(kind:i32)->str {
+    if kind==1 {"CPU"} else if kind==2 {"RAM"} else if kind==4 {"Disk"} else if kind==8 {"Net"} else {"GPU"}
+}
+priv fn widget_metric_label(s:WidgetResources,k:i32)->str {
+    if k==1 {widget_percent_label(s.cpu)}
+    else if k==2 {widget_percent_label(s.memory)}
+    else if k==4 {widget_percent_label(s.disk)}
+    else if k==8 {if s.network {widget_rate_label(s.down)} else {"N/A"}}
+    else {widget_percent_label(s.gpu)}
+}
+priv fn widget_draw_metric(h:u64,s:WidgetResources,kind:i32,x:i32,w:i32) needs {ShmHost} {
+    let split=if kind==8 {28} else {w/2}
+    widget_label(h,widget_metric_name(kind),x+4,0,split-4,40,11,1,ShmHost.color(5))
+    widget_label(h,widget_metric_label(s,kind),x+split,0,w-split-3,40,12,1,ShmHost.color(4))
+}
+priv fn widget_draw_media_bar(h:u64,status:i32,title:str,x:i32,w:i32) needs {ShmHost} {
+    let label=if (status&1)!=0&&title!="" {title} else {"Media"}
+    widget_media_glyph(h,x+7,13,if (status&2)!=0 {0} else {1},ShmHost.color(3))
+    widget_label(h,label,x+25,0,w-28,40,12,1,ShmHost.color(4))
+}
+priv fn widget_draw_clock(h:u64,dt:std.time.DateTime,show:bool,format:i32,x:i32,w:i32) needs {ShmHost} {
+    let label=clock_label(dt)
+    let date=widget_date_label(dt,format,show)
+    if date=="" {widget_center(h,label,x,0,w,40,14,1,ShmHost.color(4));return}
+    widget_center(h,label,x,1,w,21,14,1,ShmHost.color(4))
+    widget_center(h,date,x,20,w,16,10,0,ShmHost.color(5))
+}
+priv fn widget_calendar_click(m:WidgetMonth,today:WidgetMonth,x:i32,y:i32)->WidgetMonth {
+    if hit(Rect{x:222,y:11,w:30,h:30},x,y) {return widget_month_move(m,-1)}
+    if hit(Rect{x:254,y:11,w:30,h:30},x,y) {return widget_month_move(m,1)}
+    if hit(Rect{x:16,y:262,w:268,h:28},x,y) {return today}
+    m
+}
+priv fn widget_draw_calendar(h:u64,m:WidgetMonth,today:std.time.DateTime)->i32 needs {ShmHost} {
+    let ready=ShmHost.begin(h)
+    if ready<=0 {return ready}
+    ShmHost.fill(h,ShmHost.color(1))
+    let fg=ShmHost.color(4)
+    let muted=ShmHost.color(5)
+    let accent=ShmHost.color(3)
+    let edge=ShmHost.color(6)
+    widget_label(h,"${WIDGET_MONTH_FULL[(m.month-1).to_u64()]} ${m.year}",16,10,202,32,20,1,fg)
+    widget_chevron(h,233,22,-1,fg)
+    widget_chevron(h,265,22,1,fg)
+    ShmHost.cursor_region(h,222,11,30,30,CURSOR_HAND)
+    ShmHost.cursor_region(h,254,11,30,30,CURSOR_HAND)
+    ShmHost.rect(h,16,51,268,1,edge)
+    let weekdays:[str;7]=["Mo","Tu","We","Th","Fr","Sa","Su"]
+    let i=0i32
+    while i<7 {
+        widget_center(h,weekdays[i.to_u64()],17+i*38,58,38,27,11,1,muted)
+        i=i+1
+    }
+    let d=1i32
+    let start=widget_month_start(m.year,m.month)
+    while d<=widget_month_days(m.year,m.month) {
+        let cell=d-1+start
+        let x=17+(cell%7)*38
+        let y=85+(cell/7)*28
+        let active=m==widget_month_today(today)&&d==today.date.day.to_i32()
+        if active {ShmHost.rect(h,x+5,y+1,28,26,accent)}
+        widget_center(h,"${d}",x,y,38,28,13,if active {1} else {0},if active {ShmHost.color(9)} else {fg})
+        d=d+1
+    }
+    ShmHost.rect(h,16,255,268,1,edge)
+    widget_center(h,"Today  ·  ${widget_date_label(today,0,true)}",16,263,268,28,12,1,accent)
+    ShmHost.cursor_region(h,16,262,268,28,CURSOR_HAND)
+    if ShmHost.present(h)<0 {return -1}
+    1
+}
+priv fn widget_draw_resources(h:u64,s:WidgetResources)->i32 needs {ShmHost} {
+    let ready=ShmHost.begin(h)
+    if ready<=0 {return ready}
+    ShmHost.fill(h,ShmHost.color(1))
+    let fg=ShmHost.color(4)
+    let muted=ShmHost.color(5)
+    let accent=ShmHost.color(3)
+    widget_label(h,"System resources",16,12,268,32,19,1,fg)
+    let i=0i32
+    let keys:[i32;3]=[1,2,4]
+    let values:[i32;3]=[s.cpu,s.memory,s.disk]
+    while i<3 {
+        let y=54+i*39
+        widget_label(h,widget_metric_name(keys[i.to_u64()]),16,y,75,18,12,1,fg)
+        widget_label(h,widget_percent_label(values[i.to_u64()]),212,y,72,18,12,1,fg)
+        ShmHost.rect(h,16,y+22,268,3,ShmHost.color(6))
+        if values[i.to_u64()]>=0 {ShmHost.rect(h,16,y+22,268*values[i.to_u64()]/100,3,accent)}
+        i=i+1
+    }
+    widget_label(h,"Network",16,177,76,20,12,1,fg)
+    widget_label(h,if s.network {"Down ${widget_rate_label(s.down)}  ·  Up ${widget_rate_label(s.up)}"} else {"Not available"},16,197,268,20,11,0,muted)
+    widget_label(h,"GPU",16,227,75,18,12,1,fg)
+    widget_label(h,if s.gpu<0 {"Sensor unavailable"} else {widget_percent_label(s.gpu)},90,227,194,18,11,0,muted)
+    if ShmHost.present(h)<0 {return -1}
+    1
+}
+priv fn widget_media_click(status:i32,x:i32,y:i32)->i32 {
+    if y<100||y>=142 {return 0}
+    if x>=58&&x<106&&(status&4)!=0 {return 1}
+    if x>=126&&x<174&&(status&8)!=0 {return 2}
+    if x>=194&&x<242&&(status&16)!=0 {return 3}
+    0
+}
+priv fn widget_media_glyph(h:u64,x:i32,y:i32,k:i32,col:u32) needs {ShmHost} {
+    if k==0 {ShmHost.rect(h,x+2,y,3,14,col);ShmHost.rect(h,x+10,y,3,14,col);return}
+    let i=0i32
+    while i<7 {
+        let xx=x+if k<0 {6-i} else {i}
+        ShmHost.rect(h,xx,y+i,2,14-i*2,col)
+        i=i+1
+    }
+    if k<0 {ShmHost.rect(h,x-3,y,2,14,col)}
+    if k==2 {ShmHost.rect(h,x+10,y,2,14,col)}
+}
+priv fn widget_draw_media(h:u64,status:i32,title:str,artist:str)->i32 needs {ShmHost} {
+    let ready=ShmHost.begin(h)
+    if ready<=0 {return ready}
+    ShmHost.fill(h,ShmHost.color(1))
+    let fg=ShmHost.color(4)
+    let muted=ShmHost.color(5)
+    widget_label(h,if (status&1)!=0 {if (status&2)!=0 {"PLAYING"} else {"MEDIA"}} else {"MEDIA"},16,12,268,18,11,1,ShmHost.color(3))
+    widget_label(h,if title!="" {title} else {"No active player"},16,31,268,26,19,1,fg)
+    widget_label(h,artist,16,60,268,20,12,0,muted)
+    ShmHost.rect(h,16,92,268,1,ShmHost.color(6))
+    let i=0i32
+    while i<3 {
+        let x=58+i*68
+        let active=(status&(4<<i))!=0
+        if active {ShmHost.cursor_region(h,x,100,48,42,CURSOR_HAND)}
+        widget_media_glyph(h,x+19,114,if i==0 {-1} else if i==2 {2} else if (status&2)!=0 {0} else {1},if active {fg} else {muted})
+        i=i+1
+    }
+    if ShmHost.present(h)<0 {return -1}
+    1
+}
+priv fn widget_preview(path:str,kind:i32)->u8 needs {ShmHost} {
+    let h=ShmHost.preview(300,if kind==1 {WIDGET_CAL_H} else if kind==2 {WIDGET_DETAIL_H} else {WIDGET_MEDIA_H})
+    if h==0 {return 2u8}
+    defer ShmHost.close(h)
+    let now=std.time.at_offset(std.time.Timestamp{ns:1798372800000000000},0)
+    let ok=if kind==1 {widget_draw_calendar(h,WidgetMonth{year:2026,month:12},now)}
+        else if kind==2 {widget_draw_resources(h,WidgetResources{mask:15,stamp:1,total:20,idle:10,rx:0,tx:0,cpu:24,memory:52,disk:68,gpu:-1,down:1872500,up:41020,network:true})}
+        else {widget_draw_media(h,31,"Example track","Local player fixture")}
+    if ok!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
+    0u8
+}

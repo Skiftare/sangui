@@ -1,0 +1,85 @@
+namespace sangui
+
+priv const WIDGET_MONTHS:[str;12]=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
+priv const WIDGET_MONTH_FULL:[str;12]=["January","February","March","April","May","June","July","August","September","October","November","December"]
+
+// Negative is a first-class unavailable state, never a fake zero.
+priv fn widget_percent(used:u64,total:u64)->i32 {
+    if total==0||used>total {return -1}
+    ((used.to_f64()/total.to_f64())*100.0).to_i32()
+}
+priv fn widget_cpu(old_total:u64,old_idle:u64,total:u64,idle:u64)->i32 {
+    if total<=old_total||idle<old_idle {return -1}
+    let delta=total-old_total
+    let idle_delta=idle-old_idle
+    if idle_delta>delta {return -1}
+    widget_percent(delta-idle_delta,delta)
+}
+
+@derive(Copy,Eq)
+priv struct WidgetMonth {year:i32,month:i32}
+
+priv fn widget_month_days(year:i32,month:i32)->i32 {
+    if month==2 {return if year%400==0||year%4==0&&year%100!=0 {29} else {28}}
+    if month==4||month==6||month==9||month==11 {30} else {31}
+}
+priv fn widget_month_move(m:WidgetMonth,delta:i32)->WidgetMonth {
+    let n=std.num.max(12,std.num.min(119999,m.year*12+m.month-1+delta))
+    WidgetMonth{year:n/12,month:n%12+1}
+}
+// Gregorian weekday as a Monday-first offset; local calendar independent of DST.
+priv fn widget_month_start(year:i32,month:i32)->i32 {
+    let y=if month<3 {year-1} else {year}
+    let t:[i32;12]=[0,3,2,5,0,3,5,1,4,6,2,4]
+    (y+y/4-y/100+y/400+t[(month-1).to_u64()]+7)%7
+}
+priv fn widget_pad(n:i32)->str {if n<10 {"0${n}"} else {"${n}"}}
+priv fn widget_clock_date(day:i32,month:i32,format:i32,show:bool)->str {
+    if !show||month<1||month>12 {return ""}
+    if format==1 {return "${widget_pad(day)}.${widget_pad(month)}"}
+    if format==2 {return "${widget_pad(month)}/${widget_pad(day)}"}
+    "${day} ${WIDGET_MONTHS[(month-1).to_u64()]}"
+}
+
+@derive(Copy)
+priv struct WidgetResources {mask:i32,stamp:u64,total:u64,idle:u64,rx:u64,tx:u64,cpu:i32,memory:i32,disk:i32,gpu:i32,down:u64,up:u64,network:bool}
+priv fn widget_resources_new()->WidgetResources {WidgetResources{mask:0,stamp:0,total:0,idle:0,rx:0,tx:0,cpu:-1,memory:-1,disk:-1,gpu:-1,down:0,up:0,network:false}}
+priv fn widget_rate(old:u64,current:u64,ms:u64)->u64 {
+    if current<old||ms==0 {return 0}
+    (((current-old).to_f64()*1000.0)/ms.to_f64()).to_u64()
+}
+priv extern service WidgetHost {
+    fn sample(mask:i32,now:u64,mut out:[u64])->i32 = "sangui_shm_widget_sample"
+    fn media_enable(on:i32) = "sangui_shm_media_enable"
+    fn media_revision()->u32 = "sangui_shm_media_revision"
+    fn media_info(field:i32,mut out:[u8])->i32 = "sangui_shm_media_info"
+    fn media_status()->i32 = "sangui_shm_media_status"
+    fn media_action(action:i32) = "sangui_shm_media_action"
+}
+priv fn widget_resource_step(s:WidgetResources,mask:i32,now:u64)->WidgetResources needs {WidgetHost} {
+    let v:[u64;10]=[0;10]
+    let valid=WidgetHost.sample(mask,now,mut v)
+    if mask==0 {return widget_resources_new()}
+    if v[8]==s.stamp&&valid==s.mask {return s}
+    let cpu=if (valid&1)!=0&&(s.mask&1)!=0 {widget_cpu(s.total,s.idle,v[0],v[1])} else {-1}
+    let mem=if (valid&2)!=0 {widget_percent(v[2]-v[3],v[2])} else {-1}
+    let disk=if (valid&4)!=0 {widget_percent(v[4]-v[5],v[4])} else {-1}
+    let net=(valid&8)!=0&&(s.mask&8)!=0&&v[8]>s.stamp&&v[6]>=s.rx&&v[7]>=s.tx
+    WidgetResources{mask:valid,stamp:v[8],total:v[0],idle:v[1],rx:v[6],tx:v[7],cpu:cpu,memory:mem,disk:disk,gpu:if (valid&16)!=0 {v[9].to_i32()} else {-1},
+        network:net,down:if net {widget_rate(s.rx,v[6],v[8]-s.stamp)} else {0},up:if net {widget_rate(s.tx,v[7],v[8]-s.stamp)} else {0}}
+}
+priv fn widget_current_date()->std.time.DateTime needs {std.sys.Clock} {
+    let t=std.sys.Clock.wall()
+    try {std.time.local(t)?} catch {std.sys.IoError {..} => std.time.utc(t)}
+}
+priv fn widget_date_label(dt:std.time.DateTime,format:i32,show:bool)->str {
+    widget_clock_date(dt.date.day.to_i32(),dt.date.month.to_i32(),format,show)
+}
+priv fn widget_month_today(dt:std.time.DateTime)->WidgetMonth {
+    WidgetMonth{year:dt.date.year,month:dt.date.month.to_i32()}
+}
+priv fn widget_media_text(field:i32)->str needs {WidgetHost} {
+    let buf=Vec.filled<u8>(256,0)
+    let n=WidgetHost.media_info(field,mut buf.view_of_mut())
+    std.text.from_utf8_lossy(buf.view_of()[0..std.num.max(0,std.num.min(n,256)).to_u64()])
+}

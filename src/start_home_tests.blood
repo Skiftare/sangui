@@ -1,0 +1,71 @@
+namespace sangui
+
+test "start sections normalize duplicate and unknown entries" {
+    let c=home_config("sections=places,recent,places,invalid\nhistory=off\n")
+    assert c.sections.len()==2&&c.sections[0]==HOME_PLACES&&c.sections[1]==HOME_RECENT
+    assert !c.history
+    assert home_config(home_config_text(c)).sections==c.sections
+}
+
+test "start history records only successful visible local launches and clears on opt out" {
+    let apps=home_fixture_apps()
+    let h:Vec<HomeUse>=[]
+    home_record(mut h,true,apps,"editor.desktop",true)
+    home_record(mut h,true,apps,"terminal.desktop",false)
+    home_record(mut h,true,apps,"files.desktop",true)
+    home_record(mut h,true,apps,"editor.desktop",true)
+    home_record(mut h,true,apps,"hidden.desktop",true)
+    assert h.len()==2&&h[0].id=="editor.desktop"&&h[0].count==2
+    assert home_history_load(home_history_text(h),apps,true).len()==2
+    assert home_history_load(home_history_text(h),apps,false).len()==0
+    home_record(mut h,false,apps,"files.desktop",true)
+    assert h.len()==0
+}
+
+test "start ranking uses canonical visible desktop IDs and history ordering" {
+    let apps=home_fixture_apps()
+    let h:Vec<HomeUse>=[]
+    home_record(mut h,true,apps,"editor.desktop",true)
+    home_record(mut h,true,apps,"editor.desktop",true)
+    home_record(mut h,true,apps,"files.desktop",true)
+    assert home_rank(apps,h,false)[0]==1
+    assert home_rank(apps,h,true)[0]==0
+    let rows=home_history_load("hidden.desktop\t5\neditor.desktop\t8\neditor.desktop\t4\nnot-found.desktop\t4\n",apps,true)
+    assert rows.len()==1&&rows[0].count==8
+}
+
+test "start geometry stays in bounds and exposes overflow from a compact home" {
+    let apps=home_fixture_apps()
+    let h:Vec<HomeUse>=[]
+    let c=home_config("")
+    for width in [260i32,360,540] {
+        let cells=home_cells(c,apps,h,width,380,0)
+        assert cells.len()>5
+        let more=false
+        for cell in cells {
+            assert cell.rect.x>=0&&cell.rect.y>=0&&cell.rect.x+cell.rect.w<=width&&cell.rect.y+cell.rect.h<=380
+            if cell.action.kind==HOME_BROWSE {more=true}
+        }
+        assert more
+        let shifted=home_cells(c,apps,h,width,380,1000)
+        for cell in shifted {assert cell.rect.y>=0&&cell.rect.y+cell.rect.h<=380}
+    }
+}
+
+test "start session destructive commands require matching confirmation" {
+    let logout=HomeAction{kind:HOME_SESSION,index:2}
+    assert home_select(logout,0).action.kind==HOME_NONE
+    assert home_select(logout,0).pending==2
+    assert home_select(HomeAction{kind:HOME_CONFIRM,index:3},2).action.kind==HOME_NONE
+    assert home_select(HomeAction{kind:HOME_CONFIRM,index:2},2).action==logout
+    assert home_select(HomeAction{kind:HOME_CANCEL,index:0},2).pending==0
+    assert home_select(HomeAction{kind:HOME_SESSION,index:1},0).action.kind==HOME_SESSION
+}
+
+test "start confirmation overlay changes hit targets and has explicit cancel" {
+    let cells=home_confirmation(360,300,2)
+    assert home_click(cells,15,15).kind==HOME_NONE
+    assert cells.len()==2
+    assert home_click(cells,cells[0].rect.x,cells[0].rect.y).kind==HOME_CANCEL
+    assert home_click(cells,cells[1].rect.x,cells[1].rect.y).kind==HOME_CONFIRM
+}

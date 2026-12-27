@@ -1,0 +1,117 @@
+namespace sangui
+
+// Logical-pixel rectangles use the existing Cairo backing surface. No new FFI.
+priv fn home_label(h:u64,t:str,r:Rect,size:i32,bold:i32,col:u32) needs {ShmHost} {
+    if r.w<=0||r.h<=0 {return}
+    let b=std.bytes.of_str(t)
+    if ShmHost.text_width(h,b,size,bold)<=r.w {ShmHost.text(h,b,r.x,r.y,r.h,size,bold,col);return}
+    let n=b.len()
+    while n>0 {
+        n=n-1
+        if n>0&&(b[n]&192u8)==128u8 {continue}
+        let short="${std.text.from_utf8_lossy(b[0..n])}…"
+        if ShmHost.text_width(h,std.bytes.of_str(short),size,bold)<=r.w {ShmHost.text(h,std.bytes.of_str(short),r.x,r.y,r.h,size,bold,col);return}
+    }
+}
+priv fn home_frame(h:u64,r:Rect,col:u32) needs {ShmHost} {
+    ShmHost.rect(h,r.x,r.y,r.w,1,col)
+    ShmHost.rect(h,r.x,r.y+r.h-1,r.w,1,col)
+    ShmHost.rect(h,r.x,r.y,1,r.h,col)
+    ShmHost.rect(h,r.x+r.w-1,r.y,1,r.h,col)
+}
+priv fn home_glyph(h:u64,k:i32,x:i32,y:i32,col:u32) needs {ShmHost} {
+    if k==0 { // document
+        home_frame(h,Rect{x:x+3,y:y+1,w:12,h:16},col)
+        ShmHost.rect(h,x+6,y+6,6,1,col);ShmHost.rect(h,x+6,y+10,6,1,col)
+    } else if k==1 { // folder
+        ShmHost.rect(h,x+1,y+3,7,3,col);home_frame(h,Rect{x:x+1,y:y+5,w:16,h:11},col)
+    } else if k==2 { // search
+        home_frame(h,Rect{x:x+1,y:y+1,w:11,h:11},col)
+        for i in 0..6i32 {ShmHost.rect(h,x+10+i,y+10+i,2,2,col)}
+    } else if k==3 { // profile
+        home_frame(h,Rect{x:x+6,y:y+1,w:7,h:7},col);home_frame(h,Rect{x:x+2,y:y+10,w:15,h:7},col)
+    } else if k==4 { // lock
+        home_frame(h,Rect{x:x+5,y:y+1,w:9,h:8},col);home_frame(h,Rect{x:x+3,y:y+7,w:13,h:10},col);ShmHost.rect(h,x+9,y+10,1,4,col)
+    } else if k==5 { // logout
+        home_frame(h,Rect{x:x+1,y:y+1,w:10,h:16},col);ShmHost.rect(h,x+8,y+8,10,2,col)
+        for i in 0..4i32 {ShmHost.rect(h,x+14+i,y+5+i,1,1,col);ShmHost.rect(h,x+14+i,y+12-i,1,1,col)}
+    } else if k==6 { // power
+        ShmHost.rect(h,x+9,y+1,2,9,col);ShmHost.rect(h,x+3,y+4,2,10,col);ShmHost.rect(h,x+15,y+4,2,10,col);ShmHost.rect(h,x+5,y+14,10,2,col)
+    } else if k==7 { // download
+        ShmHost.rect(h,x+8,y+1,2,11,col);for i in 0..5i32 {ShmHost.rect(h,x+4+i,y+7+i,1,1,col);ShmHost.rect(h,x+13-i,y+7+i,1,1,col)}
+        ShmHost.rect(h,x+2,y+14,15,2,col)
+    } else if k==8 { // settings sliders
+        for i in 0..3i32 {ShmHost.rect(h,x+2,y+3+5*i,15,1,col);ShmHost.rect(h,x+4+(i%2)*8,y+1+5*i,3,5,col)}
+    } else { // app grid / fallback
+        for i in 0..4i32 {home_frame(h,Rect{x:x+1+(i%2)*9,y:y+1+(i/2)*9,w:7,h:7},col)}
+    }
+}
+priv fn home_draw_cell(h:u64,c:HomeCell) needs {ShmHost} {
+    let r=c.rect
+    let k=c.action.kind
+    let fg=ShmHost.color(4)
+    let muted=ShmHost.color(5)
+    let accent=ShmHost.color(3)
+    let edge=ShmHost.color(6)
+    if k==HOME_SECTION {home_label(h,c.label,r,13,1,fg);return}
+    if k==HOME_NONE {home_label(h,c.label,r,12,0,muted);return}
+    ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)
+    if k==HOME_BROWSE&&r.h<40 {home_label(h,c.label,Rect{x:r.x+3,y:r.y,w:r.w-3,h:r.h},11,1,accent);return}
+    if k==HOME_SCROLL {home_label(h,c.label,r,11,0,muted);return}
+    if k==HOME_SEARCH {
+        ShmHost.rect(h,r.x,r.y,r.w,r.h,ShmHost.color(2));home_frame(h,r,edge)
+        home_glyph(h,2,r.x+10,r.y+10,muted)
+        home_label(h,c.label,Rect{x:r.x+35,y:r.y,w:r.w-40,h:r.h},13,0,fg);return
+    }
+    if k==HOME_SESSION {
+        let i=c.action.index
+        home_glyph(h,3+i,r.x+3,r.y+6,muted)
+        home_label(h,c.label,Rect{x:r.x+24,y:r.y,w:r.w-24,h:r.h},11,0,fg);return
+    }
+    let glyph=if k==HOME_LAUNCH {9} else if k==HOME_PLACE {if c.action.index==1 {7} else if c.action.index==3 {8} else {1}} else {1}
+    ShmHost.rect(h,r.x,r.y,r.w,r.h,ShmHost.color(2))
+    home_glyph(h,glyph,r.x+7,r.y+7,accent)
+    home_label(h,c.label,Rect{x:r.x+6,y:r.y+26,w:r.w-12,h:17},11,1,fg)
+}
+priv fn home_draw(h:u64,c:HomeConfig,apps:Vec<HomeApp>,history:Vec<HomeUse>,scroll:i32,pending:i32)->i32 needs {ShmHost} {
+    let ready=ShmHost.begin(h)
+    if ready<=0 {return ready}
+    let w=ShmHost.width(h)
+    let height=ShmHost.height(h)
+    ShmHost.fill(h,ShmHost.color(1))
+    let fg=ShmHost.color(4)
+    let edge=ShmHost.color(6)
+    let muted=ShmHost.color(5)
+    if w>=180&&height>=160 {
+        if pending==0 {
+            for cell in home_cells(c,apps,history,w,height,scroll) {home_draw_cell(h,cell)}
+            ShmHost.rect(h,12,height-48,w-24,1,edge)
+        } else {
+            let pw=std.num.min(320,w-24)
+            let px=(w-pw)/2
+            let py=height/2-68
+            let panel=Rect{x:px,y:py,w:pw,h:132}
+            ShmHost.rect(h,panel.x,panel.y,panel.w,panel.h,ShmHost.color(2));home_frame(h,panel,edge)
+            home_label(h,if pending==2 {"Log out of this session?"} else {"Shut down this computer?"},Rect{x:px+12,y:py+12,w:pw-24,h:30},16,1,fg)
+            home_label(h,"Save your open work first.",Rect{x:px+12,y:py+46,w:pw-24,h:20},12,0,muted)
+            for cell in home_confirmation(w,height,pending) {
+                let r=cell.rect
+                home_frame(h,r,if cell.action.kind==HOME_CONFIRM {ShmHost.color(3)} else {edge})
+                home_label(h,cell.label,Rect{x:r.x+9,y:r.y,w:r.w-18,h:r.h},12,1,fg)
+                ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)
+            }
+        }
+    }
+    if ShmHost.present(h)<0 {return -1}
+    1
+}
+priv fn home_preview(path:str,w:i32,height:i32,scale:i32,pending:i32)->u8 needs {ShmHost} {
+    let h=ShmHost.preview_scaled(w,height,scale)
+    if h==0 {return 2u8};defer ShmHost.close(h)
+    let apps=home_fixture_apps()
+    let history:Vec<HomeUse>=[HomeUse{id:"files.desktop",count:2},HomeUse{id:"editor.desktop",count:7},HomeUse{id:"terminal.desktop",count:1}]
+    let config=home_config("sections=apps,recent,places,folders\n")
+    if home_draw(h,config,apps,history,0,pending)<0 {return 3u8}
+    if ShmHost.save(h,std.bytes.of_str(path))!=0 {return 4u8}
+    0u8
+}

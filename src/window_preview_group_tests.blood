@@ -1,0 +1,88 @@
+namespace sangui
+
+test "group dwell captures only once after stable hover" {
+    let s=group_preview_state()
+    group_preview_enter(mut s,12u64,5u64,100u64,350u64)
+    assert !group_preview_tick(mut s,449u64)
+    group_preview_enter(mut s,12u64,5u64,300u64,350u64)
+    assert group_preview_tick(mut s,450u64)
+    assert s.phase==2
+    assert !group_preview_tick(mut s,1000u64)
+    assert group_preview_capture_count(22,true)==4
+    assert group_preview_capture_count(22,false)==0
+}
+test "popup crossing grace survives the gap and expires on leave" {
+    let s=group_preview_state()
+    group_preview_enter(mut s,1u64,2u64,0u64,350u64)
+    assert group_preview_tick(mut s,350u64)
+    group_preview_leave(mut s,400u64)
+    assert !group_preview_tick(mut s,500u64)&&s.phase==3
+    group_preview_popup(mut s,550u64)
+    assert s.phase==2
+    assert !group_preview_tick(mut s,900u64)&&s.phase==2
+    group_preview_leave(mut s,900u64)
+    assert !group_preview_tick(mut s,1120u64)&&s.phase==0
+}
+test "membership invalidation blocks stale results and drops pending presses" {
+    let s=group_preview_state()
+    group_preview_enter(mut s,3u64,1u64,0u64,350u64)
+    let old=s.serial
+    assert group_preview_tick(mut s,350u64)
+    group_preview_press(mut s,GroupPreviewHit{kind:2,index:1})
+    group_preview_enter(mut s,3u64,2u64,351u64,350u64)
+    assert !group_preview_accept(s,old)
+    assert group_preview_release(mut s,GroupPreviewHit{kind:2,index:1}).kind==0
+    assert !group_preview_tick(mut s,700u64)
+    assert group_preview_tick(mut s,701u64)
+    group_preview_cancel(mut s)
+    assert !group_preview_accept(s,s.serial)
+}
+test "fallback and cards clamp in output logical units" {
+    let a=group_preview_layout(1280,720,40,5,120,0,true)
+    assert a.x>=0&&a.x+a.w<=1280&&a.y>=0&&a.y+a.h<=680
+    assert a.capacity>=1&&a.capacity<=4&&a.cards
+    let b=group_preview_layout(400,200,40,399,23,1,false)
+    assert b.x>=0&&b.x+b.w<=400&&b.y>=0&&b.y+b.h<=160
+    assert !b.cards&&b.first>0&&b.capacity>0
+    let c=group_preview_layout(50,60,40,0,1,0,true)
+    assert c.capacity==0
+}
+test "close cell never focuses and mismatched releases do nothing" {
+    let s=group_preview_state()
+    group_preview_enter(mut s,1u64,1u64,0u64,0u64)
+    assert group_preview_tick(mut s,0u64)
+    let a=group_preview_layout(1280,720,40,640,2,0,true)
+    let card=group_preview_cell(a,0)
+    let cross=group_preview_close_rect(card)
+    let focus=group_preview_hit(a,card.x+2,card.y+2)
+    let close=group_preview_hit(a,cross.x+1,cross.y+1)
+    assert focus.kind==1&&focus.index==0
+    assert close.kind==2&&close.index==0
+    group_preview_press(mut s,focus)
+    assert group_preview_release(mut s,close).kind==0
+    group_preview_press(mut s,close)
+    assert group_preview_release(mut s,close).kind==2
+    assert s.phase==0
+}
+
+test "leaving before dwell and outside cancellation invalidate capture" {
+    let s=group_preview_state()
+    group_preview_enter(mut s,7u64,1u64,100u64,350u64)
+    group_preview_leave(mut s,449u64)
+    assert !group_preview_tick(mut s,1000u64)
+    assert s.phase==0
+    group_preview_enter(mut s,7u64,1u64,1000u64,350u64)
+    assert group_preview_tick(mut s,1350u64)
+    let serial=s.serial
+    group_preview_cancel(mut s)
+    assert !group_preview_accept(s,serial)
+}
+test "pagination exposes windows beyond the capture budget as actions" {
+    let a=group_preview_layout(1280,720,40,640,23,2,true)
+    assert a.first==8&&a.count==4
+    let r=group_preview_cell(a,3)
+    let target=group_preview_hit(a,r.x+1,r.y+1)
+    assert target.kind==1&&target.index==11
+    let page=group_preview_hit(a,a.w-1,a.h-1)
+    assert page.kind==3&&page.index==3
+}

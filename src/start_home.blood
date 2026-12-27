@@ -1,0 +1,249 @@
+namespace sangui
+
+priv const HOME_RECENT:i32=1
+priv const HOME_FREQUENT:i32=2
+priv const HOME_FOLDERS:i32=3
+priv const HOME_GRID:i32=4
+priv const HOME_PLACES:i32=5
+priv const HOME_NONE:i32=0
+priv const HOME_SEARCH:i32=1
+priv const HOME_BROWSE:i32=2
+priv const HOME_LAUNCH:i32=3
+priv const HOME_PLACE:i32=4
+priv const HOME_SESSION:i32=5
+priv const HOME_CONFIRM:i32=6
+priv const HOME_CANCEL:i32=7
+priv const HOME_SECTION:i32=8
+priv const HOME_SCROLL:i32=9
+
+priv struct HomeConfig {sections:Vec<i32>,history:bool}
+priv struct HomeApp {id:str,title:str,category:str,visible:bool,folder:str}
+priv struct HomeUse {id:str,count:u32}
+@derive(Copy,Eq)
+priv struct HomeAction {kind:i32,index:i32}
+@derive(Copy,Eq)
+priv struct HomeSelection {action:HomeAction,pending:i32}
+priv struct HomeCell {rect:Rect,action:HomeAction,label:str,detail:str}
+
+priv fn home_section_key(s:i32)->str {
+    if s==HOME_RECENT {"recent"} else if s==HOME_FREQUENT {"frequent"} else if s==HOME_FOLDERS {"folders"} else if s==HOME_GRID {"apps"} else if s==HOME_PLACES {"places"} else {""}
+}
+priv fn home_section_title(s:i32)->str {
+    if s==HOME_RECENT {"Recent"} else if s==HOME_FREQUENT {"Most used"} else if s==HOME_FOLDERS {"Folders & categories"} else if s==HOME_GRID {"All apps"} else {"Places"}
+}
+priv fn home_config(data:str)->HomeConfig {
+    let c=HomeConfig{sections:[HOME_GRID,HOME_RECENT,HOME_PLACES,HOME_FOLDERS],history:true}
+    if data.len()>4096 {return c}
+    for line in data.split("\n") {
+        if line=="history=off" {c.history=false}
+        else if line=="history=on" {c.history=true}
+        else if line.starts_with("sections=") {
+            let selected:Vec<i32>=[]
+            for name in line[9..line.len()].clone().split(",") {
+                for section in 1..6i32 {
+                    if name==home_section_key(section) {
+                        let found=false
+                        for old in selected {if old==section {found=true}}
+                        if !found {selected.push(section)}
+                    }
+                }
+            }
+            c.sections=selected
+        }
+    }
+    c
+}
+priv fn home_config_text(c:HomeConfig)->str {
+    let s="sections="
+    let sep=""
+    for section in c.sections {s.push(sep.clone());s.push(home_section_key(section));sep=","}
+    s.push(if c.history {"\nhistory=on\n"} else {"\nhistory=off\n"})
+    s
+}
+priv fn home_safe_id(id:str)->bool {
+    if id.len()==0||id.len()>256||!id.ends_with(".desktop") {return false}
+    for i in 0..id.len() {
+        let c=id.byte(i)
+        if c<33||c==127||c==47||c==92 {return false}
+    }
+    true
+}
+priv fn home_index(apps:Vec<HomeApp>,id:str)->i32 {
+    if !home_safe_id(id) {return -1}
+    for i in 0..apps.len() {if apps[i].visible&&apps[i].id==id {return i.to_i32()}}
+    -1
+}
+priv fn home_record(mut h:Vec<HomeUse>,enabled:bool,apps:Vec<HomeApp>,id:str,success:bool) {
+    if !enabled {h.clear();return}
+    if !success||home_index(apps,id)<0 {return}
+    let count=1u32
+    let fresh:Vec<HomeUse>=[]
+    for old in h {
+        if old.id==id {count=std.num.min(old.count,999999u32)+1}
+        else if fresh.len()<127&&home_index(apps,old.id)>=0 {fresh.push(HomeUse{id:old.id.clone(),count:old.count})}
+    }
+    h.clear()
+    h.push(HomeUse{id:id.clone(),count:count})
+    for row in fresh {h.push(HomeUse{id:row.id.clone(),count:row.count})}
+}
+priv fn home_history_text(h:Vec<HomeUse>)->str {
+    let s=""
+    for row in h {if home_safe_id(row.id)&&row.count>0 {s.push("${row.id}\t${row.count}\n")}}
+    s
+}
+priv fn home_count(s:str)->u32 {
+    if s.len()==0||s.len()>7 {return 0}
+    let n=0u32
+    for i in 0..s.len() {
+        let b=s.byte(i)
+        if b<48||b>57 {return 0}
+        n=n*10+(b-48).to_u32()
+    }
+    std.num.min(1000000u32,n)
+}
+priv fn home_history_load(s:str,apps:Vec<HomeApp>,enabled:bool)->Vec<HomeUse> {
+    let h:Vec<HomeUse>=[]
+    if !enabled||s.len()>65536 {return h}
+    for line in s.split("\n") {
+        if h.len()>=128 {break}
+        let fields=std.text.split(line,"\t")
+        if fields.len()!=2||home_index(apps,fields[0])<0 {continue}
+        let n=home_count(fields[1])
+        if n==0 {continue}
+        let found=false
+        for row in h {if row.id==fields[0] {found=true}}
+        if !found {h.push(HomeUse{id:fields[0].clone(),count:n})}
+    }
+    h
+}
+priv fn home_rank(apps:Vec<HomeApp>,h:Vec<HomeUse>,frequent:bool)->Vec<i32> {
+    let ids:Vec<i32>=[]
+    let seen=Vec.filled<bool>(h.len(),false)
+    while ids.len()<h.len() {
+        let best=-1i32
+        for i in 0..h.len() {
+            if !seen[i]&&(best<0||frequent&&h[i].count>h[best.to_u64()].count) {best=i.to_i32()}
+        }
+        if best<0 {break}
+        seen[best.to_u64()]=true
+        let idx=home_index(apps,h[best.to_u64()].id)
+        if idx>=0 {ids.push(idx)}
+    }
+    ids
+}
+priv fn home_visible(apps:Vec<HomeApp>)->Vec<i32> {
+    let result:Vec<i32>=[]
+    for i in 0..apps.len() {if apps[i].visible&&home_index(apps,apps[i].id)==i.to_i32() {result.push(i.to_i32())}}
+    result
+}
+priv fn home_groups(apps:Vec<HomeApp>)->Vec<i32> {
+    let result:Vec<i32>=[]
+    for i in home_visible(apps) {
+        let a=apps[i.to_u64()]
+        let key=if a.folder!="" {a.folder} else {a.category}
+        if key=="" {continue}
+        let found=false
+        for other in result {
+            let b=apps[other.to_u64()]
+            if key==(if b.folder!="" {b.folder} else {b.category}) {found=true}
+        }
+        if !found {result.push(i)}
+    }
+    result
+}
+priv fn home_add(mut cells:Vec<HomeCell>,r:Rect,kind:i32,index:i32,label:str,detail:str) {
+    cells.push(HomeCell{rect:r,action:HomeAction{kind:kind,index:index},label:label.clone(),detail:detail.clone()})
+}
+priv fn home_body(mut cells:Vec<HomeCell>,r:Rect,kind:i32,index:i32,label:str,detail:str,top:i32,bottom:i32) {
+    if r.y>=top&&r.y+r.h<=bottom {home_add(mut cells,r,kind,index,label,detail)}
+}
+priv fn home_cells(c:HomeConfig,apps:Vec<HomeApp>,h:Vec<HomeUse>,w:i32,height:i32,scroll:i32)->Vec<HomeCell> {
+    let cells:Vec<HomeCell>=[]
+    if w<180||height<160 {return cells}
+    let pad=12
+    let inner=w-pad*2
+    let top=60
+    let bottom=height-68
+    home_add(mut cells,Rect{x:pad,y:12,w:inner-72,h:38},HOME_SEARCH,0,"Search apps","")
+    home_add(mut cells,Rect{x:w-pad-66,y:12,w:66,h:38},HOME_BROWSE,HOME_GRID,"All apps","")
+    let columns=std.num.max(2,std.num.min(4,inner/115))
+    let cw=inner/columns
+    let total=0i32
+    for section in c.sections {
+        if !c.history&&(section==HOME_RECENT||section==HOME_FREQUENT) {continue}
+        let ids:Vec<i32>=if section==HOME_GRID {home_visible(apps)} else if section==HOME_FOLDERS {home_groups(apps)} else if section==HOME_PLACES {[0,1,2,3]} else {home_rank(apps,h,section==HOME_FREQUENT)}
+        let n=std.num.min(columns,ids.len().to_i32())
+        total=total+30+if n>0 {54} else {24}
+    }
+    let max_scroll=std.num.max(0,total-(bottom-top))
+    let offset=std.num.max(0,std.num.min(max_scroll,scroll))
+    let y=top-offset
+    for section in c.sections {
+        if !c.history&&(section==HOME_RECENT||section==HOME_FREQUENT) {continue}
+        let ids:Vec<i32>=if section==HOME_GRID {home_visible(apps)} else if section==HOME_FOLDERS {home_groups(apps)} else if section==HOME_PLACES {[0,1,2,3]} else {home_rank(apps,h,section==HOME_FREQUENT)}
+        home_body(mut cells,Rect{x:pad,y:y,w:inner-60,h:26},HOME_SECTION,section,home_section_title(section),"",top,bottom)
+        let n=std.num.min(columns,ids.len().to_i32())
+        if section==HOME_GRID||section==HOME_FOLDERS||ids.len()>columns.to_u64() {
+            home_body(mut cells,Rect{x:w-pad-56,y:y,w:56,h:26},HOME_BROWSE,section,"More", "",top,bottom)
+        }
+        y=y+30
+        if n==0 {
+            home_body(mut cells,Rect{x:pad,y:y,w:inner,h:24},HOME_NONE,0,"No local launches yet", "",top,bottom)
+            y=y+24
+        } else {
+            for i in 0..n {
+                let idx=ids[i.to_u64()]
+                let r=Rect{x:pad+i*cw,y:y,w:cw-5,h:48}
+                if section==HOME_PLACES {
+                    let labels:[str;4]=["Home","Downloads","Documents","Settings"]
+                    home_body(mut cells,r,HOME_PLACE,idx,labels[idx.to_u64()],"",top,bottom)
+                } else if section==HOME_FOLDERS {
+                    let a=apps[idx.to_u64()]
+                    home_body(mut cells,r,HOME_BROWSE,1000+idx,if a.folder!="" {a.folder} else {a.category},"",top,bottom)
+                } else {
+                    let a=apps[idx.to_u64()]
+                    home_body(mut cells,r,HOME_LAUNCH,idx,a.title,a.category,top,bottom)
+                }
+            }
+            y=y+54
+        }
+    }
+    if max_scroll>0 {home_add(mut cells,Rect{x:pad,y:height-66,w:inner,h:18},HOME_SCROLL,if offset==max_scroll {-84} else {84},if offset==max_scroll {"Back up"} else {"More sections"},"")}
+    let footer=inner/4
+    let labels:[str;4]=["Profile","Lock","Log out","Power"]
+    for i in 0..4i32 {home_add(mut cells,Rect{x:pad+i*footer,y:height-42,w:footer-4,h:32},HOME_SESSION,i,labels[i.to_u64()],"")}
+    cells
+}
+priv fn home_click(cells:Vec<HomeCell>,x:i32,y:i32)->HomeAction {
+    for cell in cells {if hit(cell.rect,x,y)&&cell.action.kind!=HOME_NONE&&cell.action.kind!=HOME_SECTION {return cell.action}}
+    HomeAction{kind:HOME_NONE,index:0}
+}
+priv fn home_select(a:HomeAction,pending:i32)->HomeSelection {
+    let no=HomeAction{kind:HOME_NONE,index:0}
+    if a.kind==HOME_CONFIRM {
+        if pending>=2&&a.index==pending {return HomeSelection{action:HomeAction{kind:HOME_SESSION,index:pending},pending:0}}
+        return HomeSelection{action:no,pending:0}
+    }
+    if a.kind==HOME_CANCEL||pending!=0 {return HomeSelection{action:no,pending:0}}
+    if a.kind==HOME_SESSION&&a.index>=2&&a.index<=3 {return HomeSelection{action:no,pending:a.index}}
+    HomeSelection{action:a,pending:0}
+}
+priv fn home_fixture_apps()->Vec<HomeApp> {
+    [HomeApp{id:"editor.desktop",title:"Text Editor",category:"Development",visible:true,folder:"Work"},
+    HomeApp{id:"files.desktop",title:"Files",category:"Utilities",visible:true,folder:""},
+    HomeApp{id:"terminal.desktop",title:"Terminal",category:"Development",visible:true,folder:"Work"},
+    HomeApp{id:"browser.desktop",title:"Browser",category:"Internet",visible:true,folder:""},
+    HomeApp{id:"music.desktop",title:"Music",category:"Multimedia",visible:true,folder:""},
+    HomeApp{id:"hidden.desktop",title:"Hidden",category:"Utilities",visible:false,folder:""}]
+}
+
+priv fn home_confirmation(w:i32,height:i32,pending:i32)->Vec<HomeCell> {
+    let cells:Vec<HomeCell>=[]
+    if w<180||height<160||pending<2||pending>3 {return cells}
+    let width=std.num.min(320,w-24)
+    let x=(w-width)/2
+    let y=height/2+12
+    home_add(mut cells,Rect{x:x+12,y:y,w:width/2-18,h:36},HOME_CANCEL,0,"Cancel","")
+    home_add(mut cells,Rect{x:x+width/2+6,y:y,w:width/2-18,h:36},HOME_CONFIRM,pending,if pending==2 {"Log out"} else {"Shut down"},"")
+    cells
+}

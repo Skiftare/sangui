@@ -1,0 +1,93 @@
+namespace sangui
+
+// All rectangles are half-open in compositor logical desktop coordinates,
+// except the explicit pixel and local conversions. Empty rectangles are 0×0.
+priv fn shot_union(a: Rect,b: Rect) -> Rect {
+    if a.w<=0 || a.h<=0 { return b }
+    if b.w<=0 || b.h<=0 { return a }
+    let x=std.num.min(a.x,b.x)
+    let y=std.num.min(a.y,b.y)
+    Rect { x:x,y:y,w:std.num.max(a.x+a.w,b.x+b.w)-x,h:std.num.max(a.y+a.h,b.y+b.h)-y }
+}
+priv fn shot_intersection(a: Rect,b: Rect) -> Rect {
+    let x=std.num.max(a.x,b.x)
+    let y=std.num.max(a.y,b.y)
+    let w=std.num.min(a.x+a.w,b.x+b.w)-x
+    let h=std.num.min(a.y+a.h,b.y+b.h)-y
+    if w<=0 || h<=0 { return Rect { x:x,y:y,w:0,h:0 } }
+    Rect { x:x,y:y,w:w,h:h }
+}
+priv fn shot_local(output: Rect,global: Rect) -> Rect {
+    let r=shot_intersection(output,global)
+    Rect { x:r.x-output.x,y:r.y-output.y,w:r.w,h:r.h }
+}
+priv fn shot_clamp(v:i32,lo:i32,hi:i32) -> i32 {
+    std.num.max(lo,std.num.min(v,hi))
+}
+priv fn shot_drag(bounds:Rect,x0:i32,y0:i32,x1:i32,y1:i32) -> Rect {
+    let x=shot_clamp(std.num.min(x0,x1),bounds.x,bounds.x+bounds.w)
+    let y=shot_clamp(std.num.min(y0,y1),bounds.y,bounds.y+bounds.h)
+    let right=shot_clamp(std.num.max(x0,x1),bounds.x,bounds.x+bounds.w)
+    let bottom=shot_clamp(std.num.max(y0,y1),bounds.y,bounds.y+bounds.h)
+    Rect { x:x,y:y,w:right-x,h:bottom-y }
+}
+// Map directly into the original frozen PNG, never into a downscaled preview.
+// The caller supplies the actual PNG dimensions (not the Wayland buffer scale).
+priv fn shot_pixels(desktop:Rect,selection:Rect,pw:i32,ph:i32) -> Rect {
+    let r=shot_intersection(desktop,selection)
+    if r.w<=0 || r.h<=0 || desktop.w<=0 || desktop.h<=0 || pw<=0 || ph<=0 {
+        return Rect { x:0,y:0,w:0,h:0 }
+    }
+    let dw=desktop.w.to_i64()
+    let dh=desktop.h.to_i64()
+    let x=((r.x-desktop.x).to_i64()*pw.to_i64()/dw).to_i32()
+    let y=((r.y-desktop.y).to_i64()*ph.to_i64()/dh).to_i32()
+    let right=(((r.x+r.w-desktop.x).to_i64()*pw.to_i64()+dw-1)/dw).to_i32()
+    let bottom=(((r.y+r.h-desktop.y).to_i64()*ph.to_i64()+dh-1)/dh).to_i32()
+    Rect { x:x,y:y,w:right-x,h:bottom-y }
+}
+priv fn shot_move(bounds:Rect,r:Rect,dx:i32,dy:i32) -> Rect {
+    let w=std.num.min(r.w,bounds.w)
+    let h=std.num.min(r.h,bounds.h)
+    Rect { x:shot_clamp(r.x+dx,bounds.x,bounds.x+bounds.w-w),
+           y:shot_clamp(r.y+dy,bounds.y,bounds.y+bounds.h-h),w:w,h:h }
+}
+// Edge directions: -1 leading edge, 0 unchanged, +1 trailing edge.
+priv fn shot_resize(bounds:Rect,r:Rect,edge_x:i32,edge_y:i32,dx:i32,dy:i32) -> Rect {
+    let left=r.x
+    let top=r.y
+    let right=r.x+r.w
+    let bottom=r.y+r.h
+    if edge_x<0 { left=shot_clamp(left+dx,bounds.x,right-1) }
+    if edge_x>0 { right=shot_clamp(right+dx,left+1,bounds.x+bounds.w) }
+    if edge_y<0 { top=shot_clamp(top+dy,bounds.y,bottom-1) }
+    if edge_y>0 { bottom=shot_clamp(bottom+dy,top+1,bounds.y+bounds.h) }
+    Rect { x:left,y:top,w:right-left,h:bottom-top }
+}
+// Ten hit targets, 32×32 logical each, one row on ordinary outputs. Narrow
+// outputs wrap rather than shrink the targets. Coordinates are output-local.
+// 1–5 existing Mark tool ids, 6 undo, 7 copy, 8 save, 9 cancel, 10 selection.
+priv const SHOT_SLOT:i32=32
+priv const SHOT_ACTIONS:i32=10
+priv fn shot_toolbar(output:Rect,selection:Rect) -> Rect {
+    let columns=std.num.max(1,std.num.min(SHOT_ACTIONS,(output.w-24)/SHOT_SLOT))
+    let rows=(SHOT_ACTIONS+columns-1)/columns
+    let w=columns*SHOT_SLOT+16
+    let h=rows*SHOT_SLOT+8
+    if w+16>output.w || h+16>output.h { return Rect { x:0,y:0,w:0,h:0 } }
+    let r=shot_local(output,selection)
+    let x=shot_clamp(r.x+r.w-w,8,output.w-w-8)
+    let below=r.y+r.h+8
+    let above=r.y-h-8
+    let y=if below+h<=output.h-8 { below } else if above>=8 { above } else { shot_clamp(below,8,output.h-h-8) }
+    Rect { x:x,y:y,w:w,h:h }
+}
+priv fn shot_toolbar_action(toolbar:Rect,x:i32,y:i32) -> i32 {
+    let lx=x-toolbar.x-8
+    let ly=y-toolbar.y-4
+    let columns=(toolbar.w-16)/SHOT_SLOT
+    if columns<=0 || lx<0 || ly<0 || lx>=toolbar.w-16 || ly>=toolbar.h-8 { return 0 }
+    let action=(ly/SHOT_SLOT)*columns+lx/SHOT_SLOT+1
+    if action>SHOT_ACTIONS { return 0 }
+    action
+}

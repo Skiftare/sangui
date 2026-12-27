@@ -1,0 +1,53 @@
+namespace sangui
+
+test "screenshot horizontal mixed scales preserves frozen pixel bounds" {
+    let a=Rect { x:-1920,y:0,w:1920,h:1080 }
+    let b=Rect { x:0,y:0,w:2560,h:1440 }
+    let desktop=shot_union(a,b)
+    assert desktop==Rect { x:-1920,y:0,w:4480,h:1440 }
+    assert shot_pixels(desktop,a,8960,2880)==Rect { x:0,y:0,w:3840,h:2160 }
+    assert shot_pixels(desktop,b,8960,2880)==Rect { x:3840,y:0,w:5120,h:2880 }
+    let selected=shot_drag(desktop,-100,24,200,124)
+    assert selected==Rect { x:-100,y:24,w:300,h:100 }
+    assert shot_pixels(desktop,selected,8960,2880)==Rect { x:3640,y:48,w:600,h:200 }
+    assert shot_local(a,selected)==Rect { x:1820,y:24,w:100,h:100 }
+    assert shot_local(b,selected)==Rect { x:0,y:24,w:200,h:100 }
+}
+
+test "screenshot vertical disjoint layout with rounding and gap" {
+    let a=Rect { x:0,y:-1080,w:1920,h:1080 }
+    let b=Rect { x:-200,y:40,w:1280,h:720 }
+    let desktop=shot_union(a,b)
+    assert desktop==Rect { x:-200,y:-1080,w:2120,h:1840 }
+    let gap=Rect { x:12,y:10,w:4,h:20 }
+    assert shot_local(a,gap).w==0
+    assert shot_local(b,gap).h==0
+    let tiny=Rect { x:-199,y:-1079,w:1,h:1 }
+    assert shot_pixels(desktop,tiny,3180,2760)==Rect { x:1,y:1,w:2,h:2 }
+    assert shot_pixels(desktop,desktop,3180,2760)==Rect { x:0,y:0,w:3180,h:2760 }
+}
+
+test "screenshot moving and resizing are confined to desktop" {
+    let bounds=Rect { x:-1920,y:0,w:4480,h:1440 }
+    let r=Rect { x:-20,y:10,w:100,h:80 }
+    assert shot_move(bounds,r,-5000,9000)==Rect { x:-1920,y:1360,w:100,h:80 }
+    assert shot_resize(bounds,r,1,-1,50,-100)==Rect { x:-20,y:0,w:150,h:90 }
+    assert shot_resize(bounds,r,-1,0,500,0)==Rect { x:79,y:10,w:1,h:80 }
+}
+
+test "toolbar uses logical slots on 1920 and scaled 2560 output, flips and wraps" {
+    let a=Rect { x:-1920,y:0,w:1920,h:1080 }
+    let b=Rect { x:0,y:0,w:1280,h:720 }
+    let r=Rect { x:-100,y:620,w:300,h:90 }
+    let first=shot_toolbar(a,r)
+    let second=shot_toolbar(b,r)
+    assert first.w==336 && first.h==40
+    assert second.w==336 && second.h==40
+    assert second.y==572
+    assert second.x>=8 && second.x+second.w<=1272
+    let narrow=shot_toolbar(Rect { x:0,y:0,w:200,h:400 },Rect { x:20,y:20,w:40,h:30 })
+    assert narrow.w==176 && narrow.h==72
+    assert shot_toolbar_action(narrow,narrow.x+9,narrow.y+9)==1
+    assert shot_toolbar_action(narrow,narrow.x+9,narrow.y+41)==6
+    assert shot_toolbar_action(narrow,narrow.x,narrow.y)==0
+}

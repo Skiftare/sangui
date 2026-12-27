@@ -432,6 +432,23 @@ int cfg_video_outputs(const char*const*names,int n){
  for(int j=0;j<old_count;j++){g_free(old[j].file);g_free(old[j].poster);}
  return 1;
 }
+char *cfg_panel_primary(void){
+ char*p=key?g_key_file_get_string(key,"panel","primary-output",NULL):NULL;
+ if(p&&strlen(p)>=128){g_free(p);p=NULL;}return p?p:g_strdup("");
+}
+int cfg_panel_primary_index(void){
+ char*p=cfg_panel_primary();int ix=0;for(int i=0;i<video_count;i++)if(!strcmp(p,video_cfgs[i].name)){ix=i+1;break;}g_free(p);return ix;
+}
+int cfg_panel_set_primary(int index){
+ if(!key||index<0||index>video_count)return -1;
+ char*old=cfg_panel_primary();g_key_file_set_string(key,"panel","primary-output",index?video_cfgs[index-1].name:"");
+ int rc=cfg_save();if(rc)g_key_file_set_string(key,"panel","primary-output",old);g_free(old);return rc;
+}
+int cfg_panel_all_outputs(void){return key&&g_key_file_get_boolean(key,"panel","all-outputs",NULL);}
+int cfg_panel_set_all_outputs(int enabled){
+ if(!key)return -1;int old=cfg_panel_all_outputs();g_key_file_set_boolean(key,"panel","all-outputs",enabled!=0);
+ int rc=cfg_save();if(rc)g_key_file_set_boolean(key,"panel","all-outputs",old);return rc;
+}
 int cfg_video_output_count(void){return video_count;}
 const char*cfg_video_output_name(int i){return i>=0&&i<video_count?video_cfgs[i].name:"";}
 const char*cfg_video_selected(void){return cfg_video_output_name(video_selected);}

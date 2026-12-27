@@ -1,0 +1,19 @@
+namespace sangui
+test "display plan honors exact primary and optional all displays" {
+    let outputs:Vec<PanelOutput>=[PanelOutput{slot:0,key:17,name:"eDP-1"},PanelOutput{slot:3,key:29,name:"DP-1"}]
+    let selected=panel_plan(outputs,"DP-1",false)
+    assert selected.primary==3&&selected.keys[0]==0&&selected.keys[3]==29
+    let both=panel_plan(outputs,"DP-1",true)
+    assert both.primary==3&&both.keys[0]==17&&both.keys[3]==29
+    let fallback=panel_plan(outputs,"missing",false)
+    assert fallback.primary==0&&fallback.keys[0]==17&&fallback.keys[3]==0
+}
+test "display plan survives disconnect and reconnect without changing other keys" {
+    let before=panel_plan([PanelOutput{slot:0,key:17,name:"eDP-1"},PanelOutput{slot:1,key:24,name:"DP-1"}],"DP-1",true)
+    let removed=panel_plan([PanelOutput{slot:0,key:17,name:"eDP-1"}],"DP-1",true)
+    let returned=panel_plan([PanelOutput{slot:0,key:17,name:"eDP-1"},PanelOutput{slot:4,key:35,name:"DP-1"}],"DP-1",true)
+    assert before.keys[0]==removed.keys[0]&&removed.keys[0]==returned.keys[0]
+    assert removed.primary==0&&removed.keys[1]==0&&returned.primary==4&&returned.keys[4]==35
+    let none=panel_plan([],"DP-1",true)
+    assert none.primary==-1&&none.keys[0]==0
+}

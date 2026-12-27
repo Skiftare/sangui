@@ -94,7 +94,7 @@ priv fn notice_runtime_prepare(mut rt:NoticeRuntime,parent:u64,now:u64)->bool ne
         if result<0 {notice_runtime_close_center(mut rt)}
         else if result==1 {rt.center_drawn=rt.state.revision}
     }
-    if rt.status!=1||rt.state.locked||rt.state.dnd||rt.center!=0 {
+    if parent==0||rt.status!=1||rt.state.locked||rt.state.dnd||rt.center!=0 {
         if rt.toast!=0||rt.stack.cards.len()>0 {notice_runtime_close_toast(mut rt,now)}
         return changed
     }

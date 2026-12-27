@@ -199,9 +199,10 @@ def main():
             def command(c):
                 subprocess.run([str(binary), c], env=env, check=True, timeout=5)
             try:
-                root = accept()
-                until(lambda: root.frames, servers)
-                assert root.binds == 0
+                root = accept()  # Shared registry / clipboard service owner, never maps a surface.
+                panel = accept()
+                until(lambda: panel.frames, servers)
+                assert root.binds == 0 and not root.frames and not root.pointer and panel.binds == 0
                 command("clipboard")
                 disabled = accept()
                 until(lambda: disabled.frames, servers)
@@ -222,7 +223,7 @@ def main():
                 enabled.click(90, 120)
                 until(lambda: bytes(root.restored) == PAYLOAD, servers)
                 until(lambda: enabled.closed, servers)
-                assert root.binds == 1 and root.receives == 1
+                assert root.binds == 1 and root.receives == 1 and panel.binds == 0
                 config.write_text("[clipboard]\nenabled=false\n")
                 command("reload")
                 until(lambda: root.destroyed == 1, servers)

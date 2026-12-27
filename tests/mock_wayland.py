@@ -13,6 +13,7 @@ import socket
 import struct
 import subprocess
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -104,7 +105,7 @@ class Server:
         elif kind == "zwlr_layer_shell_v1" and opcode == 0:
             self.layer, surface, output, layer = vals[:4]
             namespace, _ = read_string(p, 16)
-            assert surface == self.surface and output == 0 and layer == 2 and namespace == "sangui"
+            assert surface == self.surface and output == self.output and layer == 2 and namespace == "sangui"
             self.objects[self.layer] = "layer"
         elif kind == "layer" and opcode <= 4:
             self.layer_props[opcode] = vals
@@ -223,13 +224,26 @@ def main():
     with tempfile.TemporaryDirectory(prefix="sangui-mock-") as runtime:
         path = str(Path(runtime) / "wayland-test")
         with socket.socket(socket.AF_UNIX) as listener:
-            listener.bind(path); listener.listen(1); listener.settimeout(8)
+            listener.bind(path); listener.listen(4); listener.settimeout(8)
             env = dict(os.environ, XDG_RUNTIME_DIR=runtime, XDG_CONFIG_HOME=runtime, WAYLAND_DISPLAY="wayland-test", NIRI_SOCKET="mock")
             env.pop("HYPRLAND_INSTANCE_SIGNATURE", None)
             env.pop("DBUS_SESSION_BUS_ADDRESS", None)
             proc = subprocess.Popen([str(binary)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            server = None
+            server = probe = probe_conn = probe_thread = None
+            probe_errors=[]
             try:
+                probe_conn,_=listener.accept()
+                probe=Server(probe_conn)
+                def serve_probe():
+                    try:
+                        while True:
+                            probe.pump(time.monotonic()+30)
+                            assert probe.surface is None and probe.pointer is None
+                    except (ConnectionResetError,BrokenPipeError):pass
+                    except AssertionError as e:
+                        if str(e)!="client disconnected unexpectedly":probe_errors.append(repr(e))
+                    except OSError as e:probe_errors.append(repr(e))
+                probe_thread=threading.Thread(target=serve_probe,daemon=True);probe_thread.start()
                 conn, _ = listener.accept()
                 with conn:
                     server = Server(conn)
@@ -280,10 +294,15 @@ def main():
                     subprocess.run([str(binary),"stop"],env=env,check=True)
                     out, err = proc.communicate(timeout=5)
                     assert proc.returncode == 0, (out, err, proc.returncode)
+                    probe_thread.join(timeout=3)
+                    assert not probe_errors,probe_errors
                     print("PASS: control socket stop exits the actual Blood entry point")
             finally:
                 if proc.poll() is None: proc.kill(); proc.wait()
                 if server: server.close()
+                if probe_conn:probe_conn.close()
+                if probe_thread:probe_thread.join(timeout=1)
+                if probe:probe.close()
 
 
 if __name__ == "__main__":

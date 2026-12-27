@@ -282,7 +282,7 @@ Legacy hyprland.conf: `cursor { no_warps = true }`. This affects other focus act
 
 The editor opens in an independent native layer-shell overlay after an explicit screen capture, optionally with a frozen-frame region selection, or from a local PNG. The Blood state machine owns tool selection, grouped freehand strokes, undo/redo, and export. Use the toolbar to select pen, rectangle, arrow, opaque black redaction or text; click a palette color or cycle line width. For text, click the image, type, and press Enter. Save creates an original-resolution PNG in Pictures/Screenshots. Copy writes only a temporary image for wl-copy and removes it afterwards. Escape or Cancel closes the editor. Source capture uses a private temporary file. The running shell unlinks its frozen PNG before passing an anonymous file descriptor to the editor; stand-alone capture removes it immediately after loading. Opaque redaction is flattened into exported pixels; blur is not provided. Preview and exports share the same Cairo primitives. No screenshots are copied or saved automatically.
 
-Input PNGs and shared-memory buffers are bounded to 64 MiB pixel data (roughly 4K), so very large multi-output or high-scale configurations can fail rather than allocate unbounded memory. The UI currently uses a single output fullscreen overlay with the captured image fit to that output. Live pointer, keyboard focus, multi-monitor scale, clipboard and capture are not verified; test on a real Wayland session before use. The current screenshot popup retains direct-save mode; Print bindings above trigger the editor. Multi-output captures are fit to one selection overlay, then cropped in image pixel coordinates, not global logical coordinates. Synthetic fixture validation requires Python Pillow.
+Input frozen PNGs and overlay buffers have a bounded 256 MiB pixel-data limit. Each output uses its own logical-size selection overlay and scale; global selection maps directly to frozen source pixels, including signed coordinates across monitors. The editor supports pan/zoom without resampling the exported image. Actual pointer, focus, multi-monitor scale, clipboard and capture on a physical compositor require smoke testing. Synthetic fixture validation uses Python Pillow.
 
 ```sh
 python3 tests/editor.py ./sangui
@@ -389,3 +389,7 @@ sangui lock --check
 ```
 
 Only after a successful explicit auth probe, reviewing the separate [security and verification guidance](../lockscreen/README.md#secure-lock-experimental) and testing in a disposable session, invoke `sangui lock`. The optional Lock tab manages the shared `[lockscreen]` configuration and lets you enable a Start action after the prerequisite check. No default lock binding, no runtime PAM writes, no automatic lock or fallback overlay. The optional Arch package refuses an existing service; other distributions require administrator-reviewed policy. Actual PAM password authentication and a real compositor lock have not been verified.
+
+### Displays
+
+Choose a primary connector or Automatic and optionally show the panel on all displays. See [per-output panels](output-view.md) for configuration, fallback and native protocol tests.

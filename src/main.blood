@@ -1,6 +1,13 @@
 namespace sangui
 
 priv extern service ShmHost {
+    fn panel_probe()->u64 = "sangui_shm_panel_probe"
+    fn panel_output_key(h:u64,i:i32)->u32 = "sangui_shm_panel_output_key"
+    fn panel_preferred(mut out:[u8])->i32 = "sangui_shm_panel_preferred"
+    fn panel_all()->i32 = "sangui_shm_panel_all"
+    fn panel_open(h:u64,i:i32,height:i32)->u64 = "sangui_shm_panel_open"
+    fn panel_primary_mark(h:u64,i:i32) = "sangui_shm_panel_primary_mark"
+    fn panel_context(h:u64) = "sangui_shm_panel_context"
     fn clock_date()->i32 = "sangui_shm_clock_date"
     fn clock_date_format()->i32 = "sangui_shm_clock_date_format"
     fn widget_left_click(h:u64)->i32 = "sangui_shm_widget_left_click"
@@ -884,12 +891,18 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         return 2u8
     }
     defer ShmHost.ctl_close()
-    let h = ShmHost.open(BAR_HEIGHT)
-    if h == 0 {
-        std.sys.Stdio.eprintln("sangui: cannot open Wayland layer-shell surface")
-        return 2u8
-    }
-    defer ShmHost.close(h)
+    let probe=ShmHost.panel_probe()
+    if probe==0 {std.sys.Stdio.eprintln("sangui: cannot open Wayland registry");return 2u8}
+    defer ShmHost.close(probe)
+    let panels=panel_slots()
+    defer panel_close(mut panels)
+    let plan=panel_plan_live(probe)
+    let _mapped=panel_apply(mut panels,probe,plan,true)
+    let primary=panel_primary_handle(panels,plan)
+    let h=primary
+    let menu_parent=0u64
+    let plan_dirty=false
+    let retry_panels=false
     ShmHost.tray_open()
     defer ShmHost.tray_close()
     let _ipc = ShmHost.ipc_open()
@@ -932,7 +945,6 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     let media_painted=media_revision
     defer WidgetHost.media_enable(0)
     let dirty = true
-    let drag=task_drag_new()
     let notifications=notice_runtime()
     defer notice_runtime_stop(mut notifications)
     let cc_state=cc_empty()
@@ -944,7 +956,24 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     let osd_dirty=false
     defer CcHost.enable(0)
     loop {
-        if notice_runtime_prepare(mut notifications,h,ShmHost.now_ms()) {dirty=true;settings_dirty=true}
+        if plan_dirty {plan=panel_plan_live(probe);plan_dirty=false}
+        if panel_removing(panels,plan,0) {
+            if menu!=0&&panel_removing(panels,plan,menu_parent) {ShmHost.close(menu);menu=0u64;menu_parent=0u64}
+            if tooltip!=0 {ShmHost.close(tooltip);tooltip=0u64}
+            group_preview_cancel(mut group);group_surface=false;group_visible=false;ShmHost.group_stop()
+            ShmHost.hover_cancel();hover_token=0u64;hover_started=false
+            notice_runtime_relocate(mut notifications)
+            if osd_surface!=0 {ShmHost.cc_osd_track(0);ShmHost.close(osd_surface);osd_surface=0u64;osd_dirty=false;osd=cc_osd_new()}
+        }
+        if panel_apply(mut panels,probe,plan,retry_panels) {dirty=true;settings_dirty=true}
+        retry_panels=false
+        let next_primary=panel_primary_handle(panels,plan)
+        if next_primary!=primary {
+            primary=next_primary;notice_runtime_relocate(mut notifications)
+            if osd_surface!=0 {ShmHost.cc_osd_track(0);ShmHost.close(osd_surface);osd_surface=0u64;osd_dirty=false}
+        }
+        if !panel_contains(panels,h) {h=primary}
+        if notice_runtime_prepare(mut notifications,primary,ShmHost.now_ms()) {dirty=true;settings_dirty=true}
         let cc_enabled=cc_module_enabled()
         let show_osd=ShmHost.cc_osd_enabled()!=0
         if !cc_enabled&&menu!=0&&mode==CC_POPUP {ShmHost.close(menu);menu=0u64;cc_kind=-1}
@@ -963,22 +992,16 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         }
         if !show_osd||osd.kind>=0&&cc_now>=osd.until {osd=cc_osd_new()}
         if osd.kind<0&&osd_surface!=0 {ShmHost.cc_osd_track(0);ShmHost.close(osd_surface);osd_surface=0u64;osd_dirty=false}
-        if osd.kind>=0 {
-            if osd_surface==0 {osd_surface=cc_open_osd(h);ShmHost.cc_osd_track(osd_surface);osd_dirty=osd_surface!=0}
+        if osd.kind>=0&&primary!=0 {
+            if osd_surface==0 {osd_surface=cc_open_osd(primary);ShmHost.cc_osd_track(osd_surface);osd_dirty=osd_surface!=0}
             if osd_surface!=0&&osd_dirty {
                 if cc_draw_osd(osd_surface,osd)<0 {ShmHost.cc_osd_track(0);ShmHost.close(osd_surface);osd_surface=0u64;osd=cc_osd_new()}
                 osd_dirty=false
             }
         }
-        if dirty {
-            let result = draw_panel_widgets(h,compositor,clock,date,resources,media_status,media_title,media_artist,mut demand,mut drag,ShmHost.now_ms(),cc_state)
-            if result < 0 {
-                std.sys.Stdio.eprintln("sangui: failed to render shared-memory buffer")
-                video_slots_close(mut video)
-                return 2u8
-            }
-            // A configure or a buffer-release event requests the next paint.
-            dirty = false
+        if dirty||panel_has_dirty(panels) {
+            demand=panel_paint(mut panels,dirty,compositor,clock,date,resources,media_status,media_title,media_artist,ShmHost.now_ms(),cc_state)
+            dirty=false
         }
         ShmHost.hover_reap()
         let now_ms=ShmHost.now_ms()
@@ -1004,7 +1027,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             if demand.media {dirty=true}
             if widget_mode==WIDGET_MEDIA_MODE {menu_dirty=true}
         }
-        let timeout=if dirty||(menu!=0&&menu_dirty)||(settings!=0&&settings_dirty)||(wallpaper!=0&&wall_dirty)||(tooltip!=0&&tooltip_dirty) { 0 }
+        let timeout=if dirty||panel_has_dirty(panels)||panel_removing(panels,plan,0)||(menu!=0&&menu_dirty)||(settings!=0&&settings_dirty)||(wallpaper!=0&&wall_dirty)||(tooltip!=0&&tooltip_dirty) { 0 }
             else if group.phase==1||group.phase==3 {if group.deadline<=now_ms {0} else {std.num.min(1000u64,group.deadline-now_ms).to_i32()}}
             else { hover_wait_ms(hover_token,hover_started,hover_deadline,now_ms) }
         let video_timeout=video_health_wait(video.view_of(),now_ms)
@@ -1013,7 +1036,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             let dt=if osd.until<=now_ms {0} else {(osd.until-now_ms).to_i32()}
             timeout=if timeout<0 {dt} else {std.num.min(timeout,dt)}
         }
-        ShmHost.wait(h,menu,settings,wallpaper,tooltip,notice_runtime_wait(notifications,now_ms,timeout))
+        ShmHost.wait(probe,menu,settings,wallpaper,tooltip,notice_runtime_wait(notifications,now_ms,timeout))
         notice_runtime_poll(mut notifications,ShmHost.now_ms())
         if osd_surface!=0 {
             let oe=ShmHost.poll(osd_surface,0)
@@ -1026,20 +1049,33 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             let _capture=ShmHost.capture_frozen(control-7)
         }
         if control==12||control==13 {let _capture=ShmHost.screenshot(2,if control==13 {1} else {0})}
-        let event = ShmHost.poll(h, 0)
-        if (event & 1) != 0 { break }
-        if control == 5 { break }
-        if control == 7 && ShmHost.layout_refresh()!=0 {dirty=true}
-        if control == 4 { ShmHost.cfg_reload(); ShmHost.clip_sync(h); notice_runtime_relocate(mut notifications); refresh_palette(); let _export=export_hyprland(false); dirty = true; menu_dirty = true; settings_dirty = true }
-        let action = if (event & 4) != 0 { ShmHost.panel_click(h) } else { 0 }
+        let event=ShmHost.poll(probe,0)
+        if (event&1)!=0||control==5 {break}
+        if (event&2)!=0 {dirty=true;plan_dirty=true}
+        let input=panel_poll(mut panels)
+        ShmHost.panel_context(probe)
+        if control==7&&ShmHost.layout_refresh()!=0 {dirty=true}
+        if control==4 {ShmHost.cfg_reload();ShmHost.clip_sync(probe);notice_runtime_relocate(mut notifications);refresh_palette();let _export=export_hyprland(false);dirty=true;menu_dirty=true;settings_dirty=true;plan_dirty=true;retry_panels=true}
+        // A popup retains its originating monitor, while IPC commands are scoped to the clicked panel.
+        let control_toggle=(control>=1&&control<=3)||control==6||control==72
+        let origin=if control_toggle {primary} else {input.clicked}
+        if origin!=0&&panel_contains(panels,origin)&&origin!=h {
+            if tooltip!=0 {ShmHost.close(tooltip);tooltip=0u64}
+            group_preview_cancel(mut group);ShmHost.group_stop();group_surface=false;group_visible=false
+            ShmHost.hover_cancel();hover_token=0u64;hover_started=false;h=origin
+        }
+        ShmHost.panel_context(h)
+        let action=if input.clicked!=0&&panel_contains(panels,input.clicked)&&!control_toggle {ShmHost.panel_click(input.clicked)} else {0}
+        if input.clicked!=0 {dirty=true}
+        if menu!=0&&!panel_contains(panels,menu_parent) {ShmHost.close(menu);menu=0u64;menu_parent=0u64}
         if action==80 {
             if menu!=0 {ShmHost.close(menu);menu=0u64}
             if settings!=0 {ShmHost.close(settings);settings=0u64}
             notice_runtime_toggle(mut notifications,h)
             dirty=true
         }
-        if (event & 2) != 0 && (mode==6||mode==72) && menu != 0u64 { menu_dirty=true }
-        let toggle = if (control >= 1 && control <= 3) || control == 6 || control==72 { control } else { action }
+        if ((event&2)!=0||input.redraw) && (mode==6||mode==72) && menu != 0u64 { menu_dirty=true }
+        let toggle=if h==0||!panel_contains(panels,h) {0} else if control_toggle {control} else {action}
         if toggle!=0 {code_state=empty_code();if toggle!=80 {notice_runtime_close_center(mut notifications)}}
         if toggle == 3 {
             if menu != 0 { ShmHost.close(menu); menu = 0u64 }
@@ -1049,29 +1085,30 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             if hit!=0 {
                 let selected=cc_panel_kind((hit&4294967295).to_i32(),(hit>>32).to_i32())
                 if selected>=0 {
-                    let close_only=menu!=0&&mode==CC_POPUP&&cc_kind==selected
+                    let close_only=menu!=0&&menu_parent==h&&mode==CC_POPUP&&cc_kind==selected
                     if menu!=0 {ShmHost.close(menu);menu=0u64}
                     if !close_only {
                         mode=CC_POPUP;cc_kind=selected;cc_failed=false
                         CcHost.refresh(cc_mask(selected))
                         cc_state=cc_snapshot()
-                        menu=cc_open_control(h,selected);menu_dirty=true
+                        menu=cc_open_control(h,selected);menu_parent=h;menu_dirty=true
                     }
                     dirty=true
                 }
             }
         } else if (toggle >= 1 && toggle <= 6) || toggle == 8 || toggle==72 || toggle>=WIDGET_CAL_MODE&&toggle<=WIDGET_MEDIA_MODE {
-            if menu != 0 && mode == toggle && toggle != 4 && toggle != 8 { ShmHost.close(menu); menu = 0u64 }
+            if menu != 0 && menu_parent==h && mode == toggle && toggle != 4 && toggle != 8 { ShmHost.close(menu); menu = 0u64 }
             else {
                 if menu != 0 { ShmHost.close(menu) }
                 mode = toggle
                 if mode==WIDGET_CAL_MODE {calendar=widget_month_today(date)}
-                menu = open_popup(h, mode)
+                menu = open_popup(h, mode);menu_parent=h
                 if mode==2 {runner_from=RUNNER_FIELD;runner_to=RUNNER_FIELD;runner_started=ShmHost.now_ms()}
                 menu_dirty = true
             }
         }
-        if menu != 0 {
+        if menu!=0 {
+            h=menu_parent;ShmHost.panel_context(h)
             if menu_dirty {
                 if mode==2 {
                     let visual=runner_motion_height(runner_from,runner_to,ShmHost.now_ms()-runner_started,ShmHost.runner_motion()!=0)
@@ -1171,7 +1208,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                 }
             }
         }
-        if menu==0 {code_state=empty_code()}
+        if menu==0 {code_state=empty_code();menu_parent=0u64}
         if settings != 0 {
             if settings_dirty { if draw_menu(settings, 3) < 0 { ShmHost.close(settings); settings = 0u64 }; settings_dirty = false }
             if settings != 0 {
@@ -1180,12 +1217,13 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                 else {
                     apply_text_input(settings)
                     let result = ShmHost.settings_event(settings, se)
-                    ShmHost.clip_sync(h)
-                    if result == 1 { refresh_palette(); let _export=export_hyprland(false); dirty = true; settings_dirty = true; menu_dirty=true }
-                    else if result==4 {dirty=true;settings_dirty=true;menu_dirty=true}
-                    else if result == 2 {
+                    ShmHost.clip_sync(probe)
+                    if result == 1 { plan_dirty=true;retry_panels=true;refresh_palette(); let _export=export_hyprland(false); dirty = true; settings_dirty = true; menu_dirty=true }
+                    else if result==4 {plan_dirty=true;dirty=true;settings_dirty=true;menu_dirty=true}
+                    else if result == 2 && primary!=0 {
+                        if !panel_contains(panels,h) {h=primary}
                         if menu != 0 { ShmHost.close(menu) }
-                        mode = 6; menu = open_popup(h, mode); menu_dirty = true
+                        mode = 6; menu = open_popup(h, mode);menu_parent=h; menu_dirty = true
                     }
                     if (se & 2) != 0 || (se & 4) != 0 { settings_dirty = true }
                 }
@@ -1212,9 +1250,17 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                 else if (we&2)!=0 { wall_dirty=true }
             }
         }
-        let video_result=video_live_tick(mut video,h,settings,ShmHost.wallpaper_managed()!=0,wall_rev,ShmHost.now_ms())
+        let video_result=video_live_tick(mut video,probe,settings,ShmHost.wallpaper_managed()!=0,wall_rev,ShmHost.now_ms())
         if (video_result&1)!=0 {settings_dirty=true}
         if (video_result&2)!=0 {refresh_palette();let _export=export_hyprland(false);dirty=true;settings_dirty=true;menu_dirty=true}
+        if menu==0&&input.hovered!=0&&input.hovered!=h {
+            if tooltip!=0 {ShmHost.close(tooltip);tooltip=0u64}
+            group_preview_cancel(mut group);ShmHost.group_stop();group_surface=false;group_visible=false
+            ShmHost.hover_cancel();hover_token=0u64;hover_started=false
+            h=input.hovered
+        }
+        if h!=0&&panel_contains(panels,h) {
+        ShmHost.panel_context(h)
         let group_event_mask=if group_surface {ShmHost.poll(tooltip,0)} else {0}
         let tick_ms=ShmHost.now_ms()
         let candidate=if menu==0&&settings==0&&notifications.center==0&&toggle==0&&control==0 {ShmHost.group_probe(h)} else {0u64}
@@ -1313,7 +1359,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
             }
         }
         }
-        if (event & 2) != 0 { dirty = true }
+        }
         let today=widget_current_date()
         let now=clock_label(today)
         if now!=clock||today.date!=date.date {

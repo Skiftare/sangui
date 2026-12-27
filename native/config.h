@@ -59,6 +59,11 @@ const char *cfg_wallpaper_at(int i);
 int cfg_set_wallpaper(int i);
 /* Connected-output video selections. No implicit player activation. */
 int cfg_video_outputs(const char *const *names,int n);
+char *cfg_panel_primary(void);
+int cfg_panel_primary_index(void);
+int cfg_panel_set_primary(int index);
+int cfg_panel_all_outputs(void);
+int cfg_panel_set_all_outputs(int enabled);
 int cfg_video_output_count(void);
 const char *cfg_video_output_name(int i);
 const char *cfg_video_selected(void);

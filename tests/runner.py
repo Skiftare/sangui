@@ -30,4 +30,11 @@ with tempfile.TemporaryDirectory() as d:
             assert a.getpixel((290*scale,edge*scale))[3]==0
             assert c.getpixel((290*scale,edge*scale))[3]>200
             assert ImageChops.difference(a,b).getbbox() is not None
+            out=root/"context.png"
+            subprocess.run([binary,"--preview-runner-context",str(scale),"fixture",out],env=env,check=True)
+            ctx=Image.open(out).convert("RGBA")
+            assert ctx.size==(580*scale,362*scale)
+            # Foreground pixels extend past the list's painted material without changing the layer size.
+            cy=140 if bottom else 220
+            assert ctx.getpixel((400*scale,cy*scale))[3]==255
 print("PASS: actual input-only runner, same field pixels during 120ms reveal, centered, top and bottom, 1×/2×")

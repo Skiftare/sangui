@@ -374,3 +374,8 @@ void tray_overflow_preview(void){
  const char*icons[]={"blender","chromium","gimp","org.xfce.mousepad","org.freecad.FreeCAD","htop","org.inkscape.Inkscape","kicad","vlc","audacity"};
  for(int i=0;i<10;i++){items[i].token=++item_token;items[i].service=g_strdup("org.example.Preview");items[i].path=g_strdup_printf("/Preview/%d",i);items[i].title=g_strdup(names[i]);items[i].stable=g_strdup(names[i]);items[i].icon=g_strdup(icons[i]);items[i].status=g_strdup("Active");items[i].preview_group=i>=4;}count=10;
 }
+
+void tray_overflow_preview_count(int n){
+ tray_overflow_preview();n=CLAMP(n,0,7);if(n==7)items[3].preview_group=1;
+ for(int i=4+n;i<10;i++)items[i].preview_group=0;
+}

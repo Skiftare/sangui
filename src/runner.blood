@@ -21,7 +21,7 @@ priv fn runner_motion_height(from:i32,target:i32,elapsed:u64,enabled:bool)->i32 
 }
 priv fn runner_envelope(limit:i32)->i32 {runner_height(RUNNER_ROWS,limit,278)}
 priv fn runner_desired(h:u64,limit:i32)->i32 needs {ShmHost} {
-    runner_height(ShmHost.runner_count(h),limit,ShmHost.runner_context_height(h))
+    runner_height(ShmHost.runner_count(h),limit,0)
 }
 priv fn paint_runner(h:u64) needs {ShmHost} {
     let height=ShmHost.height(h)

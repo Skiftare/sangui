@@ -47,6 +47,15 @@ static char*clipped(cairo_t*c,const char*s,int width,int size,bool ellipsis){
  }g_string_free(t,TRUE);
  char*head=g_strndup(s,last-s);if(!ellipsis)return head;char*out=g_strconcat(head,"…",NULL);g_free(head);return out;
 }
+void ui_text_fit(cairo_t*c,const char*s,double x,double y,double w,double h,int size,int bold,uint32_t fg){
+ if(w<=0||!s||!g_utf8_validate(s,-1,NULL))return;
+ if(ui_width(c,s,size,bold)<=w){ui_text(c,s,x,y,h,size,bold,fg);return;}
+ cairo_save(c);cairo_rectangle(c,x,y,w,h);cairo_clip(c);
+ char*t=g_strdup(s);char*end=t+strlen(t);const char*tail="...";
+ double limit=w-ui_width(c,tail,size,bold);
+ while(end>t&&ui_width(c,t,size,bold)>limit){end=g_utf8_find_prev_char(t,end);if(!end)break;*end=0;}
+ char*out=g_strconcat(t,tail,NULL);ui_text(c,out,x,y,h,size,bold,fg);g_free(out);g_free(t);cairo_restore(c);
+}
 void ui_two_lines(cairo_t*c,const char*s,int x,int y,int w,int h,int size,uint32_t fg){
  if(!s||!g_utf8_validate(s,-1,NULL))return;
  if(ui_width(c,s,size,0)<=w){ui_center(c,s,x,y,w,h,size,0,fg);return;}

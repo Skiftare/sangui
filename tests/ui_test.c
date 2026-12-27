@@ -7,7 +7,7 @@ static int runner_protocol_fixture(void){
  uint64_t h=open_layer(362,2,&parent,670,580);assert(h);struct host*s=host(h);
  assert(wl_display_roundtrip(s->display)>=0&&s->configured&&s->height==362);
  strcpy(s->query,"fixture");
- const int extents[]={60,100,194,292,130,60,362,60};
+ const int extents[]={60,100,194,292,130,60,362,60,110,110};
  for(unsigned i=0;i<sizeof(extents)/sizeof(*extents);i++){
    sangui_shm_runner_frame(h,extents[i],0);
    // A stray resize request must not change the runner's logical surface.
@@ -15,6 +15,9 @@ static int runner_protocol_fixture(void){
    assert(s->requested_h==362&&s->configured&&s->height==362);
    assert(sangui_shm_begin(h)==1);sangui_shm_fill(h,cfg_color(C_BG));
    sangui_shm_runner_entry(h,runner_bottom(s)?302:0);
+   if(i==8)open_app_context(s,"org.example.App.desktop",556,runner_bottom(s)?282:90);
+   if(i==9)s->app_context=0;
+   draw_app_context(s);
    assert(sangui_shm_present(h)==0&&wl_display_roundtrip(s->display)>=0);
  }
  sangui_shm_close(h);cfg_close();return 0;
@@ -46,12 +49,23 @@ int main(int argc,char**argv){
  b[5]=0xffffff;b[10]=0x123456;d=frame_damage(&before,&after);assert(d.x==1&&d.y==1&&d.w==2&&d.h==2);
  d=frame_damage(&after,&after);assert(d.w==4&&d.h==4);
  open_app_context(s,"org.example.App.desktop",540,580);assert(s->app_context==1&&s->context_x+236<=s->width&&s->context_y+180<=s->height);
- s->click_x=s->context_x+18;s->click_y=s->context_y+36+36+12;s->click_button=0x110;
+ s->click_x=s->context_x+18;s->click_y=s->context_y+32+28+12;s->click_button=0x110;
  assert(app_context_event(s,CLICK)==3&&cfg_is_pin("org.example.App.desktop")&&s->app_context==0);
  open_app_context(s,"org.example.App.desktop",20,180);s->context_selection=3;s->keycode=1;
  assert(app_context_event(s,KEY)==0&&s->app_context==2);
  strcpy(s->edit_value,"Custom label");assert(app_context_event(s,KEY)==3);
  char*name=cfg_shortcut_field("org.example.App.desktop",0);assert(name&&!strcmp(name,"Custom label"));g_free(name);
+ uint64_t runner=sangui_shm_preview(580,362);assert(runner);struct host*r=host(runner);sangui_shm_mode(runner,2);
+ sangui_shm_runner_frame(runner,110,0);open_app_context(r,"org.example.App.desktop",540,90);
+ assert(sangui_shm_begin(runner)==1);sangui_shm_fill(runner,cfg_color(C_BG));draw_app_context(r);
+ struct buffer*foreground=r->drawing;assert(sangui_shm_present(runner)==0);
+ assert(r->context_y+150>110);
+ uint32_t menu_pixel=((uint32_t*)foreground->pixels)[foreground->stride/4*(r->context_y+150)+r->context_x+30];assert((menu_pixel>>24)==255);
+ sangui_shm_close(runner);
+ uint64_t narrow=sangui_shm_preview(320,260);assert(narrow);struct host*nr=host(narrow);sangui_shm_mode(narrow,2);
+ open_app_context(nr,"org.example.App.desktop",315,245);assert(nr->context_x>=8&&nr->context_y>=8&&nr->context_x+nr->context_w<=312&&nr->context_y+nr->context_h<=252);
+ nr->app_context=2;context_place(nr);assert(nr->context_x+nr->context_w<=312&&nr->context_y+nr->context_h<=252);
+ sangui_shm_close(narrow);
  s->app_context=0;s->mode=1;s->pending=0;pointer_leave(s,NULL,0,NULL);assert(!(s->pending&CLOSED));grab_cleared(s,NULL);assert(s->pending&CLOSED);
  s->mode=1;start_code_event(s,1,true);uint64_t abstract=sangui_shm_start_code_pop(h);assert((abstract&127)==1&&(abstract&128)!=0);start_code_event(s,0,false);assert((sangui_shm_start_code_pop(h)&255)==0);s->mode=2;assert(sangui_shm_start_code_pop(h)==0);
  s->mode=3;s->pending=0;key_leave(s,NULL,0,NULL);assert(!(s->pending&CLOSED));
@@ -95,7 +109,11 @@ int main(int argc,char**argv){
  tray_menu_preview();s->mode=4;s->width=sangui_shm_tray_menu_width();s->height=sangui_shm_tray_menu_height();assert(s->height==176&&tray_menu_pick(s,44,7)==0&&tray_menu_pick(s,44,85)==-1&&tray_menu_pick(s,44,110)==-1);
  tray_overflow_preview();s->mode=0;s->height=40;s->module_count=1;s->module_id[0]=M_TRAY;s->module_x[0]=410;s->module_w[0]=(tray_count()+1)*TRAY_SLOT;s->px=420;s->py=20;s->task_hit_count=0;s->hover_block[0]=0;s->pointer_pressed=false;
  token=sangui_shm_hover_identity(h);assert(token&&s->hover_tray==tray_token(0,0));assert(sangui_shm_hover_step(h,token)==1&&sangui_shm_hover_height()==42);assert(sangui_shm_popup_center(h,10)==423);
- sangui_shm_hover_cancel();s->mode=6;s->width=144;s->height=98;s->tray_scroll[1]=0;assert(overflow_slot(s,8,8)==0&&overflow_slot(s,40,40)==5&&overflow_slot(s,16,75)==-1);
+ sangui_shm_hover_cancel();s->mode=6;s->width=144;s->height=80;s->tray_scroll[1]=0;assert(overflow_slot(s,8,8)==0&&overflow_slot(s,40,40)==5&&overflow_slot(s,16,75)==-1);
+  tray_overflow_preview_count(1);s->popup_left=100;s->mode=6;s->width=48;s->height=48;s->inside=true;s->px=s->py=24;s->tray_scroll[1]=0;
+ uint64_t panel=sangui_shm_preview(1280,40);assert(panel);uint64_t hidden=sangui_shm_hover_hidden(panel,h);assert(hidden&&host(panel)->hover_tray_group==1&&host(panel)->hover_task_x==124&&host(panel)->hover_bottom_margin==50);
+ assert(sangui_shm_hover_width(panel)>=80&&sangui_shm_hover_width(panel)<180&&sangui_shm_hover_step(panel,hidden)==1);
+ sangui_shm_hover_cancel();sangui_shm_close(panel);
  tray_close();sangui_shm_close(h);cfg_close();
  char*dir=g_build_filename(root,"sangui",NULL),*path=g_build_filename(dir,"config.ini",NULL);g_remove(path);g_rmdir(dir);g_rmdir(root);g_free(path);g_free(dir);g_free(root);
  puts("PASS: actual hover selects without click, stable-region motion stays idle, settings entry, bounded animation/reduced-motion");

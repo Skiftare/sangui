@@ -9,13 +9,20 @@ with tempfile.TemporaryDirectory() as d:
         out=Path(d)/"hidden.png"
         subprocess.run([binary,"--preview-surface","tray-overflow",str(scale),out],env=env,check=True)
         im=Image.open(out).convert("RGBA")
-        assert im.size==(144*scale,98*scale)
+        assert im.size==(144*scale,80*scale)
         assert im.getpixel((0,0))[3]==0
         # Six icons in the hidden fixture, no duplicated four visible entries.
         for slot in range(6):
             x=(8+slot%4*32)*scale;y=(8+slot//4*32)*scale
             tile=im.crop((x,y,x+32*scale,y+32*scale))
             assert len(tile.getcolors(tile.width*tile.height))>1,slot
+        for n,w,h in ((1,48,48),(2,80,48),(7,144,80)):
+            out=Path(d)/f"hidden-{n}.png"
+            subprocess.run([binary,"--preview-tray-overflow",str(n),str(scale),out],env=env,check=True)
+            assert Image.open(out).size==(w*scale,h*scale)
+        out=Path(d)/"tooltip.png"
+        subprocess.run([binary,"--preview-tray-tooltip",str(scale),out],env=env,check=True)
+        im=Image.open(out).convert("RGBA");assert 80*scale<=im.width<180*scale and im.height==42*scale
         out=Path(d)/"actions.png"
         subprocess.run([binary,"--preview-surface","tray",str(scale),out],env=env,check=True)
         actions=Image.open(out).convert("RGBA")

@@ -71,7 +71,7 @@ for position in ("center","bottom","top"):
             client.close()
             server=Runner(peer,scale,position)
             try:
-                server.until_frames(8)
+                server.until_frames(10)
                 # Process the final display sync so the client can exit.
                 while p.poll() is None:
                     try:server.pump(time.monotonic()+1)
@@ -79,7 +79,9 @@ for position in ("center","bottom","top"):
                 assert p.wait(timeout=3)==0,p.stderr.read()
                 assert server.sizes==[(580,362)]
                 extents=[60,100,194,292,130,60,362,60]
-                assert server.input_extents==[(362-e,362) if position=="bottom" else (0,e) for e in extents]
+                expected=[(362-e,362) if position=="bottom" else (0,e) for e in extents]
+                expected+=([(130,362),(252,362)] if position=="bottom" else [(0,242),(0,110)])
+                assert server.input_extents==expected,(position,server.input_extents,expected)
                 # The input's absolute pixels and framebuffer dimensions are invariant.
                 y=302 if position=="bottom" else 0
                 first=server.frames[0];stride=first[3]
@@ -90,4 +92,4 @@ for position in ("center","bottom","top"):
             finally:
                 if p.poll() is None:p.kill();p.wait()
                 server.close();peer.close()
-print("PASS: actual layer-shell requests once per open, fixed input, clipped input regions through 8 retargets, center/bottom/top, 1×/2×")
+print("PASS: actual layer-shell requests once per open, fixed input, clipped input regions through retargets and foreground context open/close, center/bottom/top, 1×/2×")

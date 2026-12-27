@@ -41,6 +41,8 @@ priv extern service ShmHost {
     fn now_ms() -> u64 = "sangui_shm_now_ms"
     fn hover_delay() -> i32 = "sangui_shm_hover_delay"
     fn hover_identity(h:u64) -> u64 = "sangui_shm_hover_identity"
+    fn hover_hidden(h:u64,popup:u64)->u64 = "sangui_shm_hover_hidden"
+    fn hover_width(h:u64)->i32 = "sangui_shm_hover_width"
     fn hover_cancel() = "sangui_shm_hover_cancel"
     fn hover_reap() = "sangui_shm_hover_reap"
     fn hover_step(h:u64,token:u64) -> i32 = "sangui_shm_hover_step"
@@ -107,7 +109,6 @@ priv extern service ShmHost {
     fn tray_close() = "sangui_shm_tray_close"
     fn mode(h: u64, mode: i32) = "sangui_shm_mode"
     fn runner_count(h:u64)->i32 = "sangui_shm_runner_count"
-    fn runner_context_height(h:u64)->i32 = "sangui_shm_runner_context_height"
     fn runner_limit(h:u64)->i32 = "sangui_shm_runner_limit"
     fn runner_bottom(h:u64)->i32 = "sangui_shm_runner_bottom"
     fn runner_motion()->i32 = "sangui_shm_runner_motion"
@@ -119,6 +120,9 @@ priv extern service ShmHost {
     fn runner_set_capacity(h:u64,n:i32) = "sangui_shm_runner_set_capacity"
     fn runner_offset(h:u64)->i32 = "sangui_shm_runner_offset"
     fn runner_context(h:u64) = "sangui_shm_runner_context"
+    fn preview_runner_context(h:u64) = "sangui_shm_preview_runner_context"
+    fn tray_overflow_count(n:i32) = "sangui_shm_tray_overflow_count"
+    fn preview_tray_tooltip(h:u64) = "sangui_shm_preview_tray_tooltip"
     fn preview_resize(h:u64,w:i32,height:i32) = "sangui_shm_preview_resize"
     fn catalog_prepare(h:u64)->i32 = "sangui_shm_catalog_prepare"
     fn catalog_query(h:u64,mut out:[u8])->i32 = "sangui_shm_catalog_query"
@@ -261,7 +265,7 @@ priv fn draw_menu(h: u64, mode: i32) -> i32 needs { ShmHost } {
 
 priv fn open_popup(h: u64, mode: i32) -> u64 needs { ShmHost } {
     let grid=fit_tray(ShmHost.tray_hidden_count(),std.num.max(48,ShmHost.width(h)-12))
-    let width: i32 = if mode==2 {RUNNER_WIDTH} else if mode == 6 {grid.width} else if mode == 1 { 620 } else if mode == 3 { 600 } else if mode == 4 {ShmHost.tray_menu_width()} else if mode == 5 { 360 } else if mode == 10 && ShmHost.hover_height()==42 {180} else if mode == 8 || mode == 10 { 300 } else { 440 }
+    let width: i32 = if mode==2 {RUNNER_WIDTH} else if mode == 6 {grid.width} else if mode == 1 { 620 } else if mode == 3 { 600 } else if mode == 4 {ShmHost.tray_menu_width()} else if mode == 5 { 360 } else if mode == 10 {ShmHost.hover_width(h)} else if mode == 8 { 300 } else { 440 }
     let height: i32 = if mode == 2 { runner_envelope(ShmHost.runner_limit(h)) } else if mode == 4 { ShmHost.tray_menu_height() } else if mode == 5 { 240 } else if mode == 6 { grid.height } else if mode == 8 { 232 } else if mode == 10 { ShmHost.hover_height() } else { 620 }
     if ShmHost.width(h) <= 0 { return ShmHost.menu(height, mode) }
     let placement = fit_popup(ShmHost.width(h), width, ShmHost.popup_center(h, mode))
@@ -402,6 +406,37 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost }
         defer ShmHost.close(preview)
         ShmHost.mode(preview, pm)
         if draw_menu(preview, pm) != 1 || ShmHost.save(preview, std.bytes.of_str(args[1])) != 0 { return 2u8 }
+        return 0u8
+    }
+    if args.len()==4&&args[0]=="--preview-runner-context" {
+        let p=ShmHost.preview_scaled(RUNNER_WIDTH,runner_envelope(600),ShmHost.parse_int(std.bytes.of_str(args[1])))
+        if p==0 {return 2u8}
+        defer ShmHost.close(p)
+        ShmHost.mode(p,2);ShmHost.query(p,std.bytes.of_str(args[2]));refresh_app_catalog(p)
+        ShmHost.runner_frame(p,110,0);ShmHost.runner_set_capacity(p,1);ShmHost.preview_runner_context(p)
+        if draw_menu(p,2)!=1||ShmHost.save(p,std.bytes.of_str(args[3]))!=0 {return 2u8}
+        return 0u8
+    }
+    if args.len()==4&&args[0]=="--preview-tray-overflow" {
+        ShmHost.tray_overflow_count(ShmHost.parse_int(std.bytes.of_str(args[1])))
+        defer ShmHost.tray_close()
+        let grid=fit_tray(ShmHost.tray_hidden_count(),1280)
+        let p=ShmHost.preview_scaled(grid.width,grid.height,ShmHost.parse_int(std.bytes.of_str(args[2])))
+        if p==0 {return 2u8}
+        defer ShmHost.close(p)
+        ShmHost.mode(p,6)
+        if draw_menu(p,6)!=1||ShmHost.save(p,std.bytes.of_str(args[3]))!=0 {return 2u8}
+        return 0u8
+    }
+    if args.len()==3&&args[0]=="--preview-tray-tooltip" {
+        ShmHost.tray_overflow_count(1)
+        defer ShmHost.tray_close()
+        let p=ShmHost.preview_scaled(180,42,ShmHost.parse_int(std.bytes.of_str(args[1])))
+        if p==0 {return 2u8}
+        defer ShmHost.close(p)
+        ShmHost.mode(p,10);ShmHost.preview_tray_tooltip(p)
+        ShmHost.preview_resize(p,ShmHost.hover_width(p),42)
+        if draw_menu(p,10)!=1||ShmHost.save(p,std.bytes.of_str(args[2]))!=0 {return 2u8}
         return 0u8
     }
     if args.len()==5&&args[0]=="--preview-runner-frame" {
@@ -688,7 +723,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost }
                 else if (we&2)!=0 { wall_dirty=true }
             }
         }
-        let token=if menu==0 { ShmHost.hover_identity(h) } else { 0u64 }
+        let token=if menu==0 { ShmHost.hover_identity(h) } else if mode==6 {ShmHost.hover_hidden(h,menu)} else { 0u64 }
         if token!=hover_token {
             if tooltip!=0 { ShmHost.close(tooltip);tooltip=0u64 }
             ShmHost.hover_cancel()

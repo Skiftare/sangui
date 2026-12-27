@@ -58,3 +58,11 @@ test "popup follows its button and stays on the logical output" {
     assert fit_popup(320, 440, 300).width == 308
     assert fit_popup(320, 440, 300).x == 6
 }
+
+test "frozen screenshot region uses image pixel bounds independently of output scale" {
+    let area=Rect { x:10,y:20,w:400,h:200 }
+    let r=region_rect(area,350,180,50,40)
+    assert r==Rect { x:50,y:40,w:300,h:140 }
+    assert source_rect(area,r,1920,960)==Rect { x:192,y:96,w:1440,h:672 }
+    assert region_rect(area,-10,-20,500,500)==area
+}

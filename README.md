@@ -182,7 +182,7 @@ Still experimental: real compositor testing, output selection/per-monitor bars, 
 
 ## Screenshot tool
 
-Optional dependencies: `sudo pacman -S --needed grim slurp wl-clipboard`. Use Print or the CLI. Screenshots are not a panel module; the obsolete screenshot module entry in older configuration files is ignored and removed on the next configuration save. Escape or cancellation in slurp does not save anything. No automatic clipboard copy.
+Optional dependencies: `sudo pacman -S --needed grim slurp wl-clipboard`. Use Print or the CLI. Screenshots are not a panel module; the obsolete screenshot module entry in older configuration files is ignored and removed on the next configuration save. Escape cancels region selection or editing without saving. No automatic clipboard copy.
 
 ```sh
 sangui screenshot edit region
@@ -195,7 +195,7 @@ sangui screenshot region --copy
 python3 tests/screenshot.py ./sangui
 ```
 
-Files are written to XDG Pictures/Screenshots (fallback ~/Pictures/Screenshots), with unique timestamp/random suffix and PNG format. Failed captures remove the reserved file. The region geometry is validated before passing it as a single grim argument, never through a shell. The preview does not take a screenshot.
+Files are written to XDG Pictures/Screenshots (fallback ~/Pictures/Screenshots), with unique timestamp/random suffix and PNG format. Failed captures remove the reserved file. In a Wayland session both region commands take one full grim snapshot **before** mapping the selection overlay, then crop the region from the frozen original-resolution pixels. Open Start, Quick Run, tray and panel pixels are present if they were visible at capture time. The editor overlay may subsequently take focus and dismiss those live menus, but their captured pixels are retained. The headless legacy grim/slurp adapter uses validated geometry arguments without shell interpolation. The preview does not take a screenshot.
 
 Optional Hyprland Lua binds:
 
@@ -230,9 +230,9 @@ Legacy hyprland.conf: `cursor { no_warps = true }`. This affects other focus act
 
 ### Annotation editor (experimental)
 
-The editor opens in an independent native layer-shell overlay after an explicit region or screen capture, or from a local PNG. The Blood state machine owns tool selection, grouped freehand strokes, undo/redo, and export. Use the toolbar to select pen, rectangle, arrow, opaque black redaction or text; click a palette color or cycle line width. For text, click the image, type, and press Enter. Save creates an original-resolution PNG in Pictures/Screenshots. Copy writes only a temporary image for wl-copy and removes it afterwards. Escape or Cancel closes the editor. Source capture uses a private temporary file, removed immediately after loading. Opaque redaction is flattened into exported pixels; blur is not provided. Preview and exports share the same Cairo primitives. No screenshots are copied or saved automatically.
+The editor opens in an independent native layer-shell overlay after an explicit screen capture, optionally with a frozen-frame region selection, or from a local PNG. The Blood state machine owns tool selection, grouped freehand strokes, undo/redo, and export. Use the toolbar to select pen, rectangle, arrow, opaque black redaction or text; click a palette color or cycle line width. For text, click the image, type, and press Enter. Save creates an original-resolution PNG in Pictures/Screenshots. Copy writes only a temporary image for wl-copy and removes it afterwards. Escape or Cancel closes the editor. Source capture uses a private temporary file, removed immediately after loading. Opaque redaction is flattened into exported pixels; blur is not provided. Preview and exports share the same Cairo primitives. No screenshots are copied or saved automatically.
 
-Input PNGs and shared-memory buffers are bounded to 64 MiB pixel data (roughly 4K), so very large multi-output or high-scale configurations can fail rather than allocate unbounded memory. The UI currently uses a single output fullscreen overlay with the captured image fit to that output. Live pointer, keyboard focus, multi-monitor scale, clipboard and capture are not verified; test on a real Wayland session before use. The current screenshot popup retains direct-save mode; Print bindings above trigger the editor. Synthetic fixture validation requires Python Pillow.
+Input PNGs and shared-memory buffers are bounded to 64 MiB pixel data (roughly 4K), so very large multi-output or high-scale configurations can fail rather than allocate unbounded memory. The UI currently uses a single output fullscreen overlay with the captured image fit to that output. Live pointer, keyboard focus, multi-monitor scale, clipboard and capture are not verified; test on a real Wayland session before use. The current screenshot popup retains direct-save mode; Print bindings above trigger the editor. Multi-output captures are fit to one selection overlay, then cropped in image pixel coordinates, not global logical coordinates. Synthetic fixture validation requires Python Pillow.
 
 ```sh
 python3 tests/editor.py ./sangui

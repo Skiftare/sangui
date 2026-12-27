@@ -46,8 +46,6 @@ static int capture(int mode,bool copy,char**destination,bool temporary){
  if(!binary_available("grim")||(mode==1&&!binary_available("slurp"))){fprintf(stderr,"sangui: screenshot needs grim%s (install optional packages)\n",mode==1?" and slurp":"");return 2;}
  if(copy&&!binary_available("wl-copy")){fprintf(stderr,"sangui: --copy needs wl-clipboard\n");return 2;}
  char*geometry=NULL;
- /* Give the compositor time to unmap the explicitly dismissed shell popup. */
- g_usleep(200000);
  if(mode==1){
    char*argv[]={"slurp","-f","%x,%y %wx%h",NULL};
    char*stderr_text=NULL;GError*err=NULL;int status=0;

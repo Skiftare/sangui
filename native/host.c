@@ -1345,6 +1345,18 @@ uint64_t sangui_shm_editor_capture(int32_t mode){
  if(rc||!path)return rc?0:1;
  cairo_surface_t*image=editor_load(path);unlink(path);g_free(path);return (uintptr_t)image;
 }
+uint64_t sangui_shm_editor_crop(uint64_t image,int32_t x,int32_t y,int32_t w,int32_t h){
+ cairo_surface_t*src=(cairo_surface_t*)(uintptr_t)image;int sw=cairo_image_surface_get_width(src),sh=cairo_image_surface_get_height(src);
+ if(x<0||y<0||w<=0||h<=0||x>sw-w||y>sh-h)return 0;
+ cairo_surface_t*dst=cairo_image_surface_create(CAIRO_FORMAT_RGB24,w,h);if(cairo_surface_status(dst)!=CAIRO_STATUS_SUCCESS){cairo_surface_destroy(dst);return 0;}
+ cairo_t*cr=cairo_create(dst);cairo_set_source_surface(cr,src,-x,-y);cairo_paint(cr);cairo_status_t status=cairo_status(cr);cairo_destroy(cr);
+ if(status!=CAIRO_STATUS_SUCCESS){cairo_surface_destroy(dst);return 0;}return (uintptr_t)dst;
+}
+void sangui_shm_editor_selection(uint64_t h,int32_t ix,int32_t iy,int32_t iw,int32_t ih,int32_t x,int32_t y,int32_t w,int32_t height){
+ cairo_t*cr=host(h)->cr;cairo_save(cr);cairo_rectangle(cr,ix,iy,iw,ih);cairo_clip(cr);cairo_set_fill_rule(cr,CAIRO_FILL_RULE_EVEN_ODD);
+ cairo_rectangle(cr,ix,iy,iw,ih);cairo_rectangle(cr,x,y,w,height);cairo_set_source_rgba(cr,0,0,0,.48);cairo_fill(cr);
+ cairo_set_source_rgb(cr,1,1,1);cairo_set_line_width(cr,1.5);cairo_rectangle(cr,x+.75,y+.75,w-1.5,height-1.5);cairo_stroke(cr);cairo_restore(cr);
+}
 void sangui_shm_editor_free(uint64_t image){cairo_surface_destroy((cairo_surface_t*)(uintptr_t)image);}
 int32_t sangui_shm_editor_w(uint64_t image){return cairo_image_surface_get_width((cairo_surface_t*)(uintptr_t)image);}
 int32_t sangui_shm_editor_h(uint64_t image){return cairo_image_surface_get_height((cairo_surface_t*)(uintptr_t)image);}

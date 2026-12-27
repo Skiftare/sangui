@@ -24,6 +24,9 @@ def main():
             assert result.getpixel((70,50))==(255,98,110)
             subprocess.run([binary,"--preview-editor",source,preview],check=True)
             assert Image.open(preview).size==(960,720)
+        test=Image.new("RGB",(200,160),(20,30,40));test.putpixel((21,31),(200,30,70));test.save(source)
+        subprocess.run([binary,"--editor-crop-fixture",source,out],check=True)
+        cropped=Image.open(out).convert("RGB");assert cropped.size==(100,80) and cropped.getpixel((1,1))==(200,30,70)
         source.write_bytes(b"not PNG")
         assert subprocess.run([binary,"--editor-fixture",source,out]).returncode==2
         # Reject oversized image before allocating/decompressing pixels.

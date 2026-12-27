@@ -253,3 +253,7 @@ void ipc_preview_count(int count){
  ipc_preview();task_revision++;if(count<0)count=0;if(count>64)count=64;nt=count;
  for(int i=0;i<nt;i++){snprintf(tasks[i].address,sizeof tasks[i].address,"0x%x",i+1);snprintf(tasks[i].title,sizeof tasks[i].title,"Preview: App %d",i+1);snprintf(tasks[i].class_name,sizeof tasks[i].class_name,"%s",i%2?"chromium":"blender");tasks[i].initial_class[0]=0;tasks[i].active=i==0;tasks[i].urgent=false;}
 }
+
+void ipc_preview_drag(void){
+ ipc_preview_count(3);snprintf(tasks[2].class_name,sizeof tasks[2].class_name,"firefox");
+}

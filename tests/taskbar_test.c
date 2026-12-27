@@ -15,10 +15,12 @@ int main(void){
  assert(taskbar_count()==2&&!strcmp(taskbar_id(0),"alpha.desktop")&&taskbar_windows(0)==0&&taskbar_pinned(1));
  snapshot("[{\"address\":\"0x10\",\"mapped\":true,\"class\":\"AlphaClass\",\"title\":\"One\"},{\"address\":\"0x11\",\"mapped\":true,\"class\":\"alpha\",\"title\":\"Two\"},{\"address\":\"0x12\",\"mapped\":true,\"class\":\"unknown-window\",\"title\":\"Three\"}]","0x11");
  assert(taskbar_count()==3&&taskbar_windows(0)==2&&taskbar_active(0));assert(!strcmp(taskbar_title(0),"Two"));
+ uint64_t alpha_token=taskbar_token(0),beta_token=taskbar_token(1);assert(alpha_token&&beta_token&&alpha_token!=beta_token);
  assert(!strcmp(taskbar_address(0,0),"0x10"));assert(!taskbar_move("app:beta.desktop","app:alpha.desktop"));
  assert(!strcmp(taskbar_id(0),"beta.desktop"));
  snapshot("[{\"address\":\"0x12\",\"mapped\":true,\"class\":\"unknown-window\"},{\"address\":\"0x11\",\"mapped\":true,\"class\":\"alpha\"},{\"address\":\"0x10\",\"mapped\":true,\"class\":\"AlphaClass\"}]","0x10");
  assert(!strcmp(taskbar_key(0),"app:beta.desktop")&&!strcmp(taskbar_address(1,0),"0x10"));
+ assert(taskbar_token(0)==beta_token&&taskbar_token(1)==alpha_token);
  taskbar_clear();cfg_close();cfg_load();assert(!strcmp(taskbar_id(0),"beta.desktop"));
  assert(ipc_task_index("0x10")==0&&ipc_task_index("0xdead")==-1);
  assert(ipc_task_close_address("0x10;exec invalid")==-1);

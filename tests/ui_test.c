@@ -120,6 +120,19 @@ int main(int argc,char**argv){
  uint32_t px=((uint32_t*)alpha->pixels)[alpha->stride/4*10+60];assert((px>>24)>=244&&(px>>24)<=245);assert((px>>16&255)>=30&&(px>>16&255)<=31);
  cfg_cycle_effect_preset();assert(cfg_surface_opacity(1)==100);
  assert(sangui_shm_begin(h)==1);sangui_shm_fill(h,0x204060);alpha=s->drawing;assert(sangui_shm_present(h)==0);assert(((uint32_t*)alpha->pixels)[alpha->stride/4*10+60]==0xff204060);
+ // Native pointer path preserves canonical drop slots, including the inter-icon gap.
+ uint64_t drag=sangui_shm_preview(1280,40);assert(drag);struct host*drag_host=host(drag);ipc_preview_drag();taskbar_preview_separate();
+ drag_host->task_hit_count=3;for(int k=0;k<3;k++){drag_host->task_hits[k].x=100+k*42;drag_host->task_hits[k].w=40;snprintf(drag_host->task_hits[k].key,sizeof drag_host->task_hits[k].key,"%s",taskbar_key(k));}
+ char first[TASKBAR_KEY];snprintf(first,sizeof first,"%s",taskbar_key(0));uint64_t identity=taskbar_token(0);
+ drag_host->inside=true;drag_host->px=120;drag_host->py=20;pointer_button(drag_host,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_PRESSED);
+ pointer_motion(drag_host,NULL,0,wl_fixed_from_int(183),wl_fixed_from_int(20));assert(drag_host->task_dragged&&pointer_role(drag_host)==POINTER_GRABBING);
+ int32_t info[8];uint64_t tokens[128];assert(sangui_shm_task_drag_info(drag,100,124,info,8,tokens,128)==3&&info[3]==0&&tokens[0]==identity);
+ pointer_button(drag_host,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_RELEASED);assert(!sangui_shm_panel_click(drag));assert(!strcmp(taskbar_key(2),first)&&taskbar_token(2)==identity&&!drag_host->task_dragged);
+ for(int k=0;k<3;k++)snprintf(drag_host->task_hits[k].key,sizeof drag_host->task_hits[k].key,"%s",taskbar_key(k));
+ drag_host->inside=true;drag_host->px=204;drag_host->py=20;pointer_button(drag_host,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_PRESSED);
+ pointer_motion(drag_host,NULL,0,wl_fixed_from_int(105),wl_fixed_from_int(20));pointer_leave(drag_host,NULL,0,NULL);
+ pointer_button(drag_host,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_RELEASED);assert(!drag_host->task_dragged&&!drag_host->pressed_task[0]&&!strcmp(taskbar_key(2),first));
+ sangui_shm_close(drag);taskbar_clear();ipc_close();
  s->mode=0;s->inside=true;s->pointer_pressed=false;ipc_preview_count(2);taskbar_preview_separate();
  s->task_hit_count=1;s->task_hits[0].x=100;s->task_hits[0].w=40;snprintf(s->task_hits[0].key,sizeof s->task_hits[0].key,"%s",taskbar_key(0));s->px=110;
  uint64_t token=sangui_shm_hover_identity(h);assert(token&&sangui_shm_hover_identity(h)==token);

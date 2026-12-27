@@ -28,5 +28,6 @@ const char *ipc_task_initial_class(int i);
 unsigned ipc_task_revision(void);
 void ipc_preview(void);
 void ipc_preview_count(int count);
+void ipc_preview_drag(void);
 int ipc_focus(int i);
 #endif

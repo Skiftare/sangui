@@ -1,6 +1,7 @@
 #ifndef SANGUI_TASKBAR_H
 #define SANGUI_TASKBAR_H
 #include <gio/gio.h>
+#include <stdint.h>
 #include <cairo/cairo.h>
 #define TASKBAR_LIMIT 128
 #define TASKBAR_KEY 264
@@ -19,6 +20,7 @@ int taskbar_active(int i);
 int taskbar_attention(int i);
 int taskbar_pinned(int i);
 int taskbar_find(const char *key);
+uint64_t taskbar_token(int i);
 int taskbar_move(const char *source,const char *target);
 int taskbar_launch(const char *id);
 int taskbar_activate(const char *key);

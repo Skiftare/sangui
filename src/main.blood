@@ -80,6 +80,10 @@ priv extern service ShmHost {
     fn panel_gap() -> i32 = "sangui_shm_panel_gap"
     fn module_kind(i: i32) -> i32 = "sangui_shm_module_kind"
     fn module_width(i: i32) -> i32 = "sangui_shm_module_width"
+    fn task_drag_info(h:u64,x:i32,w:i32,mut info:[i32],mut ids:[u64])->i32 = "sangui_shm_task_drag_info"
+    fn task_drag_render(h:u64,positions:[i32],source:i32,target:i32,frames:i32) = "sangui_shm_task_drag_render"
+    fn ipc_preview_drag() = "sangui_shm_ipc_preview_drag"
+    fn task_drag_fixture(h:u64,phase:i32) = "sangui_shm_task_drag_fixture"
     fn module_reset(h: u64) = "sangui_shm_module_reset"
     fn module_draw(h: u64, i: i32, x: i32, w: i32) = "sangui_shm_module"
     fn panel_click(h: u64) -> i32 = "sangui_shm_panel_click"
@@ -180,7 +184,11 @@ priv fn current_time() -> str needs { std.sys.Clock } {
     }
 }
 
-priv fn draw(h: u64, _compositor: Compositor, clock: str) -> i32 needs { ShmHost } {
+priv fn draw(h:u64,compositor:Compositor,clock:str)->i32 needs {ShmHost} {
+    let drag=task_drag_new()
+    draw_panel(h,compositor,clock,mut drag,ShmHost.now_ms())
+}
+priv fn draw_panel(h: u64, _compositor: Compositor, clock: str,mut drag:TaskDragMotion,now:u64) -> i32 needs { ShmHost } {
     let ready = ShmHost.begin(h)
     if ready <= 0 { return ready }
     let w = ShmHost.width(h)
@@ -205,6 +213,7 @@ priv fn draw(h: u64, _compositor: Compositor, clock: str) -> i32 needs { ShmHost
     }
     let zones = fit_zones(w - 2 * pad, std.num.max(0, left - gap), std.num.max(0, center - gap), std.num.max(0, right - gap))
     let z: i32 = 0
+    let tasks=false
     while z < 3 {
         let x = pad + if z == 0 { 0 } else if z == 1 { zones.center_x } else { zones.right_x }
         let end = x + if z == 0 { zones.left } else if z == 1 { zones.center } else { zones.right }
@@ -214,6 +223,7 @@ priv fn draw(h: u64, _compositor: Compositor, clock: str) -> i32 needs { ShmHost
                 let preferred = ShmHost.module_width(i)
                 let width = std.num.min(preferred, std.num.max(0, end - x))
                 if width > 0 {
+                    if ShmHost.module_kind(i)==3 {prepare_task_drag(h,mut drag,x,width,now);tasks=true}
                     ShmHost.module_draw(h, i, x, width)
                     if ShmHost.module_kind(i) == 6 { ShmHost.text(h, std.bytes.of_str(clock), x + 7, 0, height, 14, 1, ShmHost.color(4)) }
                     x = x + width + gap
@@ -223,6 +233,7 @@ priv fn draw(h: u64, _compositor: Compositor, clock: str) -> i32 needs { ShmHost
         }
         z = z + 1
     }
+    if !tasks {drag.slots=[]}
     if ShmHost.present(h) < 0 { return -1 }
     1
 }
@@ -347,6 +358,32 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         defer ShmHost.ipc_close()
         if draw(p,.Hyprland,"09:41")!=1||ShmHost.save(p,std.bytes.of_str(args[2]))!=0 {return 2u8}
         return 0u8
+    }
+    if args.len()==4&&args[0]=="--preview-task-drag" {
+        let p=ShmHost.preview_scaled(1280,BAR_HEIGHT,ShmHost.parse_int(std.bytes.of_str(args[1])))
+        if p==0 {return 2u8};defer ShmHost.close(p)
+        ShmHost.ipc_preview_drag();defer ShmHost.ipc_close()
+        let drag=task_drag_new()
+        let stage=args[2]
+        if draw_panel(p,.Hyprland,"09:41",mut drag,0)!=1 {return 2u8}
+        if stage=="bench-rest"||stage=="bench-drag" {
+            let i=0u64
+            if stage=="bench-drag" {ShmHost.task_drag_fixture(p,0)}
+            while i<240 {
+                if stage=="bench-drag"&&i%15==0 {ShmHost.task_drag_fixture(p,if (i/15)%2==0 {1} else {4})}
+                if draw_panel(p,.Hyprland,"09:41",mut drag,10+i*8)!=1 {return 2u8};i=i+1
+            }
+        } else if stage!="rest" {
+            ShmHost.task_drag_fixture(p,0)
+            if draw_panel(p,.Hyprland,"09:41",mut drag,10)!=1 {return 2u8}
+            if stage!="lift" {
+                if draw_panel(p,.Hyprland,"09:41",mut drag,70)!=1 {return 2u8}
+                if stage=="retarget" {ShmHost.task_drag_fixture(p,1);if draw_panel(p,.Hyprland,"09:41",mut drag,70)!=1 {return 2u8}}
+                if stage=="drop"||stage=="cancel" {ShmHost.task_drag_fixture(p,if stage=="drop" {2} else {3});if draw_panel(p,.Hyprland,"09:41",mut drag,70)!=1||draw_panel(p,.Hyprland,"09:41",mut drag,190)!=1 {return 2u8}}
+                else if stage=="settled" {if draw_panel(p,.Hyprland,"09:41",mut drag,130)!=1 {return 2u8}}
+            }
+        }
+        if ShmHost.save(p,std.bytes.of_str(args[3]))!=0 {return 2u8};return 0u8
     }
     if args.len()==3 && args[0]=="--preview-taskbar" {
         let scale=ShmHost.parse_int(std.bytes.of_str(args[1]))
@@ -632,9 +669,10 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     let settings_dirty = false
     let clock = current_time()
     let dirty = true
+    let drag=task_drag_new()
     loop {
         if dirty {
-            let result = draw(h, compositor, clock)
+            let result = draw_panel(h,compositor,clock,mut drag,ShmHost.now_ms())
             if result < 0 {
                 std.sys.Stdio.eprintln("sangui: failed to render shared-memory buffer")
                 return 2u8

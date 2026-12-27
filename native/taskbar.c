@@ -10,10 +10,12 @@ typedef struct {
  char key[TASKBAR_KEY], id[256], name[256], class_name[128];
  int members[64], n, active, pinned, attention;
  GIcon *icon;
+ uint64_t token;
 } Task;
 static Task *items[TASKBAR_LIMIT];
 static int count;
 static unsigned revision;
+static uint64_t token_serial;
 static gboolean invalid=TRUE,separate_preview;
 static GHashTable *classes;
 
@@ -50,7 +52,7 @@ static Task* find_in(Task**list,int n,const char*key){
 }
 static Task* append(Task**list,int*n,const char*key,const char*id,const char*cl){
  Task*t=find_in(list,*n,key);if(t)return t;if(*n>=TASKBAR_LIMIT)return NULL;
- t=g_new0(Task,1);t->active=-1;snprintf(t->key,sizeof t->key,"%s",key);snprintf(t->id,sizeof t->id,"%s",id);snprintf(t->class_name,sizeof t->class_name,"%s",cl);
+ t=g_new0(Task,1);t->active=-1;t->token=++token_serial;snprintf(t->key,sizeof t->key,"%s",key);snprintf(t->id,sizeof t->id,"%s",id);snprintf(t->class_name,sizeof t->class_name,"%s",cl);
  GDesktopAppInfo*a=*id?g_desktop_app_info_new(id):NULL;
  char*name=cfg_shortcut_field(id,0);snprintf(t->name,sizeof t->name,"%s",name?name:a?g_app_info_get_display_name(G_APP_INFO(a)):internal_settings(id)?"Sangui Settings":*cl?cl:*id?id:"Window");g_free(name);
  t->icon=icon_override(id);
@@ -79,7 +81,7 @@ static void refresh(void){
  }
  Task*ordered[TASKBAR_LIMIT]={0};int k=0;
  for(int i=0;i<count;i++){
-   for(int j=0;j<n;j++)if(next[j]&&!strcmp(items[i]->key,next[j]->key)){ordered[k++]=next[j];next[j]=NULL;break;}
+   for(int j=0;j<n;j++)if(next[j]&&!strcmp(items[i]->key,next[j]->key)){next[j]->token=items[i]->token;ordered[k++]=next[j];next[j]=NULL;break;}
    task_free(items[i]);
  }
  for(int j=0;j<n;j++)if(next[j])ordered[k++]=next[j];
@@ -111,6 +113,7 @@ int taskbar_active(int i){Task*t=at(i);return t&&t->active>=0;}
 int taskbar_attention(int i){Task*t=at(i);return t&&t->attention;}
 int taskbar_pinned(int i){Task*t=at(i);return t&&t->pinned;}
 int taskbar_find(const char*key){refresh();for(int i=0;i<count;i++)if(!strcmp(key,items[i]->key))return i;return -1;}
+uint64_t taskbar_token(int i){Task*t=at(i);return t?t->token:0;}
 int taskbar_move(const char*source,const char*target){
  int from=taskbar_find(source),to=taskbar_find(target);if(from<0||to<0||from==to)return -1;
  Task*t=items[from];if(from<to)memmove(items+from,items+from+1,(to-from)*sizeof items[0]);else memmove(items+to+1,items+to,(from-to)*sizeof items[0]);items[to]=t;

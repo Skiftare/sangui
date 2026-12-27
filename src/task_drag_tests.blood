@@ -1,0 +1,37 @@
+namespace sangui
+
+test "drag reserves one destination and retargets from the current pixels" {
+    let st=task_drag_new()
+    let ids:[u64;3]=[1,2,3]
+    let p:[i32;3]=[0;3]
+    let g=TaskDragGeometry{x:100,tile:40,stride:42,source:0,target:2,ghost:176}
+    assert task_drag_step(mut st,ids,g,10,true,mut p)
+    assert p[0]==176&&p[1]==142&&p[2]==184
+    assert task_drag_step(mut st,ids,g,70,true,mut p)
+    assert p[1]>100&&p[1]<142&&p[2]>142&&p[2]<184
+    let before=p[2]
+    let reverse=TaskDragGeometry{x:100,tile:40,stride:42,source:0,target:0,ghost:100}
+    assert task_drag_step(mut st,ids,reverse,70,true,mut p)
+    assert p[2]==before
+    assert !task_drag_step(mut st,ids,reverse,190,true,mut p)
+    assert p[0]==100&&p[1]==142&&p[2]==184
+}
+
+test "drag settles using identities across reordered list and cancels without animation when reduced" {
+    let st=task_drag_new()
+    let ids:[u64;3]=[1,2,3]
+    let p:[i32;3]=[0;3]
+    let drag=TaskDragGeometry{x:100,tile:40,stride:42,source:0,target:2,ghost:170}
+    assert !task_drag_step(mut st,ids,drag,1,false,mut p)
+    assert p==[170,100,142]
+    let done=TaskDragGeometry{x:100,tile:40,stride:42,source:-1,target:-1,ghost:0}
+    let reordered:[u64;3]=[2,3,1]
+    assert task_drag_step(mut st,reordered,done,2,true,mut p)
+    assert p==[100,142,170]
+    assert !task_drag_step(mut st,reordered,done,122,true,mut p)
+    assert p==[100,142,184]&&st.slots.len()==0
+    assert task_drag_target(100,40,42,3,141)==1
+    assert task_drag_target(100,40,42,3,223)==2
+    assert task_drag_target(100,40,42,3,224)==-1
+    assert task_drag_target(100,40,42,3,99)==-1
+}

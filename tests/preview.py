@@ -106,7 +106,7 @@ def main():
         render(["--preview-settings"],"settings.png",(600,620))
         render(["--preview-settings-window"],"settings-window.png",(900,680))
         marker=Path(temp)/"executed"
-        render(["--preview-runner",">touch "+str(marker)],"runner.png",(440,500))
+        render(["--preview-runner",">touch "+str(marker)],"runner.png",(580,110))
         assert not marker.exists()
         print(f"PASS: actual CPU panel, XDG search/grid, Russian-layout fallback, theme/folder configuration, constructor and safe runner preview; integer scale 1× and 2×")
 

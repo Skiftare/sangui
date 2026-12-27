@@ -1,0 +1,46 @@
+namespace sangui
+
+pub const RUNNER_WIDTH:i32=580
+pub const RUNNER_FIELD:i32=60
+pub const RUNNER_ROW:i32=42
+pub const RUNNER_ROWS:i32=7
+pub const RUNNER_MOTION_MS:u64=120
+
+priv fn runner_capacity(limit:i32)->i32 {std.num.max(1,std.num.min(RUNNER_ROWS,(limit-RUNNER_FIELD-8)/RUNNER_ROW))}
+priv fn runner_height(rows:i32,limit:i32,context:i32)->i32 {
+    let desired=if rows<=0 {RUNNER_FIELD} else {RUNNER_FIELD+std.num.min(rows,runner_capacity(limit))*RUNNER_ROW+8}
+    std.num.min(std.num.max(RUNNER_FIELD,limit),std.num.max(desired,context))
+}
+priv fn runner_motion_height(from:i32,target:i32,elapsed:u64,enabled:bool)->i32 {
+    if !enabled||elapsed>=RUNNER_MOTION_MS||from==target {return target}
+    let t=elapsed.to_f64()/RUNNER_MOTION_MS.to_f64()
+    let v=1.0-t
+    let eased=1.0-v*v*v
+    let delta=(target-from).to_f64()*eased
+    from+delta.to_i32()
+}
+priv fn runner_resize_target(requested:i32,target:i32,visible:i32)->i32 {
+    if requested<target||(requested>target&&visible==target) {target} else {0}
+}
+priv fn runner_desired(h:u64,limit:i32)->i32 needs {ShmHost} {
+    runner_height(ShmHost.runner_count(h),limit,ShmHost.runner_context_height(h))
+}
+priv fn paint_runner(h:u64) needs {ShmHost} {
+    let height=ShmHost.height(h)
+    let bottom=ShmHost.runner_bottom()!=0
+    let field_y=if bottom {height-RUNNER_FIELD} else {0}
+    let visual=ShmHost.runner_visible(h)
+    ShmHost.runner_entry(h,field_y)
+    let total=ShmHost.runner_count(h)
+    let offset=ShmHost.runner_offset(h)
+    let rows=std.num.min(ShmHost.runner_capacity(h),std.num.max(0,total-offset))
+    let i:i32=0
+    while i<rows {
+        let y=if bottom {field_y-(i+1)*RUNNER_ROW} else {RUNNER_FIELD+i*RUNNER_ROW}
+        if (bottom&&y+RUNNER_ROW>height-visual)||(!bottom&&y<visual) {
+            ShmHost.runner_row(h,offset+i,y,RUNNER_ROW)
+        }
+        i=i+1
+    }
+    ShmHost.runner_context(h)
+}

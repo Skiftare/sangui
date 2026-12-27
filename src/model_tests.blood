@@ -152,3 +152,21 @@ test "Blood ranker preserves transliteration and wrong physical keyboard layout"
     assert rank_search(make_search_query(""),"hello","hello.desktop")==0
     assert rank_search(make_search_query("no match"),"hello","hello.desktop")==100
 }
+
+test "runner starts input-only and expands with interruptible bounded motion" {
+    assert runner_height(0,600,0)==60
+    assert runner_height(1,600,0)==110
+    assert runner_height(42,600,0)==362
+    assert runner_height(42,270,0)==236
+    assert runner_height(1,600,260)==260
+    assert runner_motion_height(60,362,0,true)==60
+    let middle=runner_motion_height(60,362,60,true)
+    assert middle>60&&middle<362
+    assert runner_motion_height(middle,60,0,true)==middle
+    assert runner_motion_height(middle,60,120,true)==60
+    assert runner_motion_height(60,362,20,false)==362
+    assert runner_resize_target(60,362,60)==362
+    assert runner_resize_target(362,60,220)==0
+    assert runner_resize_target(362,60,60)==60
+    assert runner_resize_target(60,362,220)==362
+}

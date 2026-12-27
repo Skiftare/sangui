@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+from pathlib import Path
+from PIL import Image,ImageChops
+import os,subprocess,sys,tempfile
+binary=Path(sys.argv[1]).resolve()
+with tempfile.TemporaryDirectory() as d:
+    root=Path(d);apps=root/"data"/"applications";apps.mkdir(parents=True)
+    for i in range(3):
+        (apps/f"fixture-{i}.desktop").write_text(f"[Desktop Entry]\nType=Application\nName=Fixture {i}\nExec=/bin/true\n")
+    env=dict(os.environ,XDG_CONFIG_HOME=str(root/"config"),XDG_DATA_HOME=str(root/"data"),XDG_DATA_DIRS=str(root/"data"))
+    cfg=root/"config"/"sangui";cfg.mkdir(parents=True)
+    for bottom in (False,True):
+        (cfg/"config.ini").write_text("[runner]\nbottom="+("true" if bottom else "false")+"\n")
+        for scale in (1,2):
+            out=root/"empty.png"
+            subprocess.run([binary,"--preview-surface","runner",str(scale),out],env=env,check=True)
+            assert Image.open(out).size==(580*scale,60*scale)
+            frames=[]
+            for ms in (0,50,120):
+                out=root/f"frame-{ms}.png"
+                subprocess.run([binary,"--preview-runner-frame",str(scale),str(ms),"fixture",out],env=env,check=True)
+                im=Image.open(out).convert("RGBA");assert im.size==(580*scale,194*scale);frames.append(im)
+            a,b,c=frames
+            # Same input position throughout the expansion; fully transparent unrevealed area.
+            y=(194-60)*scale if bottom else 0
+            field=(16*scale,y+6*scale,560*scale,y+52*scale)
+            assert ImageChops.difference(a.crop(field).convert("RGB"),c.crop(field).convert("RGB")).getbbox() is None
+            edge=10 if bottom else 184
+            assert a.getpixel((290*scale,edge*scale))[3]==0
+            assert c.getpixel((290*scale,edge*scale))[3]>200
+            assert ImageChops.difference(a,b).getbbox() is not None
+print("PASS: actual input-only runner, same field pixels during 120ms reveal, centered and bottom, 1×/2×")

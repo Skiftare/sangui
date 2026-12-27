@@ -17,7 +17,10 @@ static unsigned revision;
 static gboolean invalid=TRUE,separate_preview;
 static GHashTable *classes;
 
+static const char*settings_id="sangui.settings.desktop";
+static gboolean internal_settings(const char*id){return id&&!strcmp(id,settings_id);}
 static const char*desktop_id(const char*class_name){
+ if(class_name&&(!strcmp(class_name,"sangui.settings")||internal_settings(class_name)))return settings_id;
  if(!class_name||!*class_name||strlen(class_name)>128||strchr(class_name,'/')||!g_utf8_validate(class_name,-1,NULL))return "";
  if(!classes)classes=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
  char*fold=g_utf8_casefold(class_name,-1);
@@ -49,7 +52,7 @@ static Task* append(Task**list,int*n,const char*key,const char*id,const char*cl)
  Task*t=find_in(list,*n,key);if(t)return t;if(*n>=TASKBAR_LIMIT)return NULL;
  t=g_new0(Task,1);t->active=-1;snprintf(t->key,sizeof t->key,"%s",key);snprintf(t->id,sizeof t->id,"%s",id);snprintf(t->class_name,sizeof t->class_name,"%s",cl);
  GDesktopAppInfo*a=*id?g_desktop_app_info_new(id):NULL;
- char*name=cfg_shortcut_field(id,0);snprintf(t->name,sizeof t->name,"%s",name?name:a?g_app_info_get_display_name(G_APP_INFO(a)):*cl?cl:*id?id:"Window");g_free(name);
+ char*name=cfg_shortcut_field(id,0);snprintf(t->name,sizeof t->name,"%s",name?name:a?g_app_info_get_display_name(G_APP_INFO(a)):internal_settings(id)?"Sangui Settings":*cl?cl:*id?id:"Window");g_free(name);
  t->icon=icon_override(id);
  if(a){GIcon*icon=g_app_info_get_icon(G_APP_INFO(a));if(icon&&!t->icon)t->icon=g_object_ref(icon);g_object_unref(a);}
  list[(*n)++]=t;return t;
@@ -61,7 +64,7 @@ static void refresh(void){
  Task*next[TASKBAR_LIMIT]={0};int n=0;
  char**pins=cfg_pins();if(pins)for(int i=0;pins[i]&&n<64;i++){
    if(!cfg_valid_desktop_id(pins[i]))continue;
-   GDesktopAppInfo*a=g_desktop_app_info_new(pins[i]);if(!a)continue;g_object_unref(a);
+   GDesktopAppInfo*a=g_desktop_app_info_new(pins[i]);if(!a&&!internal_settings(pins[i]))continue;if(a)g_object_unref(a);
    char key[TASKBAR_KEY];snprintf(key,sizeof key,"app:%s",pins[i]);
    Task*t=append(next,&n,key,pins[i],"");if(t)t->pinned=1;
  }
@@ -116,6 +119,7 @@ int taskbar_move(const char*source,const char*target){
 }
 int taskbar_launch(const char*id){
  if(!cfg_valid_desktop_id(id))return -1;
+ if(internal_settings(id)){char*argv[]={"/proc/self/exe","settings",NULL};return g_spawn_async(NULL,argv,NULL,0,NULL,NULL,NULL,NULL)?0:-1;}
  char*command=cfg_shortcut_field(id,2);
  if(command){char**argv=NULL;int n=0;GError*err=NULL;gboolean ok=g_shell_parse_argv(command,&n,&argv,&err)&&n>0&&g_spawn_async(NULL,argv,NULL,G_SPAWN_SEARCH_PATH,NULL,NULL,NULL,&err);g_strfreev(argv);g_free(command);if(err){fprintf(stderr,"sangui: %s\n",err->message);g_error_free(err);}return ok?0:-1;}
  GDesktopAppInfo*a=g_desktop_app_info_new(id);if(!a)return -1;

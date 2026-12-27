@@ -217,7 +217,7 @@ static int zone(struct host*s,int x,int y){
    for(int i=0;i<s->module_count;i++)if(x>=s->module_x[i]&&x<s->module_x[i]+s->module_w[i]){
       int id=s->module_id[i],dx=x-s->module_x[i],j=0;
       if(id==M_WORKSPACES)j=dx/36;
-      else if(id==M_TASKS&&taskbar_count()){int tw=cfg_labels()?156:40;j=dx/tw;}
+      else if(id==M_TASKS&&taskbar_count()){int hit=task_hit_at(s,x);if(hit<0)return -1;j=hit;}
       else if(id==M_TRAY)j=dx/30;
       if(id==M_SPACER||id==M_CLOCK)return -1;
       return 1000+i*128+j;
@@ -969,9 +969,9 @@ void sangui_shm_background(uint64_t h){struct host*s=host(h);image_background(s-
 static int mod_width(int id){
  switch(id){
  case M_WORKSPACES:return ipc_count()?6+36*ipc_count():36;
- case M_START:return cfg_labels()?96:48;
- case M_RUNNER:return cfg_labels()?90:44;
- case M_TASKS:return taskbar_count()*(cfg_labels()?156:40);
+ case M_START:return cfg_labels()?96:40;
+ case M_RUNNER:return cfg_labels()?90:40;
+ case M_TASKS:{int n=taskbar_count();return n>0?n*(cfg_labels()?156:40)+(n-1)*cfg_gap():0;}
  case M_SPACER:return 16;
  case M_WM_LAYOUT:return 40;
  case M_LANGUAGE:return cfg_lang_mode()==0?142:44;
@@ -1008,9 +1008,9 @@ void sangui_shm_module(uint64_t h,int32_t i,int32_t x,int32_t w){
    if(hover(s,x,0,w,H)){int tile=H-8;ui_fill(s->cr,cfg_labels()?x+4:x+(w-tile)/2,4,cfg_labels()?w-8:tile,tile,9,blend(card,cfg_color(C_HOVER),motion_progress(s)));}
    ui_search(s->cr,cfg_labels()?x+12:x+(w-18)/2,(H-18)/2,cfg_color(C_TEXT));if(cfg_labels())ui_text(s->cr,"Run",x+40,0,H,14,1,fg);
  }else if(id==M_TASKS){
-   int n=taskbar_count(),tw=cfg_labels()?156:40,visible=w/tw;bool truncated=visible<n;if(truncated&&visible>0)visible--;if(visible>n)visible=n;
+   int n=taskbar_count(),tw=cfg_labels()?156:40,stride=tw+cfg_gap(),visible=(w+cfg_gap())/stride;bool truncated=visible<n;if(truncated&&visible>0)visible--;if(visible>n)visible=n;
    for(int a=0;a<visible;a++){
-     int xx=x+a*tw,windows=taskbar_windows(a);bool active=taskbar_active(a),hot=hover(s,xx,0,tw,H);
+     int xx=x+a*stride,windows=taskbar_windows(a);bool active=taskbar_active(a),hot=hover(s,xx,0,tw,H);
      if(s->task_hit_count<TASKBAR_LIMIT){struct task_hit*t=&s->task_hits[s->task_hit_count++];t->x=xx;t->w=tw;snprintf(t->key,sizeof t->key,"%s",taskbar_key(a));}
      int tile=H-8,tx=cfg_labels()?xx+2:xx+(tw-tile)/2,tile_w=cfg_labels()?tw-4:tile;
      if(active||hot){ui_fill(s->cr,tx,4,tile_w,tile,9,active?blend(card,fg,.16):blend(card,cfg_color(C_HOVER),motion_progress(s)));
@@ -1018,14 +1018,17 @@ void sangui_shm_module(uint64_t h,int32_t i,int32_t x,int32_t w){
      if(windows)ui_fill(s->cr,xx+(tw-12)/2,H-3,12,2,1,active?fg:cfg_color(C_MUTED));
      int ix=cfg_labels()?xx+8:xx+(tw-24)/2;
      if(!taskbar_draw_icon(s->cr,a,ix,(H-24)/2,24)){
+       if(!strcmp(taskbar_id(a),"sangui.settings.desktop"))ui_mark(s->cr,ix,(H-24)/2,24,accent);
+       else {
        const char*c=taskbar_name(a);ui_fill(s->cr,ix,(H-24)/2,24,24,7,cfg_color(C_LINE));
        if(c&&*c&&g_utf8_validate(c,-1,NULL)){char*t=g_utf8_substring(c,0,1);ui_center(s->cr,t,ix,(H-24)/2,24,24,14,1,fg);g_free(t);}
+       }
      }
      if(taskbar_attention(a)){ui_fill(s->cr,tx+tile_w-9,3,9,9,4.5,cfg_color(C_PANEL));ui_fill(s->cr,tx+tile_w-7,5,5,5,2.5,0xe7655d);}
      if(windows>1){char number[8];snprintf(number,sizeof number,"%d",windows);ui_fill(s->cr,xx+tw-15,2,14,13,5,cfg_color(C_PANEL));ui_center(s->cr,number,xx+tw-15,2,14,13,10,1,fg);}
      if(cfg_labels()&&tw>=70){cairo_save(s->cr);cairo_rectangle(s->cr,xx+40,0,tw-44,H);cairo_clip(s->cr);ui_text(s->cr,taskbar_title(a),xx+40,0,H,13,0,fg);cairo_restore(s->cr);}
    }
-   if(truncated&&w>=tw){char b[16];snprintf(b,sizeof b,"+%d",n-visible);ui_center(s->cr,b,x+visible*tw,0,tw,H,12,1,cfg_color(C_MUTED));}
+   if(truncated&&w>=tw){char b[16];snprintf(b,sizeof b,"+%d",n-visible);ui_center(s->cr,b,x+visible*stride,0,tw,H,12,1,cfg_color(C_MUTED));}
  }else if(id==M_WM_LAYOUT){
    const char*l=ipc_wm_layout();
    if(!strcmp(l,"scrolling")){for(int j=0;j<3;j++)sangui_shm_rect(h,x+8+j*9,8,7,20,j==1?accent:cfg_color(C_LINE));}

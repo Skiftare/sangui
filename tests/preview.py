@@ -91,8 +91,8 @@ def main():
         render(["--preview-panel","1920","2"],"bar2.png",(3840,80))
         for n in (0,1,5):
             rr=render(["--preview-panel","1920","1",str(n)],f"tasks-{n}.png",(1920,40))
-            dock_width=48+2+44+(2+40*n if n else 0)
-            x=(1920-dock_width)//2+12
+            dock_width=40+2+40+(2+40*n+2*(n-1) if n else 0)
+            x=(1920-dock_width)//2+8
             assert any(tuple(rr[y][3*z:3*z+3])==accent for y in range(10,30) for z in range(x,x+24)), (n,x)
         render(["--preview-panel","800","1","42"],"many.png",(800,40))
         render(["--preview-surface","tray","2"],"tray2.png",(720,880))

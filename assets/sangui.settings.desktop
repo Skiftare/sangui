@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Sangui Settings
+Comment=Configure the Sangui desktop shell
+Exec=sangui settings
+Icon=sangui-settings
+StartupWMClass=sangui.settings
+Terminal=false
+NoDisplay=true

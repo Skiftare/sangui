@@ -23,6 +23,8 @@ int main(void){
  assert(ipc_task_index("0x10")==0&&ipc_task_index("0xdead")==-1);
  assert(ipc_task_close_address("0x10;exec invalid")==-1);
  snapshot("[]","");assert(taskbar_count()==2&&taskbar_windows(0)==0&&ipc_task_index("0x10")==-1);
+ snapshot("[{\"address\":\"0x22\",\"mapped\":true,\"class\":\"sangui.settings\",\"title\":\"Sangui Settings\"}]","0x22");
+ int settings=taskbar_find("app:sangui.settings.desktop");assert(settings>=0&&!strcmp(taskbar_name(settings),"Sangui Settings"));
  taskbar_clear();cfg_close();ipc_close();
  char*config=g_build_filename(root,"sangui","config.ini",NULL),*dir=g_build_filename(root,"sangui",NULL);
  g_remove(a);g_remove(b);g_rmdir(apps);g_remove(config);g_rmdir(dir);g_rmdir(root);

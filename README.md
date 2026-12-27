@@ -29,6 +29,18 @@ blood build --release -o ./sangui
 
 SVG decoding uses the installed GdkPixbuf loader. GLib/GdkPixbuf are not GTK. Icon search handles the configured theme and inheritance, XDG directories, hicolor/Adwaita/Breeze and pixmaps; missing icons fall back to a monogram. Other distributions with different GLib/GdkPixbuf header directories may need a Clang wrapper with `pkg-config --cflags gio-unix-2.0 gdk-pixbuf-2.0`.
 
+For user-local installation (including the Settings application's official icon), from the built checkout:
+
+```sh
+install -Dm755 sangui "$HOME/.local/bin/sangui"
+install -Dm644 assets/sangui.settings.desktop "$HOME/.local/share/applications/sangui.settings.desktop"
+install -Dm644 assets/sangui.svg "$HOME/.local/share/icons/hicolor/scalable/apps/sangui-settings.svg"
+install -Dm644 assets/pulse.jpg "$HOME/.local/share/sangui/wallpapers/pulse.jpg"
+install -Dm644 assets/pulse-angular.jpg "$HOME/.local/share/sangui/wallpapers/pulse-angular.jpg"
+```
+
+These files are not installed automatically; remove those user-local files to uninstall. Settings uses the XDG app ID `sangui.settings`, matching the shipped desktop entry.
+
 Stop any old panel first. Sangui uses a private, per-display control socket under XDG_RUNTIME_DIR (single daemon per Wayland display).
 
 ```sh

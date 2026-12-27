@@ -9,14 +9,14 @@ with tempfile.TemporaryDirectory() as d:
         out=Path(d)/"panel.png";subprocess.run([binary,"--preview-taskbar",str(scale),out],env=env,check=True)
         im=Image.open(out).convert("RGB")
         assert im.size==(1280*scale,40*scale)
-        # 48+2+44+2+3*40, centered as one group. Focused tile is 32 square.
-        x=(1280-216)//2+96
+        # 40+2+40+2+3*40+2*2, centered as one group. Focused tile is 32 square.
+        x=(1280-208)//2+84
         pixel=lambda dx,y: im.getpixel(((x+dx)*scale,y*scale))
         active=pixel(5,20);assert max(active)-min(active)<30,active
         assert pixel(20,37)==(245,242,247)
-        assert pixel(60,37)==(180,184,203)
+        assert pixel(62,37)==(180,184,203)
         # Only the explicitly urgent fixture carries the red badge.
-        urgent=[pixel(i,y) for i in range(80,120) for y in range(0,12)]
+        urgent=[pixel(i,y) for i in range(84,124) for y in range(0,12)]
         assert (231,101,93) in urgent
-        assert not any(pixel(i,y)==(231,101,93) for i in range(0,80) for y in range(0,5))
+        assert not any(pixel(i,y)==(231,101,93) for i in range(0,84) for y in range(0,5))
 print("PASS: square neutral focus, centered running marks and explicit urgent badge at 1×/2×")

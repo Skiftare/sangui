@@ -61,6 +61,8 @@ priv extern service ShmHost {
     fn cfg_reload() = "sangui_shm_cfg_reload"
     fn palette_pixels(mut out: [u32]) -> i32 = "sangui_shm_palette_pixels"
     fn palette_set(colors: [u32]) = "sangui_shm_palette_set"
+    fn palette_focus(color:u32) = "sangui_shm_palette_focus"
+    fn theme_border()->u32 = "sangui_shm_theme_border"
     fn theme_export_needed() -> i32 = "sangui_shm_theme_export_needed"
     fn theme_export_write(legacy:[u8],lua:[u8]) -> i32 = "sangui_shm_theme_export_write"
     fn wallpaper_open() -> u64 = "sangui_shm_wallpaper_open"

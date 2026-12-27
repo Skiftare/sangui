@@ -3,7 +3,7 @@
 #include <glib.h>
 #include <stdint.h>
 enum { M_WORKSPACES=1,M_START,M_TASKS,M_WM_LAYOUT,M_LANGUAGE,M_CLOCK,M_SETTINGS,M_TRAY,M_SPACER,M_SCREENSHOT,M_RUNNER,M_PLUGIN=100 };
-enum { C_BG,C_PANEL,C_CARD,C_ACCENT,C_TEXT,C_MUTED,C_LINE,C_HOVER,C_SELECTED,C_ON_ACCENT };
+enum { C_BG,C_PANEL,C_CARD,C_ACCENT,C_TEXT,C_MUTED,C_LINE,C_HOVER,C_SELECTED,C_ON_ACCENT,C_FOCUS };
 void cfg_load(void);
 void cfg_close(void);
 int cfg_save(void);
@@ -50,6 +50,8 @@ int cfg_auto_palette(void);
 void cfg_toggle_auto_palette(void);
 int cfg_set_color_source(int wallpaper);
 void cfg_set_palette(const uint32_t*colors,int count);
+void cfg_set_focus_color(uint32_t color);
+uint32_t cfg_theme_border(void);
 int cfg_theme_export_enabled(void);
 void cfg_toggle_theme_export(void);
 int cfg_write_theme_export(const char*legacy,const char*lua);

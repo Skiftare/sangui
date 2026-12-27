@@ -81,6 +81,18 @@ priv fn derive_palette(pixels:[u32]) -> [u32;7] {
     [bg,panel,card,accent,text,muted,line]
 }
 
+priv fn focus_role(bg:u32,card:u32,line:u32,ink:u32,accent:u32)->u32 {
+    let neutral=palette_mix(line,ink,28)
+    let tinted=palette_mix(neutral,accent,10)
+    let p=0i32
+    while p<=100 {
+        let c=palette_mix(tinted,ink,p)
+        if contrast(c,bg)>=3.0&&contrast(c,card)>=3.0 {return c}
+        p=p+5
+    }
+    ink
+}
+
 priv fn hex6(c:u32) -> str {
     let digits=std.bytes.of_str("0123456789abcdef")
     let out:Vec<u8> = []
@@ -101,10 +113,11 @@ priv fn refresh_palette() needs { ShmHost } {
     let ink:u32=if contrast(palette[3],0x000000)>contrast(palette[3],0xffffff) { 0x000000 } else { 0xffffff }
     let colors:[u32;8]=[palette[0],palette[1],palette[2],palette[3],palette[4],palette[5],palette[6],ink]
     ShmHost.palette_set(colors)
+    ShmHost.palette_focus(focus_role(palette[0],palette[2],palette[6],palette[4],palette[3]))
 }
 priv fn export_hyprland(force:bool) -> i32 needs { ShmHost } {
     if !force&&ShmHost.theme_export_needed()==0 { return 0 }
-    let a=hex6(ShmHost.color(3))
+    let a=hex6(ShmHost.theme_border())
     let i=hex6(ShmHost.color(6))
     let s=hex6(palette_mix(ShmHost.color(1),0x000000,80))
     let legacy="# Generated Sangui palette. Include manually.\ngeneral {\n    col.active_border = rgba(${a}ff)\n    col.inactive_border = rgba(${i}cc)\n}\ndecoration {\n    shadow {\n        color = rgba(${s}55)\n        color_inactive = rgba(${s}33)\n    }\n}\n"

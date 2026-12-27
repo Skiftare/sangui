@@ -13,7 +13,7 @@ static char *wallpaper;static unsigned wallpaper_rev,palette_rev;
 static int modules[32], nm, language, labels, motion;
 static int undo_modules[32],undo_zones[32],undo_nm=-1;
 static char *theme,*icons,*background;
-static uint32_t colors[7],on_accent;static bool on_accent_valid;
+static uint32_t colors[7],on_accent,focus_color,focus_override;static bool on_accent_valid,focus_override_valid;
 static const char*names[]={NULL,"workspaces","start","tasks","wm-layout","language","clock","settings","tray","spacer","screenshot","runner"};
 static const char*color_names[]={"background","panel","card","accent","text","muted","line"};
 static const uint32_t palettes[][7]={
@@ -42,11 +42,14 @@ static void collect(const char*dir,GPtrArray*a,const char*ext){
 }
 static uint32_t parse_color(const char*s,uint32_t fallback){if(!s||strlen(s)!=7||s[0]!='#'||strspn(s+1,"0123456789abcdefABCDEF")!=6)return fallback;return (uint32_t)strtoul(s+1,NULL,16);}
 static void theme_load(void){
- palette_rev++;on_accent_valid=false;memcpy(colors,palettes[0],sizeof colors);
+ palette_rev++;on_accent_valid=false;focus_override_valid=false;memcpy(colors,palettes[0],sizeof colors);focus_color=colors[C_LINE];
  for(int i=0;i<3;i++)if(!strcmp(theme,builtin[i])){memcpy(colors,palettes[i],sizeof colors);return;}
  if(!safe_name(theme))return;
  char*p=g_strdup_printf("%s/%s.ini",theme_dir,theme);GKeyFile*k=g_key_file_new();
- if(g_key_file_load_from_file(k,p,G_KEY_FILE_NONE,NULL))for(int i=0;i<7;i++){char*v=g_key_file_get_string(k,"colors",color_names[i],NULL);colors[i]=parse_color(v,colors[i]);g_free(v);}
+ if(g_key_file_load_from_file(k,p,G_KEY_FILE_NONE,NULL)){
+   for(int i=0;i<7;i++){char*v=g_key_file_get_string(k,"colors",color_names[i],NULL);colors[i]=parse_color(v,colors[i]);g_free(v);}
+   char*v=g_key_file_get_string(k,"colors","focus",NULL);uint32_t f=parse_color(v,0x1000000);g_free(v);if(f<=0xffffff){focus_override=f;focus_override_valid=true;}
+ }
  g_key_file_unref(k);g_free(p);
 }
 static void plugins_load(void){
@@ -115,6 +118,7 @@ uint32_t cfg_color(int t){
  if(t>=0&&t<7)return colors[t];
  if(t==C_HOVER)return mix(colors[C_CARD],colors[C_TEXT],9);
  if(t==C_SELECTED)return mix(colors[C_CARD],colors[C_ACCENT],20);
+ if(t==C_FOCUS)return focus_override_valid&&!cfg_auto_palette()?focus_override:focus_color;
  if(t==C_ON_ACCENT){if(on_accent_valid)return on_accent;uint32_t a=colors[C_ACCENT];unsigned lum=2126*(a>>16&255)+7152*(a>>8&255)+722*(a&255);return lum>=1280000?0x171820:0xffffff;}
  return 0;
 }
@@ -370,6 +374,8 @@ int cfg_auto_palette(void){return g_key_file_get_boolean(key,"wallpaper","auto_p
 int cfg_set_color_source(int from_wallpaper){g_key_file_set_boolean(key,"wallpaper","auto_palette",from_wallpaper!=0);theme_load();return cfg_save();}
 void cfg_toggle_auto_palette(void){cfg_set_color_source(!cfg_auto_palette());}
 void cfg_set_palette(const uint32_t*p,int count){if(count==8){for(int i=0;i<7;i++)colors[i]=p[i]&0xffffff;on_accent=p[7]&0xffffff;on_accent_valid=true;}}
+void cfg_set_focus_color(uint32_t color){focus_color=color&0xffffff;}
+uint32_t cfg_theme_border(void){char*v=g_key_file_get_string(key,"theme_export","active_border",NULL);uint32_t c=parse_color(v,cfg_color(C_FOCUS));g_free(v);return c;}
 int cfg_theme_export_enabled(void){return g_key_file_get_boolean(key,"theme_export","hyprland",NULL);}
 void cfg_toggle_theme_export(void){g_key_file_set_boolean(key,"theme_export","hyprland",!cfg_theme_export_enabled());palette_rev++;cfg_save();}
 int cfg_write_theme_export(const char*legacy,const char*lua){

@@ -172,3 +172,11 @@ test "runner starts input-only and expands with interruptible bounded motion" {
     assert runner_envelope(60)==60
     assert runner_height(42,runner_envelope(360),0)<=runner_envelope(360)
 }
+
+test "focus border is restrained but distinct in dark and light palettes" {
+    let d=focus_role(0x181a24,0x242735,0x3c4052,0xf5f2f7,0xf48fa4)
+    assert d!=0xf48fa4&&contrast(d,0x181a24)>=3.0&&contrast(d,0x242735)>=3.0
+    assert std.num.max(red(d),std.num.max(green(d),blue(d)))-std.num.min(red(d),std.num.min(green(d),blue(d)))<35
+    let l=focus_role(0xf5f1eb,0xe6ded4,0xbab0ba,0x29232b,0xa64157)
+    assert l!=0xa64157&&contrast(l,0xf5f1eb)>=3.0&&contrast(l,0xe6ded4)>=3.0
+}

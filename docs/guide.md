@@ -327,7 +327,7 @@ Current Lua config, manually include the absolute path using Hyprland's [require
 require((os.getenv("XDG_CONFIG_HOME") or os.getenv("HOME") .. "/.config") .. "/sangui/generated/hyprland-theme.lua")
 ```
 
-Active/inactive borders and shadow colors use [documented Hyprland keys](https://wiki.hypr.land/configuring/core/config-options/) and fixed validated hexadecimal palette values; no unverified urgent-border option is emitted. Hyprland itself may notice changes to a file you have included. No automatic reload is performed by Sangui. Test actual compositor behavior on your version.
+The active border uses a muted, contrast-checked focus role with a subtle tint from the actual palette, rather than the vivid logo accent. Custom manual themes may set `[colors] focus=#RRGGBB`; an explicit `[theme_export] active_border=#RRGGBB` overrides only the generated border. Invalid values fall back safely. Active/inactive borders and shadow colors use [documented Hyprland keys](https://wiki.hypr.land/configuring/core/config-options/) and fixed validated hexadecimal palette values; no unverified urgent-border option is emitted. Hyprland itself may notice changes to a file you have included. No automatic reload is performed by Sangui. Test actual compositor behavior on your version.
 
 ```sh
 ./sangui --preview-wallpaper wallpaper.png

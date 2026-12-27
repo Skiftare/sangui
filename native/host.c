@@ -1135,7 +1135,7 @@ static bool input_click(struct host*s,int x,int y){
 static void search_box(struct host*s,bool command){
  uint32_t fg=cfg_color(C_TEXT),muted=cfg_color(C_MUTED),accent=cfg_color(C_ACCENT);
  ui_fill(s->cr,16,70,s->width-32,42,12,cfg_color(C_CARD));
- ui_outline(s->cr,16,70,s->width-32,42,12,1,accent);
+ ui_outline(s->cr,16,70,s->width-32,42,12,1.3,cfg_color(C_FOCUS));
  if(command)ui_mono(s->cr,">",28,70,42,18,1,accent);else ui_search(s->cr,28,82,muted);
  draw_input(s,0,command?1:0,54,71,s->width-80,40,15,command,command?"Type a command":"Find an app…",s->app_context==0&&s->entry_focus);
 }
@@ -1177,7 +1177,7 @@ static void draw_app_context(struct host*s){
      bool compact=row<40;int ix=compact?x+76:x+12,iy=compact?yy+1:yy+19,iw=x+w-12-ix,ih=compact?MAX(18,row-2):MIN(25,row-20);
      ui_text_fit(s->cr,fields[j],x+14,yy,compact?58:w-28,compact?row:19,12,1,muted);
      ui_fill(s->cr,ix,iy,iw,ih,5,active?cfg_color(C_SELECTED):cfg_color(C_CARD));
-     if(active)ui_outline(s->cr,ix,iy,iw,ih,5,1,accent);
+     if(active)ui_outline(s->cr,ix,iy,iw,ih,5,1,cfg_color(C_FOCUS));
      cairo_save(s->cr);cairo_rectangle(s->cr,ix+6,iy,MAX(1,iw-12),ih);cairo_clip(s->cr);
      const char*value=active?s->edit_value:v?v:"";if(active)draw_input(s,1,0,ix+6,iy,iw-12,ih,12,false,"Desktop default",true);else ui_text_fit(s->cr,*value?value:"Desktop default",ix+6,iy,iw-12,ih,12,0,*value?fg:muted);cairo_restore(s->cr);g_free(v);
    }
@@ -1275,7 +1275,7 @@ void sangui_shm_apps(uint64_t h){
      int i=s->offset+j,x=16+(j%4)*147,y=146+(j/4)*104;
      bool selected=i==s->selected,hot=hover(s,x,y,140,96);
      if(selected||hot)ui_fill(s->cr,x,y,140,96,12,selected?blend(cfg_color(C_BG),cfg_color(C_SELECTED),motion_progress(s)):cfg_color(C_HOVER));
-     if(selected)ui_outline(s->cr,x,y,140,96,12,1.8,accent);
+     if(selected)ui_outline(s->cr,x,y,140,96,12,1.8,cfg_color(C_FOCUS));
      const char*n;GIcon*icon=NULL,*custom_icon=NULL;char*custom_name=NULL;bool pin=false;
      if(i<s->folder_count){n=s->folders[i];icon=g_themed_icon_new("folder");}
      else {GAppInfo*a=s->results[i-s->folder_count];const char*id=g_app_info_get_id(a);custom_name=cfg_shortcut_field(id,0);n=custom_name?custom_name:g_app_info_get_display_name(a);custom_icon=icon_override(id);icon=custom_icon?custom_icon:g_app_info_get_icon(a);pin=pinned(pins,id);}
@@ -1650,7 +1650,7 @@ void sangui_shm_designer_module(uint64_t h,int32_t id,int32_t z,int32_t x,int32_
  bool selected=s->widget_selected==id,hot=hover(s,x+ox,y,w,height),faded=s->widget_dragged&&s->pressed_widget==id;
  if(faded)cairo_push_group(s->cr);
  ui_fill(s->cr,x,y,w,height,7,z<0?cfg_color(C_CARD):selected?cfg_color(C_SELECTED):cfg_color(C_CARD));
- if(selected||hot)ui_outline(s->cr,x+.5,y+.5,w-1,height-1,7,1,selected?cfg_color(C_ACCENT):cfg_color(C_MUTED));
+ if(selected||hot)ui_outline(s->cr,x+.5,y+.5,w-1,height-1,7,1,selected?cfg_color(C_FOCUS):cfg_color(C_MUTED));
  if(z>=0){widget_symbol(s,id,x+(w-18)/2,y+5);ui_center(s->cr,module_short(id),x,y+23,w,17,10,0,cfg_color(C_TEXT));}
  else {widget_symbol(s,id,x+9,y+9);cairo_save(s->cr);cairo_rectangle(s->cr,x+32,y,w-35,height);cairo_clip(s->cr);ui_text(s->cr,module_short(id),x+34,y+4,23,12,1,cfg_color(C_TEXT));ui_text(s->cr,module_pos(id)>=0?"On panel":"Available",x+34,y+25,20,10,0,cfg_color(C_MUTED));cairo_restore(s->cr);}
  if(faded){cairo_pop_group_to_source(s->cr);cairo_paint_with_alpha(s->cr,.38);}
@@ -1689,14 +1689,14 @@ void sangui_shm_setting_draw(uint64_t h,int32_t code,int32_t kind,int32_t row,in
  struct setting_hit*r=&s->setting_hits[s->setting_hit_count++];*r=(struct setting_hit){code,kind,row,x,y,w,height};
  uint32_t fg=cfg_color(C_TEXT),muted=cfg_color(C_MUTED),accent=cfg_color(C_ACCENT),bg=cfg_color(C_PANEL);int value=setting_value(code,s->widget_selected);
  if(kind==SETTING_SELECT){
-   ui_fill(s->cr,x,y,w,height,7,bg);if(s->setting_dropdown==code||hover(s,x,y,w,height))ui_outline(s->cr,x,y,w,height,7,1,s->setting_dropdown==code?accent:cfg_color(C_LINE));
+   ui_fill(s->cr,x,y,w,height,7,bg);if(s->setting_dropdown==code||hover(s,x,y,w,height))ui_outline(s->cr,x,y,w,height,7,1,s->setting_dropdown==code?cfg_color(C_FOCUS):cfg_color(C_LINE));
    char*label=setting_option_label(code,value);ui_text_fit(s->cr,label,x+10,y,w-34,height,13,0,fg);g_free(label);setting_chevron(s,x+w-15,y+height/2);
  }else if(kind==SETTING_TOGGLE){
    ui_text(s->cr,value?"On":"Off",x+w-90,y,height,13,0,muted);toggle_pill(s,x+w-42,y+(height-22)/2,value!=0);
  }else if(kind==SETTING_NUMBER){
    int bw=MIN(30,w/4),ix=x+bw+3,iw=w-2*bw-6;ui_fill(s->cr,x,y,bw,height,7,bg);ui_fill(s->cr,x+w-bw,y,bw,height,7,bg);ui_fill(s->cr,ix,y,iw,height,6,bg);
    color(s->cr,fg);cairo_set_line_width(s->cr,1.5);cairo_move_to(s->cr,x+bw/2-4,y+height/2);cairo_line_to(s->cr,x+bw/2+4,y+height/2);cairo_move_to(s->cr,x+w-bw/2-4,y+height/2);cairo_line_to(s->cr,x+w-bw/2+4,y+height/2);cairo_move_to(s->cr,x+w-bw/2,y+height/2-4);cairo_line_to(s->cr,x+w-bw/2,y+height/2+4);cairo_stroke(s->cr);
-   if(s->setting_edit==code){ui_outline(s->cr,ix,y,iw,height,6,1,accent);draw_input(s,1,0,ix+5,y,iw-10,height,13,true,"0",true);}
+   if(s->setting_edit==code){ui_outline(s->cr,ix,y,iw,height,6,1,cfg_color(C_FOCUS));draw_input(s,1,0,ix+5,y,iw-10,height,13,true,"0",true);}
    else {char text[40];if(code==SET_WIDGET_WIDTH&&!value)snprintf(text,sizeof text,"Auto");else snprintf(text,sizeof text,"%d %s",value,setting_unit(code));ui_center(s->cr,text,ix,y,iw,height,iw<46?10:13,0,fg);}
  }else if(kind==SETTING_SLIDER){
    int tw=slider_width(r),pos=(CLAMP(value,65,100)-65)*tw/35,cy=y+height/2;
@@ -1705,7 +1705,7 @@ void sangui_shm_setting_draw(uint64_t h,int32_t code,int32_t kind,int32_t row,in
    char text[16];snprintf(text,sizeof text,"%d%%",value);ui_center(s->cr,text,x+w-58,y,58,height,13,1,fg);
  }else if(kind==SETTING_TEXT){
    ui_fill(s->cr,x,y,w,height,7,bg);
-   if(s->setting_edit==code){ui_outline(s->cr,x,y,w,height,7,1,accent);draw_input(s,1,0,x+10,y,w-20,height,13,false,"Pictures/Screenshots",true);}
+   if(s->setting_edit==code){ui_outline(s->cr,x,y,w,height,7,1,cfg_color(C_FOCUS));draw_input(s,1,0,x+10,y,w-20,height,13,false,"Pictures/Screenshots",true);}
    else {char*path=cfg_screenshot_directory();ui_text_fit(s->cr,path?path:"Pictures/Screenshots",x+10,y,w-20,height,13,0,path?fg:muted);g_free(path);}
  }
 }
@@ -1738,7 +1738,7 @@ void sangui_shm_settings(uint64_t h){
  if(wide){ui_text(s->cr,titles[s->settings_tab],20,12,30,22,1,fg);ui_text(s->cr,descriptions[s->settings_tab],20,40,22,12,0,muted);}
  else section_header(s,titles[s->settings_tab],descriptions[s->settings_tab]);
  if(!wide)for(int i=0;i<10;i++){int x=20+i*56;ui_fill(s->cr,x,70,52,36,9,s->settings_tab==i?cfg_color(C_SELECTED):card);
-   if(s->settings_tab==i)ui_outline(s->cr,x,70,52,36,9,1.3,accent);
+   if(s->settings_tab==i)ui_outline(s->cr,x,70,52,36,9,1.3,cfg_color(C_FOCUS));
    ui_center(s->cr,tabs[i],x,70,52,36,9,s->settings_tab==i,fg);}
  if(s->settings_tab==0){
    /* The Blood layout emits the constructor after the shared window chrome. */
@@ -1749,7 +1749,7 @@ void sangui_shm_settings(uint64_t h){
    for(int j=0;j<settings_rows(s)&&j+s->settings_scroll<cfg_theme_count();j++){
      int i=j+s->settings_scroll,y=202+j*40;bool saved=!strcmp(cfg_theme(),cfg_theme_at(i)),active=saved&&!cfg_auto_palette();
      ui_fill(s->cr,20,y,560,36,8,active?cfg_color(C_SELECTED):hover(s,20,y,560,36)?cfg_color(C_HOVER):card);
-     if(active||s->selected==i+1)ui_outline(s->cr,20,y,560,36,8,1.1,accent);
+     if(active||s->selected==i+1)ui_outline(s->cr,20,y,560,36,8,1.1,cfg_color(C_FOCUS));
      ui_text_fit(s->cr,cfg_theme_at(i),34,y,280,36,14,active,fg);
      if(saved&&cfg_auto_palette())ui_text(s->cr,"Saved",346,y,36,11,0,muted);
      for(int k=0;k<4;k++)ui_fill(s->cr,430+k*24,y+8,20,20,5,cfg_theme_swatch(i,k));
@@ -1763,7 +1763,7 @@ void sangui_shm_settings(uint64_t h){
    const char*formats[]={"Full layout name","Two letters (EN / RU)","Layout flag"};
    const char*examples[]={"English (US)","EN","Flag when known"};
    for(int i=0;i<3;i++){int y=168+i*68;bool active=cfg_lang_mode()==i;
-     ui_fill(s->cr,20,y,560,56,12,active?cfg_color(C_SELECTED):card);if(active||s->selected==i)ui_outline(s->cr,20,y,560,56,12,1.5,accent);
+     ui_fill(s->cr,20,y,560,56,12,active?cfg_color(C_SELECTED):card);if(active||s->selected==i)ui_outline(s->cr,20,y,560,56,12,1.5,cfg_color(C_FOCUS));
      ui_text(s->cr,formats[i],36,y+4,24,15,1,fg);ui_text(s->cr,examples[i],36,y+28,23,12,0,muted);
      ui_outline(s->cr,540,y+17,22,22,11,1.5,accent);if(active)ui_fill(s->cr,546,y+23,10,10,5,accent);
    }ui_text(s->cr,"Changes apply once and persist. The panel indicator is passive.",20,398,32,13,0,muted);
@@ -1779,7 +1779,7 @@ void sangui_shm_settings(uint64_t h){
    ui_text(s->cr,"Surface transparency",20,116,32,18,1,fg);
    ui_fill(s->cr,20,156,560,44,8,card);ui_text(s->cr,"Preset",36,156,44,14,1,fg);
    const char*names[]={"Panel","Start","Quick run","Settings","Tray & menus"};
-   for(int i=0;i<5;i++){int y=212+i*56;ui_fill(s->cr,20,y,560,48,8,card);if(s->selected==i+1)ui_outline(s->cr,20,y,560,48,8,1,accent);ui_text(s->cr,names[i],36,y,48,14,1,fg);}
+   for(int i=0;i<5;i++){int y=212+i*56;ui_fill(s->cr,20,y,560,48,8,card);if(s->selected==i+1)ui_outline(s->cr,20,y,560,48,8,1,cfg_color(C_FOCUS));ui_text(s->cr,names[i],36,y,48,14,1,fg);}
    ui_text(s->cr,"Text and icons keep their own opacity.",20,s->height-62,22,12,0,muted);
  }else if(s->settings_tab==8){
    const char*labels[]={"Clock","Date","Alignment","Background","Wallpaper dim","Wallpaper blur","Motion","Motion duration","Start lock action","Keyboard on lock"};
@@ -2132,6 +2132,8 @@ int32_t sangui_shm_palette_pixels(uint32_t*out,uint64_t cap){
  if(!cfg_auto_palette())return 0;char*path=cfg_wallpaper_path();int n=wallpaper_samples(path,out,cap);g_free(path);return n;
 }
 void sangui_shm_palette_set(const uint32_t*colors,uint64_t n){if(n==8)cfg_set_palette(colors,8);}
+void sangui_shm_palette_focus(uint32_t color){cfg_set_focus_color(color);}
+uint32_t sangui_shm_theme_border(void){return cfg_theme_border();}
 int32_t sangui_shm_theme_export_needed(void){unsigned rev=cfg_palette_revision();if(export_requested)return 1;if(!cfg_theme_export_enabled()||export_seen==rev)return 0;return 1;}
 int32_t sangui_shm_theme_export_write(const uint8_t*a,uint64_t an,const uint8_t*b,uint64_t bn){
  if(!an||!bn||an>4096||bn>4096||memchr(a,0,an)||memchr(b,0,bn))return -1;

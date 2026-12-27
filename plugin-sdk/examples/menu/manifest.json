@@ -1,0 +1,1 @@
+{"api":1,"id":"shortcuts","name":"Shortcut menu","capabilities":["menu.items","commands"],"settings":{"label":{"type":"string","default":"About this widget"}}}

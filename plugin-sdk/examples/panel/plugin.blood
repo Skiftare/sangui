@@ -1,0 +1,24 @@
+namespace plugin
+
+@derive(std.Json)
+struct Settings { label: str }
+
+@derive(std.Json)
+struct Request { api: u64, kind: str, settings: Settings, input: str }
+
+@derive(std.Json)
+struct Response { api: u64, kind: str, id: str, text: str }
+
+fn main() -> u8 needs { std.sys.Stdio } {
+    try {
+        let reader = std.io.StdinLineReader.new(std.io.Options.bounded(4096))
+        if reader.next_line()? is .Some(line) {
+            let req = std.json.decode<Request>(line)?
+            if req.api != 1 || !(req.kind == "render" || req.kind == "widget.click") { return 2u8 }
+            let label = if req.kind == "widget.click" { "Clicked: ${req.settings.label}" } else { req.settings.label.clone() }
+            let wire = std.json.encode(Response {api:1,kind:"panel.widget",id:"hello",text:label}); std.sys.Stdio.write_out("${wire}\n")?
+            return 0u8
+        }
+        2u8
+    } catch { _ => 2u8 }
+}

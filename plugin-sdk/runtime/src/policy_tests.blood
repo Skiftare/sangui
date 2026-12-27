@@ -1,0 +1,61 @@
+namespace plugin_host
+
+priv fn fixture_manifest()->str { "{\"api\":1,\"id\":\"hello\",\"name\":\"Hello\",\"capabilities\":[\"panel.widget\"],\"settings\":{\"label\":{\"type\":\"string\",\"default\":\"Hi\"}}}" }
+priv fn fixture_event()->str { "{\"api\":1,\"kind\":\"render\",\"settings\":{\"label\":\"Hi\"},\"input\":\"\"}" }
+priv fn fixture_result()->str { "{\"api\":1,\"kind\":\"panel.widget\",\"id\":\"hello\",\"text\":\"Hi\"}" }
+
+test "strict manifest grant event and response" {
+    let .Some(m)=parse_manifest(fixture_manifest()) else { assert false; return }
+    assert parse_event(fixture_event(),m,[]) is .None
+    let .Some(e)=parse_event(fixture_event(),m,["panel.widget"]) else { assert false; return }
+    assert parse_response(fixture_result(),m,e) is .Some
+    assert parse_event(fixture_event(),m,["panel.widget","network"]) is .None
+    assert parse_event(fixture_event(),m,["commands"]) is .None
+}
+
+test "manifest malformed duplicates unknown capabilities and extra paths" {
+    assert parse_manifest("{\"api\":1,\"api\":1}") is .None
+    assert parse_manifest("{\"api\":NaN}") is .None
+    assert parse_manifest("[]") is .None
+    assert parse_manifest("{}".repeat(9000)) is .None
+    assert parse_manifest(fixture_manifest().replace("panel.widget","network")) is .None
+    assert parse_manifest(fixture_manifest().replace("\"name\":","\"executable\":")) is .None
+}
+
+test "reject output with excess keys malformed input and control characters" {
+    let .Some(m)=parse_manifest(fixture_manifest()) else { assert false; return }
+    let .Some(e)=parse_event(fixture_event(),m,["panel.widget"]) else { assert false; return }
+    assert parse_response(fixture_result().replace("\"text\":","\"argv\":"),m,e) is .None
+    assert parse_response(fixture_result().replace("panel.widget","exec"),m,e) is .None
+    assert parse_response(fixture_result().replace("hello","../a"),m,e) is .None
+    assert parse_response(fixture_result().replace("Hi","a".repeat(257)),m,e) is .None
+    assert parse_response(fixture_result().replace("Hi","\\u0000"),m,e) is .None
+    assert parse_response(fixture_result().replace("Hi","\\u202e"),m,e) is .None
+    assert parse_response(fixture_result().replace("Hi","\\ud800"),m,e) is .None
+    assert parse_response("${fixture_result()}\n{}",m,e) is .None
+    assert parse_event(fixture_event().replace("label","secret"),m,["panel.widget"]) is .None
+    assert parse_event(fixture_event().replace("render","command"),m,["panel.widget"]) is .None
+}
+
+test "commands bind only to current explicitly activated plugin item" {
+    let source=fixture_manifest().replace("panel.widget","commands")
+    let .Some(m)=parse_manifest(source) else {assert false;return}
+    let list=fixture_event().replace("render","commands")
+    let .Some(e)=authorize_event(list,m,["commands"],true,.None) else {assert false;return}
+    let result="{\"api\":1,\"kind\":\"commands\",\"id\":\"hello\",\"items\":[{\"id\":\"about\",\"label\":\"About\"}]}"
+    let .Some(c)=parse_response(result,m,e) else {assert false;return}
+    let cmd="{\"api\":1,\"kind\":\"command\",\"settings\":{\"label\":\"Hi\"},\"input\":\"about\"}"
+    assert authorize_event(cmd,m,["commands"],false,.Some(c.clone())) is .None
+    assert authorize_event(cmd,m,["commands"],true,.None) is .None
+    assert authorize_event(cmd.replace("about","wrong"),m,["commands"],true,.Some(c.clone())) is .None
+    assert authorize_event(cmd,m,["commands"],true,.Some(c.clone())) is .Some
+    assert parse_response(result.replace("\"id\":\"about\"","\"id\":\"../bad\""),m,e) is .None
+}
+
+test "Quick Run input needs grant and deliberate activation" {
+    let .Some(m)=parse_manifest(fixture_manifest().replace("panel.widget","quick-run")) else {assert false;return}
+    let q=fixture_event().replace("render","quick-run")
+    assert authorize_event(q,m,["quick-run"],false,.None) is .None
+    assert authorize_event(q,m,[],true,.None) is .None
+    assert authorize_event(q,m,["quick-run"],true,.None) is .Some
+}

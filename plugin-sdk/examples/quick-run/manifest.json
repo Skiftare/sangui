@@ -1,0 +1,1 @@
+{"api":1,"id":"echo","name":"Quick Run echo","capabilities":["quick-run"],"settings":{"prefix":{"type":"string","default":"Echo"}}}

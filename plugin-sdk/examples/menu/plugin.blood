@@ -1,0 +1,35 @@
+namespace plugin
+
+@derive(std.Json)
+struct Settings { label: str }
+
+@derive(std.Json)
+struct Request { api: u64, kind: str, settings: Settings, input: str }
+
+@derive(std.Json)
+struct Item { id: str, label: str }
+
+@derive(std.Json)
+struct Items { api: u64, kind: str, id: str, items: Vec<Item> }
+
+@derive(std.Json)
+struct Response { api: u64, kind: str, id: str, text: str }
+
+fn main() -> u8 needs { std.sys.Stdio } {
+    try {
+        let reader = std.io.StdinLineReader.new(std.io.Options.bounded(4096))
+        if reader.next_line()? is .Some(line) {
+            let req = std.json.decode<Request>(line)?
+            if req.api != 1 { return 2u8 }
+            let wire = if req.kind == "menu" || req.kind == "commands" {
+                let kind = if req.kind == "menu" { "menu.items" } else { "commands" }
+                std.json.encode(Items {api:1,kind:kind,id:"shortcuts",items:[Item {id:"about",label:req.settings.label.clone()}]})
+            } else if req.kind == "command" && req.input == "about" {
+                std.json.encode(Response {api:1,kind:"command.result",id:"shortcuts",text:"A local command handled inside the plugin."})
+            } else { return 2u8 }
+            std.sys.Stdio.write_out("${wire}\n")?
+            return 0u8
+        }
+        2u8
+    } catch { _ => 2u8 }
+}

@@ -1,0 +1,25 @@
+namespace plugin
+
+@derive(std.Json)
+struct Settings { prefix: str }
+
+@derive(std.Json)
+struct Request { api: u64, kind: str, settings: Settings, input: str }
+
+@derive(std.Json)
+struct Response { api: u64, kind: str, id: str, text: str }
+
+fn main() -> u8 needs { std.sys.Stdio } {
+    try {
+        let reader = std.io.StdinLineReader.new(std.io.Options.bounded(4096))
+        if reader.next_line()? is .Some(line) {
+            let req = std.json.decode<Request>(line)?
+            if req.api != 1 || req.kind != "quick-run" { return 2u8 }
+            let result = if req.input.len()+req.settings.prefix.len()+2>256 { "" } else { "${req.settings.prefix}: ${req.input}" }
+            let wire = std.json.encode(Response {api:1,kind:"quick-run.result",id:"echo",text:result})
+            std.sys.Stdio.write_out("${wire}\n")?
+            return 0u8
+        }
+        2u8
+    } catch { _ => 2u8 }
+}

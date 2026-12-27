@@ -200,3 +200,14 @@ void cfg_cycle_dock_zone(void){int z=(cfg_dock_zone()+1)%3;g_key_file_set_intege
 static int bounded_option(const char*keyname,int def,int max){if(!g_key_file_has_key(key,"panel",keyname,NULL))return def;int v=g_key_file_get_integer(key,"panel",keyname,NULL);return v>=0&&v<=max?v:def;}
 int cfg_padding(void){return bounded_option("padding",4,24);}
 int cfg_gap(void){return bounded_option("gap",2,12);}
+
+int cfg_runner_bottom(void){return g_key_file_get_boolean(key,"runner","bottom",NULL);}
+void cfg_toggle_runner_position(void){g_key_file_set_boolean(key,"runner","bottom",!cfg_runner_bottom());cfg_save();}
+void cfg_cycle_padding(void){g_key_file_set_integer(key,"panel","padding",(cfg_padding()+2)%26);cfg_save();}
+void cfg_cycle_gap(void){g_key_file_set_integer(key,"panel","gap",(cfg_gap()+2)%14);cfg_save();}
+
+int cfg_swap_zones(int from,int to){
+ if(from<0||from>2||to<0||to>2||from==to)return -1;
+ for(int i=0;i<nm;i++){int z=cfg_zone(modules[i]);if(z==from||z==to)g_key_file_set_integer(key,"zones",cfg_module_name(modules[i]),z==from?to:from);}
+ return cfg_save();
+}

@@ -8,8 +8,8 @@ A native, customizable Wayland desktop shell written in Blood. Hyprland first; a
 
 - **Panel:** bottom layer-shell bar with compact icon-only app dock, left/center/right zones, configurable modules, native workspace tabs, grouped Hyprland windows and persistent pinned launchers (click to focus/cycle or launch, drag to reorder, right-click for window actions), actual themed app icons, active-workspace layout indicator, language (full name / two letters / keyboard-layout flag), clock. Empty task lists and unavailable IPC are not replaced with dummy data. No Quit button.
 - **Start:** paged four-column application grid, live UTF-8 search with Cyrillic/Latin transliteration and Russian physical-key fallback; Ctrl+Backspace deletes a word, Ctrl+A selects the query, XDG application icon lookup, panel pin badges and right-click application actions, folders from config, click or Enter to launch. Right-click does not launch. Arrows navigate; Escape backs out of folders/closes.
-- **Runner:** separate application list; type `>` for explicit command mode (shell-style quoting, no shell expansion/pipelines). Only Enter runs the command; typing/preview never executes.
-- **Constructor:** dedicated settings opened from Start, CLI or optional keybind, live schematic, toggleable modules, persistent drag-to-zone and reorder, separate Themes, Appearance, Language, Tray and Plugins sections. Select an installed theme to apply, cycle local menu-background images, choose language representation. `sangui reload` rereads manually edited configuration.
+- **Runner:** separate application list, centered on the output by default; switch to bottom placement in Appearance. type `>` for explicit command mode (shell-style quoting, no shell expansion/pipelines). Only Enter runs the command; typing/preview never executes.
+- **Constructor:** resizable xdg-toplevel Settings window (app ID `sangui.settings`, independent of the panel and launcher), opened from Start, CLI or optional keybind, live schematic with zone swapping, toggleable modules, persistent drag-to-zone and reorder, editable padding and gap, separate Themes, Appearance, Language, Tray and Plugins sections. Select an installed theme to apply, cycle local menu-background images, choose language representation. `sangui reload` rereads manually edited configuration.
 - **Tray:** StatusNotifierItem/AppIndicator host, starts a watcher only if none owns the standard name; uses existing watcher otherwise. Visible and hidden groups, drag reorder and drag between groups (SNI Id based, persisted), item icon theme/pixmap, dynamic registration/removal/status, click Activate, middle SecondaryActivate, right ContextMenu or basic D-BusMenu popup (submenu, enabled/visible, toggle indicators). No XEmbed fallback. The full D-Bus protocol has not been live-tested.
 - **Extensions:** local declarative module manifests (API v1), explicit click actions, user installed themes and icon themes. No automatic remote downloads or native plugin loading.
 
@@ -90,6 +90,9 @@ theme=Sangui
 icons=breeze
 background=
 
+[runner]
+bottom=false
+
 [taskbar]
 pins=org.telegram.desktop.desktop;firefox.desktop;
 
@@ -98,7 +101,7 @@ Development=code.desktop;org.gnome.Builder.desktop;
 Media=org.videolan.VLC.desktop;org.gimp.GIMP.desktop;
 ```
 
-Desktop IDs must match installed .desktop filenames (examples may not exist on your machine). Pins belong to the panel, not the Start sort order. Existing `[start] pins` are read as taskbar pins until saved in the new `[taskbar]` section. Right-click a grid item to open, pin/unpin in the panel, remove from its current folder, hide it from Start, or edit the local shortcut. Hidden apps remain searchable in Quick Run, where their context menu can restore them to Start. Name, icon and command overrides stay in Sangui’s config and never modify or uninstall system applications. Empty override restores the desktop default. Search and launch use the edited name and command; folders are configured locally and their names appear as grid cards. The grid pages automatically as arrow selection advances. Language 0=full, 1=two letters (default), 2=flag when known; otherwise two-letter or neutral fallback. Flags indicate keyboard-layout conventions, not nationality. Change format in the Language settings; clicking the indicator does not change it. Labels are off by default. Zones 0/1/2 mean left/center/right. Move a module by clicking its L/C/R selector or dragging its grip into a zone in the panel preview; the Appearance tab moves Start, Run, and tasks together. Panel padding and gap are logical pixels. Settings changes apply and persist immediately. Animations can be disabled in Appearance; transitions are frame-callback driven and do not continuously redraw while idle.
+Desktop IDs must match installed .desktop filenames (examples may not exist on your machine). Pins belong to the panel, not the Start sort order. Existing `[start] pins` are read as taskbar pins until saved in the new `[taskbar]` section. Right-click a grid item to open, pin/unpin in the panel, remove from its current folder, hide it from Start, or edit the local shortcut. Hidden apps remain searchable in Quick Run, where their context menu can restore them to Start. Name, icon and command overrides stay in Sangui’s config and never modify or uninstall system applications. Empty override restores the desktop default. Search and launch use the edited name and command; folders are configured locally and their names appear as grid cards. The grid pages automatically as arrow selection advances. Language 0=full, 1=two letters (default), 2=flag when known; otherwise two-letter or neutral fallback. Flags indicate keyboard-layout conventions, not nationality. Change format in the Language settings; clicking the indicator does not change it. Labels are off by default. Zones 0/1/2 mean left/center/right. Move a module by clicking its L/C/R selector or dragging its grip into a zone in the panel preview. Drag one whole zone onto another to swap their contents; the Appearance tab moves Start, Run, and tasks together. Panel padding and gap are logical pixels. Settings changes apply and persist immediately. Animations can be disabled in Appearance; transitions are frame-callback driven and do not continuously redraw while idle.
 
 ### Themes and menu backgrounds
 
@@ -138,6 +141,7 @@ Reload, then enable `notes` in the constructor. The plugin identifier is the fil
 ./sangui --preview-menu-search 'еуд' menu-search.png
 ./sangui --preview-runner '>echo hello' runner.png
 ./sangui --preview-settings settings.png
+./sangui --preview-settings-window settings-window.png
 ./sangui --preview-panel 1920 2 panel-2x.png
 ./sangui --preview-surface start 2 start-2x.png
 ./sangui --preview-surface tray-overflow 1 tray.png
@@ -148,7 +152,7 @@ cc tests/ipc_test.c -ljson-c -o ipc-test && ./ipc-test
 cc tests/control_test.c -o control-test && ./control-test
 cc tests/config_test.c native/config.c $(pkg-config --cflags --libs glib-2.0) -o config-test && ./config-test
 cc tests/tray_test.c native/icons.c native/config.c $(pkg-config --cflags --libs gio-unix-2.0 gio-2.0 glib-2.0 gobject-2.0 cairo gdk-pixbuf-2.0) -o tray-test && ./tray-test
-cc tests/ui_test.c native/{ipc,control,config,icons,tray,screenshot,editor,ui,search,taskbar,wlr-layer-shell-unstable-v1-protocol,xdg-shell-protocol}.c $(pkg-config --cflags --libs wayland-client cairo xkbcommon gio-unix-2.0 json-c gdk-pixbuf-2.0) -lm -o ui-test && ./ui-test
+cc tests/ui_test.c native/{ipc,control,config,icons,tray,screenshot,editor,ui,search,taskbar,focus_grab,wlr-layer-shell-unstable-v1-protocol,xdg-shell-protocol}.c $(pkg-config --cflags --libs wayland-client cairo xkbcommon gio-unix-2.0 json-c gdk-pixbuf-2.0) -lm -o ui-test && ./ui-test
 python3 tests/mock_wayland.py ./sangui
 ```
 
@@ -229,3 +233,5 @@ python3 tests/editor.py ./sangui
 ```
 
 The two fixture commands operate on an existing input PNG and add deterministic sample marks; neither captures a display.
+
+Start, Quick Run and tray/context popups use Hyprland's [focus-grab protocol](https://github.com/hyprwm/hyprland-protocols/blob/main/protocols/hyprland-focus-grab-v1.xml) if advertised. The compositor clears the grab on outside input and Sangui dismisses the popup. Pointer leave alone never dismisses it. Without the extension, layer-shell v4 on-demand keyboard focus closes a popup when focus is lost; older compositors may require Escape or the toggle hotkey. No full-screen pointer-intercepting overlay is installed. Actual Hyprland focus-grab and xdg settings behavior still need live verification.

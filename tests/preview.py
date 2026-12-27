@@ -102,6 +102,7 @@ def main():
         configured=render(["--preview-menu"],"configured.png",(620,620))
         assert configured[150]!=all_apps[150], "theme and folders must affect real pixels"
         render(["--preview-settings"],"settings.png",(600,620))
+        render(["--preview-settings-window"],"settings-window.png",(900,680))
         marker=Path(temp)/"executed"
         render(["--preview-runner",">touch "+str(marker)],"runner.png",(440,500))
         assert not marker.exists()

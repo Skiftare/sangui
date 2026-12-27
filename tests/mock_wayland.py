@@ -97,7 +97,7 @@ class Server:
             self.delete(oid)
         elif kind == "region" and opcode in (1,2):
             pass
-        elif kind == "wl_surface" and opcode == 4:
+        elif kind == "wl_surface" and opcode in (4,5):
             pass
         elif kind == "wl_seat" and opcode == 0:
             self.pointer = vals[0]; self.objects[self.pointer] = "wl_pointer"

@@ -5,6 +5,7 @@
 #include "xdg-shell-client-protocol.h"
 #include "focus_grab.h"
 #include <errno.h>
+#include <math.h>
 #include <time.h>
 #include <xkbcommon/xkbcommon.h>
 #include <gio/gio.h>
@@ -96,6 +97,10 @@ struct host {
     struct buffer buffers[BUFFER_COUNT];
     struct buffer *drawing, *shown;
     cairo_t *cr;
+    cairo_path_t *material_path;
+    cairo_pattern_t *material_light,*material_rim;
+    int material_w,material_h,material_radius,material_inset,material_preset;
+    bool input_dirty;
     int width, height, scale, shown_scale, bar_height, opacity,opaque_w,opaque_h;
     int px, py, click_x, click_y, click_button, hover_zone, press_x, press_y, popup_x;
     bool filter_valid,query_selected;unsigned filter_revision;
@@ -437,6 +442,9 @@ static void destroy(struct host *s) {
     if(s->menu)background_clear();
     if(s->frame_callback)wl_callback_destroy(s->frame_callback);
     if (s->cr) cairo_destroy(s->cr);
+    if(s->material_path)cairo_path_destroy(s->material_path);
+    if(s->material_light)cairo_pattern_destroy(s->material_light);
+    if(s->material_rim)cairo_pattern_destroy(s->material_rim);
     if(s->keyboard) wl_keyboard_destroy(s->keyboard);
     if(s->keys) xkb_state_unref(s->keys);
     if(s->keymap) xkb_keymap_unref(s->keymap);
@@ -561,15 +569,46 @@ int32_t sangui_shm_begin(uint64_t h) {
     return 1;
 }
 static void color(cairo_t *cr, uint32_t rgb) { cairo_set_source_rgb(cr, ((rgb >> 16) & 255) / 255.0, ((rgb >> 8) & 255) / 255.0, (rgb & 255) / 255.0); }
+static void material_shape(cairo_t*cr,double x,double y,double w,double h,double r){
+ if(r>h/2)r=h/2;if(r>w/2)r=w/2;
+ if(r<=0){cairo_rectangle(cr,x,y,w,h);return;}
+ cairo_new_sub_path(cr);cairo_arc(cr,x+w-r,y+r,r,-1.57079632679,0);cairo_arc(cr,x+w-r,y+h-r,r,0,1.57079632679);
+ cairo_arc(cr,x+r,y+h-r,r,1.57079632679,3.14159265359);cairo_arc(cr,x+r,y+r,r,3.14159265359,4.71238898038);cairo_close_path(cr);
+}
+static void prepare_material(struct host*s,int preset,int radius,int inset){
+ if(s->material_path&&s->material_w==s->width&&s->material_h==s->height&&s->material_preset==preset&&s->material_radius==radius&&s->material_inset==inset)return;
+ if(s->material_path)cairo_path_destroy(s->material_path);if(s->material_light)cairo_pattern_destroy(s->material_light);if(s->material_rim)cairo_pattern_destroy(s->material_rim);
+ s->material_path=NULL;s->material_light=s->material_rim=NULL;
+ s->material_w=s->width;s->material_h=s->height;s->material_radius=radius;s->material_inset=inset;s->material_preset=preset;s->input_dirty=true;
+ cairo_new_path(s->cr);material_shape(s->cr,inset+.5,inset+.5,s->width-2*inset-1,s->height-2*inset-1,radius);s->material_path=cairo_copy_path(s->cr);cairo_new_path(s->cr);
+ if(preset==2){
+   double top=inset,bottom=s->height-inset;
+   s->material_light=cairo_pattern_create_linear(0,top,0,bottom);
+   cairo_pattern_add_color_stop_rgba(s->material_light,0,1,1,1,.16);
+   cairo_pattern_add_color_stop_rgba(s->material_light,.10,1,1,1,.045);
+   cairo_pattern_add_color_stop_rgba(s->material_light,.48,1,1,1,0);
+   cairo_pattern_add_color_stop_rgba(s->material_light,1,0,0,0,.08);
+   s->material_rim=cairo_pattern_create_linear(inset,top,s->width*.36,bottom);
+   cairo_pattern_add_color_stop_rgba(s->material_rim,0,1,1,1,.48);
+   cairo_pattern_add_color_stop_rgba(s->material_rim,.28,1,1,1,.18);
+   cairo_pattern_add_color_stop_rgba(s->material_rim,.65,1,1,1,.045);
+   cairo_pattern_add_color_stop_rgba(s->material_rim,1,1,1,1,.23);
+ }
+}
 void sangui_shm_fill(uint64_t h,uint32_t rgb){
     struct host*s=host(h);cairo_t*cr=s->cr;s->opacity=cfg_surface_opacity(s->mode);
-    cairo_save(cr);cairo_set_operator(cr,CAIRO_OPERATOR_SOURCE);
-    cairo_set_source_rgba(cr,(rgb>>16&255)/255.,(rgb>>8&255)/255.,(rgb&255)/255.,s->opacity/100.);cairo_paint(cr);cairo_restore(cr);
-    if(s->mode!=7&&cfg_effect_preset()==2){
-      cairo_pattern_t*p=cairo_pattern_create_linear(0,0,0,12);cairo_pattern_add_color_stop_rgba(p,0,1,1,1,.12);cairo_pattern_add_color_stop_rgba(p,1,1,1,1,0);
-      cairo_set_source(cr,p);cairo_rectangle(cr,0,0,s->width,12);cairo_fill(cr);cairo_pattern_destroy(p);
-      cairo_set_source_rgba(cr,1,1,1,.16);cairo_rectangle(cr,.5,.5,s->width-1,s->height-1);cairo_set_line_width(cr,1);cairo_stroke(cr);
+    int preset=s->mode==7?1:cfg_effect_preset(),radius=preset==2?(s->mode==0?16:24):(s->mode==0||s->mode==3||s->mode==7?0:10),inset=preset==2?(s->mode==0?2:3):0;
+    if(radius>s->height/2-inset)radius=s->height/2-inset;if(radius<0)radius=0;
+    prepare_material(s,preset,radius,inset);
+    cairo_save(cr);cairo_set_operator(cr,CAIRO_OPERATOR_SOURCE);cairo_set_source_rgba(cr,0,0,0,0);cairo_paint(cr);cairo_restore(cr);
+    cairo_set_source_rgba(cr,(rgb>>16&255)/255.,(rgb>>8&255)/255.,(rgb&255)/255.,s->opacity/100.);
+    if(!radius&&!inset){cairo_paint(cr);return;}
+    if(preset==2&&s->mode!=0){
+      cairo_set_source_rgba(cr,0,0,0,.20);material_shape(cr,inset,2*inset,s->width-2*inset,s->height-2*inset,radius);cairo_fill(cr);
+      cairo_set_source_rgba(cr,(rgb>>16&255)/255.,(rgb>>8&255)/255.,(rgb&255)/255.,s->opacity/100.);
     }
+    cairo_append_path(cr,s->material_path);cairo_save(cr);cairo_set_operator(cr,CAIRO_OPERATOR_SOURCE);cairo_fill_preserve(cr);cairo_restore(cr);cairo_clip(cr);
+    if(preset==2){cairo_set_source(cr,s->material_light);cairo_paint(cr);}
 }
 void sangui_shm_rect(uint64_t h, int32_t x, int32_t y, int32_t w, int32_t height, uint32_t rgb) {
     cairo_t *cr = host(h)->cr;
@@ -615,6 +654,9 @@ static struct damage frame_damage(const struct buffer *before,const struct buffe
 int32_t sangui_shm_present(uint64_t h) {
     struct host *s = host(h);
     if (!s->cr || !s->drawing) return -1;
+    if(s->material_preset==2&&s->material_rim&&s->material_path){
+      cairo_reset_clip(s->cr);cairo_new_path(s->cr);cairo_append_path(s->cr,s->material_path);cairo_set_source(s->cr,s->material_rim);cairo_set_line_width(s->cr,1.4);cairo_stroke(s->cr);
+    }
     cairo_status_t status = cairo_status(s->cr);
     cairo_destroy(s->cr); s->cr = NULL;
     struct buffer *b = s->drawing; s->drawing = NULL;
@@ -625,9 +667,19 @@ int32_t sangui_shm_present(uint64_t h) {
     bool animate=s->animating&&cfg_motion()&&!s->frame_callback;
     if(!d.w&&!animate)return 0;
     wl_surface_set_buffer_scale(s->surface,s->scale);
-    if(s->opacity==100&&(s->opaque_w!=s->width||s->opaque_h!=s->height)){
+    if(s->input_dirty){
+      if(s->material_radius||s->material_inset){
+        int inset=s->material_inset,r=s->material_radius,w=s->width-2*inset,height=s->height-2*inset;
+        struct wl_region*input=wl_compositor_create_region(s->compositor);
+        if(input){if(height>2*r)wl_region_add(input,inset,inset+r,w,height-2*r);
+          for(int y=0;y<r;y++){int dx=(int)ceil(r-sqrt(r*r-(r-y-.5)*(r-y-.5)));if(w>2*dx){wl_region_add(input,inset+dx,inset+y,w-2*dx,1);wl_region_add(input,inset+dx,inset+height-y-1,w-2*dx,1);}}
+          wl_surface_set_input_region(s->surface,input);wl_region_destroy(input);}
+      }else wl_surface_set_input_region(s->surface,NULL);
+      s->input_dirty=false;
+    }
+    if(s->opacity==100&&!s->material_radius&&!s->material_inset&&(s->opaque_w!=s->width||s->opaque_h!=s->height)){
       struct wl_region*r=wl_compositor_create_region(s->compositor);if(r){wl_region_add(r,0,0,s->width,s->height);wl_surface_set_opaque_region(s->surface,r);wl_region_destroy(r);s->opaque_w=s->width;s->opaque_h=s->height;}
-    }else if(s->opacity!=100&&s->opaque_w){wl_surface_set_opaque_region(s->surface,NULL);s->opaque_w=s->opaque_h=0;}
+    }else if((s->opacity!=100||s->material_radius||s->material_inset)&&s->opaque_w){wl_surface_set_opaque_region(s->surface,NULL);s->opaque_w=s->opaque_h=0;}
     if(d.w){
         wl_surface_attach(s->surface,b->wl,0,0);
         if(wl_proxy_get_version((struct wl_proxy*)s->surface)>=4)wl_surface_damage_buffer(s->surface,d.x,d.y,d.w,d.h);
@@ -1293,7 +1345,7 @@ int32_t sangui_shm_screenshot_event(uint64_t h,int32_t event){
  return mode&&screenshot_spawn(mode,s->screenshot_copy)==0?1:0;
 }
 
-void sangui_shm_header_rule(uint64_t h){struct host*s=host(h);ui_fill(s->cr,16,0,s->width-32,2,1,cfg_color(C_ACCENT));}
+void sangui_shm_header_rule(uint64_t h){struct host*s=host(h);if(cfg_effect_preset()!=2)ui_fill(s->cr,16,0,s->width-32,2,1,cfg_color(C_ACCENT));}
 int32_t sangui_shm_parse_int(const uint8_t*t,uint64_t n){if(!n||n>5)return 0;int v=0;for(uint64_t i=0;i<n;i++){if(t[i]<'0'||t[i]>'9')return 0;v=v*10+t[i]-'0';}return v;}
 
 void sangui_shm_tray_preview(void){tray_menu_preview();}

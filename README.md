@@ -246,7 +246,7 @@ Start, Quick Run and tray/context popups use Hyprland's [focus-grab protocol](ht
 
 ### Surface effects
 
-The default **Soft** material uses a 96% opaque background. **Opaque** is fully solid, and optional **Glass** uses a more translucent background with a subtle light edge; foreground controls, text and icons retain their own opacity. Settings → Effects changes the preset or individual surface opacity (65–100%). Selecting a preset resets individual overrides to its defaults. The screenshots/editor export remains opaque. These are native premultiplied ARGB shared-memory surfaces, not a GLSL shader pipeline or a fake screen blur.
+The default **Soft** material uses a 96% opaque background and modest 10px popup corners. **Opaque** is fully solid, and optional **Glass** uses a more translucent background, rounder outer corners, transparent margins and a specular rim; foreground controls, text and icons retain their own opacity. Settings → Effects changes the preset or individual surface opacity (65–100%). Selecting a preset resets individual overrides to its defaults. The screenshots/editor export remains opaque. These are native premultiplied ARGB shared-memory surfaces, not a GLSL shader pipeline or a fake screen blur.
 
 If you want true backdrop blur, enable it in your compositor (optional, Sangui never changes compositor configuration). Current [Hyprland Lua layer rules](https://wiki.hypr.land/configuring/core/rules/layer-rules/) can match Sangui's layer namespace:
 

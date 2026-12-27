@@ -78,6 +78,8 @@ int main(int argc,char**argv){
  s->mode=70;s->width=480;s->height=560;s->inside=true;
  sangui_shm_cursor_region(h,426,0,54,39,POINTER_HAND);s->px=450;s->py=18;assert(pointer_role(s)==POINTER_HAND);
  s->px=220;s->py=70;assert(pointer_role(s)==POINTER_DEFAULT);s->cursor_hit_count=0;
+ s->mode=71;s->width=540;s->height=680;s->inside=true;s->cursor_hit_count=0;sangui_shm_cursor_region(h,452,22,68,30,POINTER_HAND);
+ s->px=480;s->py=34;assert(pointer_role(s)==POINTER_HAND);s->pending=0;key_leave(s,NULL,0,NULL);assert(!(s->pending&CLOSED));
  s->mode=3;s->pending=0;key_leave(s,NULL,0,NULL);assert(!(s->pending&CLOSED));
  s->width=900;s->height=680;assert(settings_origin(s)==240&&settings_rows(s)==11);
  uint64_t fresh=sangui_shm_preview(900,680);assert(fresh);struct host*settings=host(fresh);sangui_shm_mode(fresh,3);settings->inside=true;

@@ -36,10 +36,10 @@ priv struct AgentState {
     can_list:bool, can_load:bool, can_resume:bool,
     status:str, reply:str, tool:str, permission_id:str, permission_allow:str,
     permission_deny:str, permission_detail:str, deadline:u64,
-    sessions:Vec<str>
+    sessions:Vec<str>,revision:u64
 }
 priv fn agent_state()->AgentState {
-    AgentState{phase:ACP_IDLE,next_id:1,pending_id:0,session:"",can_list:false,can_load:false,can_resume:false,status:"Not connected",reply:"",tool:"",permission_id:"",permission_allow:"",permission_deny:"",permission_detail:"",deadline:0,sessions:[]}
+    AgentState{phase:ACP_IDLE,next_id:1,pending_id:0,session:"",can_list:false,can_load:false,can_resume:false,status:"Not connected",reply:"",tool:"",permission_id:"",permission_allow:"",permission_deny:"",permission_detail:"",deadline:0,sessions:[],revision:0}
 }
 priv fn agent_quote(s:str)->str {std.json.encode(s)}
 priv fn agent_request(id:i32,method:str,params:str)->str {
@@ -82,7 +82,7 @@ priv fn agent_unquote(raw:str)->str {
 priv fn agent_string(h:u64,path:str)->str needs {AcpPipe} {agent_unquote(agent_raw(h,path))}
 priv fn agent_send(h:u64,msg:str)->bool needs {AcpPipe} {AcpPipe.send(h,std.bytes.of_str(msg))==0}
 priv fn agent_fail(move s:AgentState,msg:str)->AgentState {
-    s.phase=ACP_ERROR;s.status=msg.clone();s.permission_id="";s.permission_detail="";s.permission_allow="";s.permission_deny="";s.deadline=0;s
+    s.revision=s.revision+1;s.phase=ACP_ERROR;s.status=msg.clone();s.permission_id="";s.permission_detail="";s.permission_allow="";s.permission_deny="";s.deadline=0;s
 }
 priv fn agent_call(h:u64,move s:AgentState,method:str,params:str,phase:i32,now:u64)->AgentState needs {AcpPipe} {
     if !agent_send(h,agent_request(s.next_id,method,params)) {return agent_fail(move s,"Could not send ACP message")}
@@ -127,6 +127,7 @@ priv fn agent_append(a:str,b:str)->str {
     if result.len()>32768 {result[result.floor_char_boundary(result.len()-32768)..result.len()].clone()} else {result}
 }
 priv fn agent_receive(h:u64,move s:AgentState)->AgentState needs {AcpPipe} {
+    s.revision=s.revision+1
     let method=agent_string(h,"method")
     let id=agent_raw(h,"id")
     if method!="" {

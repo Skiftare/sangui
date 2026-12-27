@@ -27,6 +27,8 @@ int main(void){
  snapshot("[]","");assert(taskbar_count()==2&&taskbar_windows(0)==0&&ipc_task_index("0x10")==-1);
  snapshot("[{\"address\":\"0x22\",\"mapped\":true,\"class\":\"sangui.settings\",\"title\":\"Sangui Settings\"}]","0x22");
  int settings=taskbar_find("app:sangui.settings.desktop");assert(settings>=0&&!strcmp(taskbar_name(settings),"Sangui Settings"));
+ snapshot("[{\"address\":\"0x23\",\"mapped\":true,\"class\":\"sangui.agent-hub\",\"title\":\"Sangui Agent Hub\"}]","0x23");
+ int hub=taskbar_find("app:sangui.agent-hub.desktop");assert(hub>=0&&!strcmp(taskbar_name(hub),"Sangui Agent Hub"));
  taskbar_clear();cfg_close();ipc_close();
  char*config=g_build_filename(root,"sangui","config.ini",NULL),*dir=g_build_filename(root,"sangui",NULL);
  g_remove(a);g_remove(b);g_rmdir(apps);g_remove(config);g_rmdir(dir);g_rmdir(root);

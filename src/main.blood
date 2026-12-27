@@ -4,6 +4,8 @@ priv extern service ShmHost {
     fn start_code_pop(h:u64)->u64 = "sangui_shm_start_code_pop"
     fn breaker_spawn()->i32 = "sangui_shm_breaker_spawn"
     fn cursor_region(h:u64,x:i32,y:i32,w:i32,height:i32,role:i32) = "sangui_shm_cursor_region"
+    fn agent_poll(h:u64,proc:u64,timeout:i32)->i32 = "sangui_shm_agent_poll"
+    fn agent_entry(h:u64,text:[u8],x:i32,y:i32,w:i32,height:i32) = "sangui_shm_agent_entry"
     fn editor_button(h: u64, x: i32, y: i32, w: i32, height: i32, bg: u32) = "sangui_shm_editor_button"
     fn editor_load(p: [u8]) -> u64 = "sangui_shm_editor_load"
     fn editor_capture(mode: i32) -> u64 = "sangui_shm_editor_capture"
@@ -323,6 +325,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     defer ShmHost.cfg_close()
     refresh_palette()
     let args = std.os.args()
+    if args.len()==1&&args[0]=="agent-hub-window" {return run_agent_hub()}
     if args.len()==2&&args[0]=="--preview-agent-hub" {return preview_agent_hub(args[1],false)}
     if args.len()==2&&args[0]=="--preview-agent-permission" {return preview_agent_hub(args[1],true)}
     if args.len()==5&&args[0]=="--agent-hub-fixture" {return agent_fixture(args[1],args[2],args[3],args[4])}

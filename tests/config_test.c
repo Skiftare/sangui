@@ -23,6 +23,7 @@ int main(void){
   assert(cfg_shortcut_set("org.example.App.desktop",0,"Custom name")==0);
   assert(cfg_shortcut_set("org.example.App.desktop",3,"телега, ТЕЛЕГА, тг, messenger")==0);
   assert(cfg_shortcut_set("org.example.Other.desktop",3,"chat, другой")==0);
+  assert(!strcmp(cfg_module_name(M_AGENT_HUB),"agent-hub"));int hub_seen=0;for(int i=0;i<cfg_nmodules();i++)if(cfg_module(i)==M_AGENT_HUB)hub_seen++;assert(hub_seen==0);
   assert(!cfg_runner_provider_enabled("google")&&!cfg_runner_provider_enabled("chatgpt"));
   assert(cfg_set_runner_provider_enabled("chatgpt",1)==-1&&!cfg_runner_provider_enabled("chatgpt"));
   assert(cfg_set_runner_provider_enabled("google",0)==0&&!cfg_runner_provider_enabled("google"));

@@ -55,6 +55,7 @@ pub fn hover_wait_ms(token:u64,started:bool,deadline:u64,now:u64) -> i32 {
 }
 
 pub const CURSOR_HAND:i32 = 4
+pub const CURSOR_TEXT:i32 = 9
 pub const CURSOR_CROSSHAIR:i32 = 8
 
 pub const TRAY_CELL: i32 = 32

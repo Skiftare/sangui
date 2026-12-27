@@ -7,3 +7,16 @@ test "ACP JSON quotes literal prompt text and option IDs" {
     assert agent_choice("\"x\"","\"once\"") == "{\"jsonrpc\":\"2.0\",\"id\":\"x\",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"once\"}}}"
     assert agent_unquote("\"a\\nb\"")=="a\nb"
 }
+
+test "agent wait uses actual request deadlines and approval requires rendered current request" {
+    assert agent_poll_timeout(0,100)==-1
+    assert agent_poll_timeout(15000,1000)==14000
+    assert agent_poll_timeout(1000,1000)==0
+    let f=agent_form();let s=agent_state();s.permission_id="new";s.permission_allow="\"once\""
+    assert !agent_permission_rendered(f,s)
+    f.permission_visible=true;f.permission_rendered="old"
+    assert !agent_permission_rendered(f,s)
+    f.permission_rendered="new";assert agent_permission_rendered(f,s)
+    s.revision=1;assert !agent_permission_rendered(f,s);f.permission_revision=1;assert agent_permission_rendered(f,s)
+    f.permission_visible=false;assert !agent_permission_rendered(f,s)
+}

@@ -140,3 +140,9 @@ int32_t sangui_shm_acp_bookmark_load(int32_t preset,uint8_t*out,uint64_t cap){
 }
 int32_t sangui_shm_acp_bookmark_clear(void){int dir=bookmark_dir(false);if(dir<0)return -1;int r=unlinkat(dir,"agent-bookmark.json",0);int e=errno;close(dir);return r==0||e==ENOENT?0:-1;}
 int32_t sangui_shm_acp_wait(uint64_t h,int32_t timeout){struct acp_pipe*p=ptr(h);if(!p)return -1;struct pollfd f[2]={{p->rd,POLLIN,0},{p->wr,p->queued>p->sent?POLLOUT:0,0}};return poll(f,2,timeout);}
+
+int acp_poll_prepare(uint64_t h,struct pollfd out[2],int*timeout){
+ struct acp_pipe*p=ptr(h);if(!p)return 0;
+ if(p->eof||memchr(p->in,'\n',p->used))*timeout=0;
+ out[0]=(struct pollfd){p->rd,POLLIN,0};out[1]=(struct pollfd){p->wr,p->queued>p->sent?POLLOUT:0,0};return 2;
+}

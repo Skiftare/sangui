@@ -30,3 +30,5 @@ __pycache__/
 /search-test
 
 /taskbar-test
+
+/window-preview-test

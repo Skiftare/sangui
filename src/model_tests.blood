@@ -85,3 +85,11 @@ test "wallpaper palette chooses contrast-safe dark light and grayscale roles" {
     }
     assert hex6(0x00ff03)=="00ff03"
 }
+
+test "hover waits for a stable dwell and never polls continuously once started" {
+    assert hover_wait_ms(0,false,350,0)==1000
+    assert hover_wait_ms(1,false,350,100)==250
+    assert hover_wait_ms(1,false,350,349)==1
+    assert hover_wait_ms(1,false,350,350)==0
+    assert hover_wait_ms(1,true,350,350)==1000
+}

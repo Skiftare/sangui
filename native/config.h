@@ -67,6 +67,8 @@ int cfg_toggle_pin(const char*id);
 int cfg_order_pins(const char*const*ids,int n);
 int cfg_is_pin(const char*id);
 int cfg_valid_desktop_id(const char*id);
+int cfg_preview_delay(void);
+void cfg_cycle_preview_delay(void);
 char *cfg_shortcut_field(const char*id,int field);
 int cfg_shortcut_set(const char*id,int field,const char*value);
 int cfg_shortcut_hidden(const char*id);

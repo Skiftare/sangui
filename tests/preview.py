@@ -96,6 +96,7 @@ def main():
             assert any(tuple(rr[y][3*z:3*z+3])==accent for y in range(10,30) for z in range(x,x+24)), (n,x)
         render(["--preview-panel","800","1","42"],"many.png",(800,40))
         render(["--preview-surface","tray","2"],"tray2.png",(720,880))
+        render(["--preview-hover-fallback"],"hover-fallback.png",(300,72))
         # Controlled config must affect actual native rendering.
         root=Path(env["XDG_CONFIG_HOME"])/"sangui";root.mkdir(parents=True)
         (root/"config.ini").write_text("[appearance]\ntheme=Paper\n[panel]\nmodules=start;clock;settings;\n[folders]\nWork=Telegram.desktop;\n")

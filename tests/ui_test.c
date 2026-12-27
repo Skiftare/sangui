@@ -41,6 +41,13 @@ int main(void){
  uint32_t px=((uint32_t*)alpha->pixels)[alpha->stride/4*10+60];assert((px>>24)>=244&&(px>>24)<=245);assert((px>>16&255)>=30&&(px>>16&255)<=31);
  cfg_cycle_effect_preset();assert(cfg_surface_opacity(1)==100);
  assert(sangui_shm_begin(h)==1);sangui_shm_fill(h,0x204060);alpha=s->drawing;assert(sangui_shm_present(h)==0);assert(((uint32_t*)alpha->pixels)[alpha->stride/4*10+60]==0xff204060);
+ s->mode=0;s->inside=true;s->pointer_pressed=false;ipc_preview_count(2);taskbar_preview_separate();
+ s->task_hit_count=1;s->task_hits[0].x=100;s->task_hits[0].w=40;snprintf(s->task_hits[0].key,sizeof s->task_hits[0].key,"%s",taskbar_key(0));s->px=110;
+ uint64_t token=sangui_shm_hover_identity(h);assert(token&&sangui_shm_hover_identity(h)==token);
+ g_unsetenv("HYPRLAND_INSTANCE_SIGNATURE");assert(sangui_shm_hover_step(h,token)==1&&sangui_shm_hover_height()==72);
+ s->pointer_pressed=true;snprintf(s->hover_block,sizeof s->hover_block,"%s",s->task_hits[0].key);assert(!sangui_shm_hover_identity(h));s->pointer_pressed=false;
+ assert(!sangui_shm_hover_identity(h));s->inside=false;assert(!sangui_shm_hover_identity(h));s->inside=true;
+ assert(sangui_shm_hover_identity(h)!=token);sangui_shm_hover_cancel();taskbar_clear();ipc_close();
  sangui_shm_close(h);cfg_close();
  char*dir=g_build_filename(root,"sangui",NULL),*path=g_build_filename(dir,"config.ini",NULL);g_remove(path);g_rmdir(dir);g_rmdir(root);g_free(path);g_free(dir);g_free(root);
  puts("PASS: actual hover selects without click, stable-region motion stays idle, settings entry, bounded animation/reduced-motion");

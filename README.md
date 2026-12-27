@@ -110,6 +110,7 @@ settings=96
 tray=96
 
 [taskbar]
+preview_delay=350
 pins=org.telegram.desktop.desktop;firefox.desktop;
 
 [folders]
@@ -168,7 +169,7 @@ cc tests/ipc_test.c -ljson-c -o ipc-test && ./ipc-test
 cc tests/control_test.c -o control-test && ./control-test
 cc tests/config_test.c native/config.c $(pkg-config --cflags --libs glib-2.0) -o config-test && ./config-test
 cc tests/tray_test.c native/icons.c native/config.c $(pkg-config --cflags --libs gio-unix-2.0 gio-2.0 glib-2.0 gobject-2.0 cairo gdk-pixbuf-2.0) -o tray-test && ./tray-test
-cc tests/ui_test.c native/{ipc,control,config,icons,tray,screenshot,editor,ui,search,taskbar,focus_grab,wallpaper,wlr-layer-shell-unstable-v1-protocol,xdg-shell-protocol}.c $(pkg-config --cflags --libs wayland-client cairo xkbcommon gio-unix-2.0 json-c gdk-pixbuf-2.0) -lm -o ui-test && ./ui-test
+cc tests/ui_test.c native/{ipc,control,config,icons,tray,screenshot,editor,ui,search,taskbar,focus_grab,wallpaper,window_preview,wlr-layer-shell-unstable-v1-protocol,xdg-shell-protocol}.c $(pkg-config --cflags --libs wayland-client cairo xkbcommon gio-unix-2.0 json-c gdk-pixbuf-2.0) -lm -o ui-test && ./ui-test
 python3 tests/mock_wayland.py ./sangui
 ```
 
@@ -293,3 +294,7 @@ Active/inactive borders and shadow colors use [documented Hyprland keys](https:/
 ./sangui --preview-wallpaper-settings wallpaper-settings.png
 python3 tests/wallpaper.py ./sangui
 ```
+
+### Window hover previews
+
+Hover a task for 350 ms by default. Change the preview delay in Settings → Appearance or set `[taskbar] preview_delay=350` (100–1000 ms). Sangui requests a single window frame only if Hyprland advertises both [toplevel-export v2](https://github.com/hyprwm/hyprland-protocols/blob/main/protocols/hyprland-toplevel-export-v1.xml) and [full 64-bit toplevel mapping](https://github.com/hyprwm/hyprland-protocols/blob/main/protocols/hyprland-toplevel-mapping-v1.xml) with wlr-foreign-toplevel handles. The complete window address must match, not its truncated low bits. Capture uses a private, bounded shm buffer on a separate connection, with a 500 ms deadline. It does not record, save, send or continuously refresh screenshots. The scaled thumbnail is discarded on hover leave/click or target change. Unsupported protocol/format, timeout, or idle pinned launcher uses the clearly labeled title/icon tooltip instead. The preview popup has no keyboard focus or input region. Actual compositor capture and tooltip placement have not been live-tested in the development sandbox.

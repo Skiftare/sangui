@@ -27,6 +27,15 @@ priv extern service ShmHost {
     fn menu(height: i32, mode: i32) -> u64 = "sangui_shm_menu"
     fn menu_at(parent: u64, height: i32, mode: i32, x: i32, width: i32) -> u64 = "sangui_shm_menu_at"
     fn popup_center(h: u64, mode: i32) -> i32 = "sangui_shm_popup_center"
+    fn now_ms() -> u64 = "sangui_shm_now_ms"
+    fn hover_delay() -> i32 = "sangui_shm_hover_delay"
+    fn hover_identity(h:u64) -> u64 = "sangui_shm_hover_identity"
+    fn hover_cancel() = "sangui_shm_hover_cancel"
+    fn hover_reap() = "sangui_shm_hover_reap"
+    fn hover_step(h:u64,token:u64) -> i32 = "sangui_shm_hover_step"
+    fn hover_height() -> i32 = "sangui_shm_hover_height"
+    fn task_preview(h:u64) = "sangui_shm_task_preview"
+    fn preview_hover_fixture(h:u64) = "sangui_shm_preview_hover_fixture"
     fn task_menu(h: u64) = "sangui_shm_task_menu"
     fn task_menu_event(h: u64, event: i32) -> i32 = "sangui_shm_task_menu_event"
     fn ctl_open() -> i32 = "sangui_shm_ctl_open"
@@ -85,7 +94,7 @@ priv extern service ShmHost {
     fn save(h: u64, path: [u8]) -> i32 = "sangui_shm_save"
     fn open(height: i32) -> u64 = "sangui_shm_open"
     fn close(h: u64) = "sangui_shm_close"
-    fn wait(h: u64, menu: u64, settings: u64, wallpaper:u64, timeout: i32) = "sangui_shm_wait"
+    fn wait(h: u64, menu: u64, settings: u64, wallpaper:u64, tooltip:u64, timeout: i32) = "sangui_shm_wait"
     fn poll(h: u64, timeout: i32) -> i32 = "sangui_shm_poll"
     fn width(h: u64) -> i32 = "sangui_shm_width"
     fn height(h: u64) -> i32 = "sangui_shm_height"
@@ -164,14 +173,15 @@ priv fn draw_menu(h: u64, mode: i32) -> i32 needs { ShmHost } {
     else if mode == 5 { ShmHost.screenshot_menu(h) }
     else if mode == 6 { ShmHost.tray_overflow(h) }
     else if mode == 8 { ShmHost.task_menu(h) }
+    else if mode == 10 { ShmHost.task_preview(h) }
     else { ShmHost.apps(h) }
     if ShmHost.present(h) < 0 { return -1 }
     1
 }
 
 priv fn open_popup(h: u64, mode: i32) -> u64 needs { ShmHost } {
-    let width: i32 = if mode == 1 { 620 } else if mode == 3 { 600 } else if mode == 4 || mode == 5 { 360 } else if mode == 8 { 300 } else { 440 }
-    let height: i32 = if mode == 2 { 500 } else if mode == 4 { 440 } else if mode == 5 { 240 } else if mode == 6 { 520 } else if mode == 8 { 232 } else { 620 }
+    let width: i32 = if mode == 1 { 620 } else if mode == 3 { 600 } else if mode == 4 || mode == 5 { 360 } else if mode == 8 || mode == 10 { 300 } else { 440 }
+    let height: i32 = if mode == 2 { 500 } else if mode == 4 { 440 } else if mode == 5 { 240 } else if mode == 6 { 520 } else if mode == 8 { 232 } else if mode == 10 { ShmHost.hover_height() } else { 620 }
     if ShmHost.width(h) <= 0 { return ShmHost.menu(height, mode) }
     let placement = fit_popup(ShmHost.width(h), width, ShmHost.popup_center(h, mode))
     ShmHost.menu_at(h, height, mode, placement.x, placement.width)
@@ -190,6 +200,17 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost }
     defer ShmHost.cfg_close()
     refresh_palette()
     let args = std.os.args()
+    if args.len()==2 && args[0]=="--preview-hover-fallback" {
+        let p=ShmHost.preview(300,72)
+        if p==0 { return 2u8 }
+        defer ShmHost.close(p)
+        ShmHost.mode(p,10)
+        ShmHost.ipc_preview()
+        ShmHost.preview_hover_fixture(p)
+        defer ShmHost.ipc_close()
+        if draw_menu(p,10)!=1||ShmHost.save(p,std.bytes.of_str(args[1]))!=0 { return 2u8 }
+        return 0u8
+    }
     if args.len()==3 && args[0]=="--preview-taskbar" {
         let scale=ShmHost.parse_int(std.bytes.of_str(args[1]))
         let p=ShmHost.preview_scaled(1280,BAR_HEIGHT,scale)
@@ -379,6 +400,11 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost }
     let wall_dirty=wallpaper!=0
     let menu = 0u64
     let settings = 0u64
+    let tooltip=0u64
+    let hover_token=0u64
+    let hover_deadline=0u64
+    let hover_started=false
+    let tooltip_dirty=false
     let mode = 1
     let menu_dirty = false
     let settings_dirty = false
@@ -394,7 +420,11 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost }
             // A configure or a buffer-release event requests the next paint.
             dirty = false
         }
-        ShmHost.wait(h, menu, settings, wallpaper, if (menu != 0 && menu_dirty) || (settings != 0 && settings_dirty) || (wallpaper!=0&&wall_dirty) { 0 } else { 1000 })
+        ShmHost.hover_reap()
+        let now_ms=ShmHost.now_ms()
+        let timeout=if (menu!=0&&menu_dirty)||(settings!=0&&settings_dirty)||(wallpaper!=0&&wall_dirty)||(tooltip!=0&&tooltip_dirty) { 0 }
+            else { hover_wait_ms(hover_token,hover_started,hover_deadline,now_ms) }
+        ShmHost.wait(h,menu,settings,wallpaper,tooltip,timeout)
         let event = ShmHost.poll(h, 0)
         if (event & 1) != 0 { break }
         let control = ShmHost.ctl_next()
@@ -479,6 +509,30 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost }
                 else if (we&2)!=0 { wall_dirty=true }
             }
         }
+        let token=if menu==0 { ShmHost.hover_identity(h) } else { 0u64 }
+        if token!=hover_token {
+            if tooltip!=0 { ShmHost.close(tooltip);tooltip=0u64 }
+            ShmHost.hover_cancel()
+            hover_token=token;hover_deadline=ShmHost.now_ms()+ShmHost.hover_delay().to_u64();hover_started=false
+        }
+        if hover_token!=0&&tooltip==0&&ShmHost.now_ms()>=hover_deadline {
+            hover_started=true
+            if ShmHost.hover_step(h,hover_token)>0 {
+                tooltip=open_popup(h,10);tooltip_dirty=true
+                if tooltip==0 { ShmHost.hover_cancel();hover_deadline=ShmHost.now_ms()+1000000 }
+            }
+        }
+        if tooltip!=0 {
+            if tooltip_dirty {
+                if draw_menu(tooltip,10)<0 { ShmHost.close(tooltip);tooltip=0u64 }
+                tooltip_dirty=false
+            }
+            if tooltip!=0 {
+                let te=ShmHost.poll(tooltip,0)
+                if (te&1)!=0 { ShmHost.close(tooltip);tooltip=0u64;ShmHost.hover_cancel();hover_deadline=ShmHost.now_ms()+1000000 }
+                else if (te&2)!=0 { tooltip_dirty=true }
+            }
+        }
         if (event & 2) != 0 { dirty = true }
         let now = current_time()
         if now != clock { clock = move now; dirty = true }
@@ -486,6 +540,8 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost }
     if menu != 0 { ShmHost.close(menu) }
     if settings != 0 { ShmHost.close(settings) }
     if wallpaper != 0 { ShmHost.close(wallpaper) }
+    if tooltip != 0 { ShmHost.close(tooltip) }
+    ShmHost.hover_cancel()
     0u8
 }
 

@@ -48,3 +48,8 @@ pub fn fit_popup(panel_width: i32, popup_width: i32, center: i32) -> PopupPlacem
     let x = std.num.max(margin, std.num.min(center - width / 2, panel_width - margin - width))
     PopupPlacement { x: x, width: width }
 }
+
+pub fn hover_wait_ms(token:u64,started:bool,deadline:u64,now:u64) -> i32 {
+    if token==0||started { return 1000 }
+    if deadline<=now { 0 } else { std.num.min(1000u64,deadline-now).to_i32() }
+}

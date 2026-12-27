@@ -277,3 +277,9 @@ int cfg_write_theme_export(const char*legacy,const char*lua){
    rc=first&&second?0:-1;g_free(a);g_free(b);
  }g_free(dir);return rc;
 }
+
+int cfg_preview_delay(void){
+ if(!g_key_file_has_key(key,"taskbar","preview_delay",NULL))return 350;
+ int value=g_key_file_get_integer(key,"taskbar","preview_delay",NULL);return value>=100&&value<=1000?value:350;
+}
+void cfg_cycle_preview_delay(void){int value=cfg_preview_delay()+50;if(value>650)value=250;g_key_file_set_integer(key,"taskbar","preview_delay",value);cfg_save();}

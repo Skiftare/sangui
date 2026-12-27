@@ -174,3 +174,37 @@ priv fn runner_provider_pack_argv(argv:Vec<str>)->Vec<u8> {
     }
     out
 }
+
+priv fn resolve_runner_provider(h:u64)->Option<RunnerProviderResult> needs {ShmHost} {
+    let raw:[u8;256]=[0;256]
+    let n=ShmHost.provider_raw(h,mut raw)
+    if n<=0 {return .None}
+    let text=std.text.from_utf8_lossy(raw[0..n.to_u64()])
+    if text.starts_with(">")||!(text.contains(" ")||text.starts_with(":")) {return .None}
+    let manifest=Vec.filled<u8>(16384,0)
+    let size=ShmHost.provider_manifest(mut manifest.view_of_mut())
+    let registry=runner_provider_registry(std.text.from_utf8_lossy(manifest.view_of()[0..size.to_u64()]))
+    if runner_provider_query(registry,text) is .Some(result) {
+        if ShmHost.provider_enabled(std.bytes.of_str(result.id))!=0 {return .Some(result)}
+    }
+    .None
+}
+priv fn show_runner_provider(h:u64)->bool needs {ShmHost} {
+    if resolve_runner_provider(h) is .Some(result) {
+        return ShmHost.provider_set(h,std.bytes.of_str(result.id),std.bytes.of_str(result.label))!=0
+    }
+    false
+}
+priv fn run_provider_action(h:u64)->i32 needs {ShmHost} {
+    let selected:[u8;33]=[0;33]
+    let n=ShmHost.provider_id(h,mut selected)
+    if n<=0 {return 0}
+    let id=std.text.from_utf8_lossy(selected[0..n.to_u64()])
+    if resolve_runner_provider(h) is .Some(result) {
+        if id==result.id {
+            let argv=runner_provider_pack_argv(result.argv)
+            if argv.len()>0&&ShmHost.provider_dispatch(h,argv.view_of(),std.bytes.of_str(result.clipboard))==0 {return 1}
+        }
+    }
+    0
+}

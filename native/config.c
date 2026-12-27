@@ -453,5 +453,5 @@ int cfg_set_screenshot_directory(const char*path){
 
 static bool provider_id_ok(const char*id){return id&&*id&&strlen(id)<=32&&strspn(id,"abcdefghijklmnopqrstuvwxyz0123456789_-")==strlen(id);}
 const char*cfg_runner_manifest(void){return runner_manifest?runner_manifest:"";}
-int cfg_runner_provider_enabled(const char*id){if(!provider_id_ok(id))return 0;GError*err=NULL;int n=g_key_file_get_boolean(key,"runner-providers",id,&err);if(err){g_error_free(err);return 1;}return n;}
+int cfg_runner_provider_enabled(const char*id){if(!provider_id_ok(id))return 0;GError*err=NULL;int n=g_key_file_get_boolean(key,"runner-providers",id,&err);if(err){g_error_free(err);return 0;}return n;}
 int cfg_set_runner_provider_enabled(const char*id,int enabled){if(!provider_id_ok(id))return -1;g_key_file_set_boolean(key,"runner-providers",id,enabled!=0);return cfg_save();}

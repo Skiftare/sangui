@@ -71,6 +71,7 @@ priv fn rank_search(q:SearchQuery,name:str,desktop_id:str)->i32 {
 priv fn refresh_app_catalog(h:u64) needs {ShmHost} {
     let count=ShmHost.catalog_prepare(h)
     if count<0 {return}
+    if show_runner_provider(h) {ShmHost.catalog_commit(h,[]);return}
     let buf=Vec.filled<u8>(1024,0)
     let query_len=ShmHost.catalog_query(h,mut buf.view_of_mut())
     let q=make_search_query(std.text.from_utf8_lossy(buf.view_of()[0..query_len.to_u64()]))

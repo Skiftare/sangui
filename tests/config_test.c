@@ -23,7 +23,9 @@ int main(void){
   assert(cfg_shortcut_set("org.example.App.desktop",0,"Custom name")==0);
   assert(cfg_shortcut_set("org.example.App.desktop",3,"телега, ТЕЛЕГА, тг, messenger")==0);
   assert(cfg_shortcut_set("org.example.Other.desktop",3,"chat, другой")==0);
-  assert(cfg_set_runner_provider_enabled("google",0)==0&&!cfg_runner_provider_enabled("google")&&cfg_runner_provider_enabled("chatgpt"));
+  assert(!cfg_runner_provider_enabled("google")&&!cfg_runner_provider_enabled("chatgpt"));
+  assert(cfg_set_runner_provider_enabled("chatgpt",1)==0&&cfg_runner_provider_enabled("chatgpt"));
+  assert(cfg_set_runner_provider_enabled("google",0)==0&&!cfg_runner_provider_enabled("google"));
   assert(cfg_shortcut_set("org.example.App.desktop",2,"\"unfinished")==-1);
   assert(cfg_shortcut_hide("org.example.App.desktop",1)==0);
   cfg_close();cfg_load();

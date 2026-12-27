@@ -146,6 +146,13 @@ priv extern service ShmHost {
     fn catalog_prepare(h:u64)->i32 = "sangui_shm_catalog_prepare"
     fn catalog_query(h:u64,mut out:[u8])->i32 = "sangui_shm_catalog_query"
     fn catalog_record(h:u64,i:i32,mut out:[u8])->u32 = "sangui_shm_catalog_record"
+    fn provider_raw(h:u64,mut out:[u8])->i32 = "sangui_shm_provider_raw"
+    fn provider_manifest(mut out:[u8])->i32 = "sangui_shm_provider_manifest"
+    fn provider_enabled(id:[u8])->i32 = "sangui_shm_provider_enabled"
+    fn provider_set(h:u64,id:[u8],label:[u8])->i32 = "sangui_shm_provider_set"
+    fn provider_id(h:u64,mut out:[u8])->i32 = "sangui_shm_provider_id"
+    fn provider_dispatch(h:u64,args:[u8],clipboard:[u8])->i32 = "sangui_shm_provider_dispatch"
+    fn provider_fixture_click(h:u64)->i32 = "sangui_shm_provider_fixture_click"
     fn catalog_aliases(h:u64,i:i32,mut out:[u8])->i32 = "sangui_shm_catalog_aliases"
     fn catalog_token_get(h:u64,i:i32,mut out:[u8])->i32 = "sangui_shm_catalog_token_get"
     fn catalog_token_set(h:u64,i:i32,tokens:[u8]) = "sangui_shm_catalog_token_set"
@@ -396,10 +403,16 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         }
         if ShmHost.save(p,std.bytes.of_str(args[3]))!=0 {return 2u8};return 0u8
     }
-    if args.len()==2&&args[0]=="--search-fixture" {
+    if args.len()==2&&(args[0]=="--search-fixture"||args[0]=="--provider-action-fixture") {
         let h=ShmHost.preview(580,362);if h==0 {return 2u8};defer ShmHost.close(h)
         ShmHost.mode(h,2);ShmHost.query(h,std.bytes.of_str(args[1]));refresh_app_catalog(h)
+        if args[0]=="--provider-action-fixture" {return if ShmHost.provider_fixture_click(h)==4&&run_provider_action(h)==1 {0u8} else {2u8}}
         let out:[u8;512]=[0;512];let i=0i32
+        let pn=ShmHost.provider_id(h,mut out)
+        if pn>0 {
+            let line="provider:${std.text.from_utf8_lossy(out[0..pn.to_u64()])}\n"
+            try {std.sys.Stdio.write_out(std.bytes.of_str(line))?} catch {std.sys.IoError {..}=>return 2u8};return 0u8
+        }
         while i<512 {
             let n=ShmHost.catalog_result(h,i,mut out);if n<0 {break}
             let line="${std.text.from_utf8_lossy(out[0..n.to_u64()])}\n"
@@ -771,6 +784,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                     else if mode == 6 { ShmHost.tray_overflow_event(menu, me) }
                     else if mode == 8 { ShmHost.task_menu_event(menu, me) }
                     else { ShmHost.menu_event(menu, me) }
+                if mode==2&&outcome==4 {outcome=run_provider_action(menu);menu_dirty=true}
                 if (me & 1) != 0 || (outcome == 1 && mode != 3) {
                     if mode == 4 { ShmHost.tray_menu_close() }
                     ShmHost.close(menu); menu = 0u64; dirty = true

@@ -1,11 +1,8 @@
 # Quick Run provider contract
 
-This is a tested provider core; the Quick Run UI is not connected yet. Providers are Blood data and pure query functions. They make no network
-requests, discover no executable scripts, and keep no query history. The UI
-owns app/command search and platform activation.
+Google and ChatGPT are optional Quick Run actions, both off by default. Enable them in Settings → Plugins. Type `g <query>` or `gpt <prompt>` and explicitly select the row or press Enter. No website opens during typing, selection changes or preview rendering. The provider model is Blood; the native adapter only executes validated argv and, for ChatGPT, copies the prompt before opening the website.
 
-- Call `runner_provider_registry(manifest)` when loading a user-controlled
-  registry, not for each keypress. Passing an empty string loads built-ins.
+- The bounded registry is resolved against the current raw query and configuration. Passing an empty manifest loads the built-in definitions, which still require explicit opt-in.
 - Call `runner_provider_query(registry, raw_text)` before folding or
   transliterating app search. If it returns None, continue the existing
   app/command search. Literal prefixes are lowercase and require a space for
@@ -21,7 +18,7 @@ owns app/command search and platform activation.
   optionally provides bounded NUL-delimited arguments for a length-aware
   FFI transport (empty result means invalid). Native side must validate the
   span, final NUL and argument count, then build argv with NULL terminator.
-  Only use this transport after explicit selection.
+  Only use this transport after explicit selection. The clipboard adapter uses a private memfd, no prompt in process arguments, and a two-second bounded wait; if copying fails, no browser opens.
 - Google opens an HTTPS search URL with the explicitly selected query
   encoded as UTF-8. ChatGPT uses the normal website URL and an explicit
   "Copy prompt and open ChatGPT" action: after activation, the adapter
@@ -33,7 +30,7 @@ owns app/command search and platform activation.
 
 ## Local registry format
 
-The shell reads a user-edited local UTF-8 `$XDG_CONFIG_HOME/sangui/runner-providers.tsv` manifest and passes its content to the registry. Provider IDs can be disabled independently with booleans in `[runner-providers]`; graphical integration is a later checkpoint. This format never fetches external manifests or runs
+The shell reads a user-edited local UTF-8 `$XDG_CONFIG_HOME/sangui/runner-providers.tsv` manifest and passes its content to the registry. Provider IDs can be disabled independently with booleans in `[runner-providers]`; the two built-in providers also have graphical toggles. All provider IDs default to false unless explicitly enabled. This format never fetches external manifests or runs
 plugin installers. No script is executed at load time. Use one tab-separated
 record per line. Blank/invalid lines are ignored, duplicate IDs and prefixes
 keep the earlier valid definition, and limits are 16 KiB manifest, 32 total
@@ -54,4 +51,4 @@ expansion; common shells and privilege launchers are rejected. Local actions
 run with the user's own privileges, so only register commands the user trusts
 (including their configured arguments). This is not a process sandbox.
 
-The Blood tests use a mock argv adapter; no tests launch a process or website.
+Blood tests use a pure mock argv adapter; `tests/runner_providers.py` additionally runs the actual native activation path with temporary fake `xdg-open` and `wl-copy` executables. No website or real clipboard is used.

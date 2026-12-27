@@ -92,6 +92,9 @@ int main(int argc,char**argv){
  c->click_y=372+4+2*28+10;assert(sangui_shm_settings_event(controls,CLICK)==1&&cfg_runner_position()==RUNNER_TOP);
  c->click_y=350;sangui_shm_settings_event(controls,CLICK);assert(c->setting_dropdown==SET_RUNNER);c->click_x=100;c->click_y=80;sangui_shm_settings_event(controls,CLICK);assert(!c->setting_dropdown&&cfg_runner_position()==RUNNER_TOP);
  c->click_x=730;c->click_y=402;sangui_shm_settings_event(controls,CLICK);assert(c->setting_edit==SET_PADDING);strcpy(c->edit_value,"999");c->keycode=1;assert(sangui_shm_settings_event(controls,KEY)==1&&cfg_padding()==24&&!c->setting_edit);c->setting_visual=false;
+ c->settings_tab=5;c->settings_scroll=0;c->click_x=settings_origin(c)+40;c->click_y=182;c->click_button=0x110;
+ assert(!cfg_runner_provider_enabled("google"));assert(sangui_shm_settings_event(controls,CLICK)==1&&cfg_runner_provider_enabled("google"));
+ assert(sangui_shm_settings_event(controls,CLICK)==1&&!cfg_runner_provider_enabled("google"));
  cfg_set_padding(4);cfg_set_runner_position(RUNNER_CENTER);
  c->settings_tab=6;assert(sangui_shm_begin(controls)==1);sangui_shm_fill(controls,cfg_color(C_BG));sangui_shm_setting_begin(controls);sangui_shm_setting_draw(controls,SET_OPACITY_PANEL,SETTING_SLIDER,1,544,220,260,32);assert(sangui_shm_present(controls)==0);
  char*config_path=g_build_filename(root,"sangui","config.ini",NULL),*old_file=NULL,*during=NULL,*after_file=NULL;assert(g_file_get_contents(config_path,&old_file,NULL,NULL));

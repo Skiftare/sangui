@@ -130,9 +130,15 @@ static bool profile_avatar_path_valid(const char *path){
 }
 static bool profile_dims(unsigned w,unsigned h){return w&&h&&w<=2048&&h<=2048;}
 static unsigned profile_u32(const unsigned char *p){return ((unsigned)p[0]<<24)|((unsigned)p[1]<<16)|((unsigned)p[2]<<8)|p[3];}
-static bool profile_image_valid(const unsigned char*p,size_t n){
- if(n>=33&&!memcmp(p,"\x89PNG\r\n\x1a\n",8)&&profile_u32(p+8)==13&&!memcmp(p+12,"IHDR",4))
-   return profile_dims(profile_u32(p+16),profile_u32(p+20));
+static bool image_header_dimensions(const unsigned char*p,size_t n,unsigned*w,unsigned*h,bool webp){
+ if(n>=33&&!memcmp(p,"\x89PNG\r\n\x1a\n",8)&&profile_u32(p+8)==13&&!memcmp(p+12,"IHDR",4)){
+   *w=profile_u32(p+16);*h=profile_u32(p+20);return true;}
+ if(webp&&n>=30&&!memcmp(p,"RIFF",4)&&!memcmp(p+8,"WEBP",4)){
+   if(!memcmp(p+12,"VP8X",4)){*w=1+p[24]+((unsigned)p[25]<<8)+((unsigned)p[26]<<16);*h=1+p[27]+((unsigned)p[28]<<8)+((unsigned)p[29]<<16);return true;}
+   if(!memcmp(p+12,"VP8L",4)&&p[20]==0x2f){*w=1+p[21]+((unsigned)(p[22]&63)<<8);*h=1+(p[22]>>6)+((unsigned)p[23]<<2)+((unsigned)(p[24]&15)<<10);return true;}
+   if(!memcmp(p+12,"VP8 ",4)&&p[23]==0x9d&&p[24]==1&&p[25]==0x2a){*w=(p[26]|((unsigned)p[27]<<8))&0x3fff;*h=(p[28]|((unsigned)p[29]<<8))&0x3fff;return true;}
+   return false;
+ }
  if(n<4||p[0]!=255||p[1]!=216)return false;
  size_t at=2;
  while(at+3<n){
@@ -141,10 +147,23 @@ static bool profile_image_valid(const unsigned char*p,size_t n){
    if(marker==1||(marker>=208&&marker<=215))continue;
    if(at+2>n)return false;size_t len=((size_t)p[at]<<8)|p[at+1];if(len<2||len>n-at)return false;
    if((marker>=192&&marker<=195)||(marker>=197&&marker<=199)||(marker>=201&&marker<=203)||(marker>=205&&marker<=207)){
-      if(len<8)return false;return profile_dims(((unsigned)p[at+5]<<8)|p[at+6],((unsigned)p[at+3]<<8)|p[at+4]);
+      if(len<8)return false;*w=((unsigned)p[at+5]<<8)|p[at+6];*h=((unsigned)p[at+3]<<8)|p[at+4];return true;
    }at+=len;
  }
  return false;
+}
+static bool profile_image_valid(const unsigned char*p,size_t n){
+ unsigned w=0,h=0;return image_header_dimensions(p,n,&w,&h,false)&&profile_dims(w,h);
+}
+static bool selected_image_valid(const char*path){
+ if(!path||!*path||strlen(path)>4095||!g_path_is_absolute(path)||!g_utf8_validate(path,-1,NULL))return false;
+ for(const char*p=path;*p;p=g_utf8_next_char(p))if(g_unichar_iscntrl(g_utf8_get_char(p)))return false;
+ int fd=open(path,O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);if(fd<0)return false;struct stat st;
+ if(fstat(fd,&st)||!S_ISREG(st.st_mode)||st.st_size<=0||st.st_size>64*1024*1024){close(fd);return false;}
+ size_t len=MIN((size_t)st.st_size,256*1024u),at=0;unsigned char*data=g_try_malloc(len);if(!data){close(fd);return false;}
+ while(at<len){ssize_t n=read(fd,data+at,len-at);if(n<0&&errno==EINTR)continue;if(n<=0)break;at+=(size_t)n;}close(fd);
+ unsigned w=0,h=0;bool ok=at==len&&image_header_dimensions(data,len,&w,&h,true)&&w&&h&&w<=16384&&h<=16384&&(uint64_t)w*h<=16777216;
+ g_free(data);return ok;
 }
 static unsigned char *profile_avatar_read(const char*path,gsize *out){
  if(out)*out=0;if(!profile_avatar_path_valid(path))return NULL;
@@ -185,6 +204,14 @@ int cfg_set_profile_avatar(const char*path){
 int cfg_set_profile_greeting(int enabled){
  if(!key||(enabled!=0&&enabled!=1))return -1;bool had=g_key_file_has_key(key,"profile","lock_greeting",NULL),old=cfg_profile_greeting();
  g_key_file_set_boolean(key,"profile","lock_greeting",enabled);int r=cfg_save();if(r){if(had)g_key_file_set_boolean(key,"profile","lock_greeting",old);else g_key_file_remove_key(key,"profile","lock_greeting",NULL);}return r;
+}
+int cfg_file_picker_provider(void){
+ char*p=key?g_key_file_get_string(key,"file-picker","provider",NULL):NULL;int native=p&&!strcmp(p,"sangui");g_free(p);return native;
+}
+int cfg_set_file_picker_provider(int provider){
+ if(!key||(provider!=0&&provider!=1))return -1;char*old=g_key_file_get_string(key,"file-picker","provider",NULL);
+ g_key_file_set_string(key,"file-picker","provider",provider?"sangui":"portal");int r=cfg_save();
+ if(r){if(old)g_key_file_set_string(key,"file-picker","provider",old);else g_key_file_remove_key(key,"file-picker","provider",NULL);}g_free(old);return r;
 }
 int cfg_clock_date(void){return !g_key_file_has_key(key,"clock","show_date",NULL)||g_key_file_get_boolean(key,"clock","show_date",NULL);}
 int cfg_clock_date_format(void){int v=g_key_file_get_integer(key,"clock","date_format",NULL);return v>=0&&v<=2?v:0;}
@@ -233,6 +260,13 @@ char*cfg_background_path(void){
 }
 int cfg_set_background(int i){
  if(i<0||i>=cfg_bg_count())return -1;g_free(background);background=g_strdup(cfg_bg_at(i));return cfg_save();
+}
+int cfg_set_background_path(const char*path){
+ if(!key||!backgrounds||!selected_image_valid(path))return -1;
+ char*old=background; background=g_strdup(path);int r=cfg_save();
+ if(r){g_free(background);background=old;return r;}g_free(old);
+ bool found=false;for(guint i=0;i<backgrounds->len;i++)if(!strcmp(path,g_ptr_array_index(backgrounds,i)))found=true;
+ if(!found){if(backgrounds->len>=65)g_ptr_array_remove_index(backgrounds,backgrounds->len-1);g_ptr_array_add(backgrounds,g_strdup(path));}return 0;
 }
 void cfg_next_bg(void){int n=cfg_bg_count();if(n)cfg_set_background((cfg_bg_index()+1)%n);}
 const char*cfg_plugin_label(int id){return id>=M_PLUGIN&&id<M_PLUGIN+np?plugins[id-M_PLUGIN].label:"";}
@@ -457,6 +491,14 @@ int cfg_wallpaper_index(void){for(int i=0;i<cfg_wallpaper_count();i++)if(!strcmp
 int cfg_set_wallpaper(int i){
  if(i<0||i>=cfg_wallpaper_count())return -1;g_free(wallpaper);wallpaper=g_strdup(cfg_wallpaper_at(i));
  g_key_file_set_string(key,"wallpaper","selected",wallpaper);wallpaper_rev++;theme_load();return cfg_save();
+}
+int cfg_set_wallpaper_path(const char*path){
+ if(!key||!wallpapers||!selected_image_valid(path))return -1;char*old=wallpaper,*saved=g_key_file_get_string(key,"wallpaper","selected",NULL);wallpaper=g_strdup(path);
+ g_key_file_set_string(key,"wallpaper","selected",wallpaper);int r=cfg_save();
+ if(r){if(saved)g_key_file_set_string(key,"wallpaper","selected",saved);else g_key_file_remove_key(key,"wallpaper","selected",NULL);g_free(wallpaper);wallpaper=old;g_free(saved);return r;}
+ g_free(saved);g_free(old);bool found=false;for(guint i=0;i<wallpapers->len;i++)if(!strcmp(path,g_ptr_array_index(wallpapers,i)))found=true;
+ if(!found){if(wallpapers->len>=67)g_ptr_array_remove_index(wallpapers,wallpapers->len-1);g_ptr_array_add(wallpapers,g_strdup(path));}
+ wallpaper_rev++;theme_load();return 0;
 }
 void cfg_next_wallpaper(void){int n=cfg_wallpaper_count();if(n)cfg_set_wallpaper((cfg_wallpaper_index()+1)%n);}
 /* Per-output records are bounded by the existing compositor discovery limit.

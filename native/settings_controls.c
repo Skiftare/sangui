@@ -6,6 +6,7 @@ int setting_value(int code,int widget){
  case SET_PANEL_PRIMARY:return cfg_panel_primary_index();case SET_PANEL_ALL:return cfg_panel_all_outputs();
  case SET_WIDGET_MIN:return cfg_instance_min_width(widget);case SET_WIDGET_GAP:return cfg_instance_gap(widget);case SET_WIDGET_ALIGN:return cfg_instance_align(widget);case SET_WIDGET_CLOCK:case SET_WIDGET_LANGUAGE:case SET_WIDGET_METRIC:case SET_WIDGET_MEDIA:return cfg_instance_option(widget);
  case SET_START_ROWS:return cfg_start_grid_rows()-3;case SET_PROFILE_GREETING:return cfg_profile_greeting();case SET_LAUNCHER_GOOGLE:return cfg_runner_provider_enabled("google");
+ case SET_FILE_CHOOSER:return cfg_file_picker_provider();
  case SET_CLOCK_DATE:return cfg_clock_date();case SET_CLOCK_DATE_FORMAT:return cfg_clock_date_format();
  case SET_CLIPBOARD_ENABLED:return cfg_clipboard_enabled();
  case SET_NOTIFICATIONS:return cfg_notifications_enabled();
@@ -27,7 +28,7 @@ int setting_options(int code){
  case SET_BG:return cfg_bg_count();case SET_WALLPAPER:return cfg_wallpaper_count();
  case SET_WIDGET_CLOCK:return 6;case SET_WIDGET_MEDIA:return 4;case SET_WIDGET_METRIC:return 2;case SET_WIDGET_LANGUAGE:case SET_WIDGET_ALIGN:return 3;
  case SET_DOCK:case SET_RUNNER:case SET_LOCK_ALIGN:case SET_WIDGET_ZONE:case SET_CLOCK_DATE_FORMAT:return 3;
- case SET_START_ROWS:case SET_PRESET:case SET_LOCK_BACKGROUND:case SET_LOCK_KEYBOARD:case SET_COLOR_SOURCE:case SET_CAPTURE_BEHAVIOR:return 2;
+ case SET_FILE_CHOOSER:case SET_START_ROWS:case SET_PRESET:case SET_LOCK_BACKGROUND:case SET_LOCK_KEYBOARD:case SET_COLOR_SOURCE:case SET_CAPTURE_BEHAVIOR:return 2;
  default:return 0;
  }
 }
@@ -38,6 +39,7 @@ char *setting_option_label(int code,int option){
  case SET_WIDGET_ALIGN:return g_strdup(zones[option]);case SET_WIDGET_CLOCK:{const char *v[]={"HH:MM","HH:MM:SS","HH:MM + DD.MM","DD.MM.YYYY","HH:MM + DD Mon","HH:MM + MM/DD"};return g_strdup(v[option]);}
  case SET_WIDGET_LANGUAGE:{const char*v[]={"Full name","EN / RU","Flag"};return g_strdup(v[option]);}
  case SET_WIDGET_METRIC:return g_strdup(option?"Value only":"Label and value");case SET_WIDGET_MEDIA:{const char*v[]={"Title","Artist and title","Controls only","Status only"};return g_strdup(v[option]);}
+ case SET_FILE_CHOOSER:return g_strdup(option?"Sangui file picker":"System file dialog");
  case SET_CLOCK_DATE_FORMAT:{const char *formats[]={"27 Dec","27.12","12/27"};return g_strdup(formats[option]);}
  case SET_START_ROWS:return g_strdup(option?"4 rows":"3 rows");
  case SET_PANEL_PRIMARY:return g_strdup(option?cfg_video_output_name(option-1):"Automatic");
@@ -52,6 +54,7 @@ int setting_write(int code,int widget,int value,int persist){
  if(code>=SET_LOCK_CLOCK&&code<SET_LOCK_ACTION)return cfg_set_lock_setting(code-SET_LOCK_CLOCK,value);
  switch(code){
  case SET_START_ROWS:return cfg_set_start_grid_rows(value+3);case SET_PROFILE_GREETING:return cfg_set_profile_greeting(value);case SET_LAUNCHER_GOOGLE:return cfg_set_runner_provider_enabled("google",value);
+ case SET_FILE_CHOOSER:return cfg_set_file_picker_provider(value);
  case SET_CLOCK_DATE:return widget==M_CLOCK?cfg_set_clock_date(value):-1;
  case SET_CLOCK_DATE_FORMAT:return widget==M_CLOCK?cfg_set_clock_date_format(value):-1;
  case SET_CLIPBOARD_ENABLED:return cfg_set_clipboard_enabled(value);

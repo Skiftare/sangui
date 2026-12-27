@@ -59,3 +59,33 @@ The page preserves saved choices when the strip is disabled and rejects
 stale row identities before reordering/deleting. Restore adds missing built-in
 shortcuts instead of replacing custom ones. A native backend absent at build
 time is explicitly unavailable rather than a simulated control.
+
+## File and folder selection
+
+The file chooser preference lives in Tools & Services, defaulting to the
+desktop's XDG Desktop Portal dialog. The optional Sangui picker has the same
+selected/cancelled/unavailable/error result contract and does not request
+continuous frames while idle. There is no automatic second dialog on
+cancellation. `[file-picker] provider=portal` (or `sangui`) persists this
+choice. Existing text fields stay editable. The compact folder icon on a
+path row chooses the appropriate local file or directory; Ctrl+O opens it
+from the selected Settings row. Choosing a custom static image adds it to
+the saved background/wallpaper choices. It must be a regular local PNG,
+JPEG or WebP under 64 MiB with at most 16 million pixels. Avatar bounds are
+unchanged. No network URI, executable action or implicit profile linking.
+
+| Setting | Chooser type |
+|---|---|
+| Profile avatar | PNG/JPEG |
+| Menu background / static desktop wallpaper | Local image |
+| Video wallpaper | Local video |
+| Video poster | Local image |
+| Screenshot save directory | Directory |
+| Start Places custom directory | Directory; draft until Save |
+| Start Places icon | Local icon image; theme name remains editable |
+
+Results are applied only once to the page/output/form that launched the
+request. Navigation or closing Settings cancels the request and ignores any
+late response. A portal failure is displayed explicitly and leaves the
+existing value unchanged. Other application surfaces use the same common
+chooser contract.

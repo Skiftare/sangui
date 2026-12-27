@@ -20,6 +20,39 @@
 #include "control_center.h"
 #include "settings_controls.h"
 #include "settings_groups.h"
+/* Picker backend is provided by the shared chooser feature. Weak declarations
+ * keep this scoped settings patch independently testable before integration. */
+#if __has_include("file_chooser.h")
+#include "file_chooser.h"
+#else
+typedef struct FileChooser FileChooser;
+enum {FILE_CHOOSE_IMAGE=1,FILE_CHOOSE_VIDEO,FILE_CHOOSE_DIRECTORY,FILE_CHOOSE_PNG,
+ FILE_CHOOSE_SAVE_PNG,FILE_CHOOSE_ANY,FILE_CHOOSE_AVATAR,FILE_CHOOSE_PLUGIN,FILE_CHOOSE_ICON};
+enum {FILE_PICK_UP=1,FILE_PICK_DOWN,FILE_PICK_PAGE_UP,FILE_PICK_PAGE_DOWN,FILE_PICK_ENTER,FILE_PICK_BACK,
+ FILE_PICK_ESCAPE,FILE_PICK_TAB,FILE_PICK_HIDDEN,FILE_PICK_SCROLL_UP,FILE_PICK_SCROLL_DOWN,FILE_PICK_TEXT,
+ FILE_PICK_HOME,FILE_PICK_OPEN,FILE_PICK_BACKSPACE,FILE_PICK_LEFT,FILE_PICK_RIGHT,FILE_PICK_SELECT_ALL};
+extern void file_chooser_native_draw(FileChooser*,cairo_t*,int,int,int,int,const uint32_t[8]) __attribute__((weak));
+extern int file_chooser_native_input(FileChooser*,int,const char*) __attribute__((weak));
+extern int file_chooser_native_click(FileChooser*,int,int) __attribute__((weak));
+extern int file_chooser_native_hit(const FileChooser*,int,int) __attribute__((weak));
+extern int file_chooser_native_text_focus(const FileChooser*) __attribute__((weak));
+#endif
+#pragma weak file_chooser_native_draw
+#pragma weak file_chooser_native_input
+#pragma weak file_chooser_native_click
+#pragma weak file_chooser_native_target
+#pragma weak file_chooser_native_hit
+#pragma weak file_chooser_native_text_focus
+extern FileChooser *file_chooser_begin(int,const char*,const char*,const char*) __attribute__((weak));
+extern FileChooser *file_chooser_begin_native(int,const char*,const char*,const char*) __attribute__((weak));
+extern int file_chooser_state(const FileChooser*) __attribute__((weak));
+extern const char *file_chooser_path(const FileChooser*) __attribute__((weak));
+extern void file_chooser_cancel(FileChooser*) __attribute__((weak));
+extern void file_chooser_free(FileChooser*) __attribute__((weak));
+extern int file_chooser_is_native(const FileChooser*) __attribute__((weak));
+#pragma weak file_chooser_pending
+#pragma weak file_chooser_dispatch
+
 /* Start owns the Places storage. These are resolved when the matching
  * launcher component is linked; no duplicate configuration implementation. */
 extern int cfg_start_places_enabled(void) __attribute__((weak));
@@ -167,6 +200,9 @@ struct host {
     int settings_tab,settings_scroll,tray_scroll[2],tray_menu_offset;
     bool settings_group_menu,settings_search_focus,settings_advanced,settings_press_active;
     int settings_search_index,settings_search_scroll,settings_pressed;
+    FileChooser *settings_chooser;int settings_chooser_code,settings_chooser_page;
+    unsigned settings_place_revision,settings_chooser_place_revision;int settings_native_target;bool settings_native_down;
+    char settings_chooser_output[128];
     char settings_search_cache[256];
     int settings_matches[96],settings_match_count;
     bool settings_place_form;
@@ -242,8 +278,12 @@ static bool clipboard_sync(struct host*s){
  return changed;
 }
 void sangui_shm_clip_sync(uint64_t h){clipboard_sync(clipboard_owner(host(h)));}
+static bool settings_picker_native(struct host*s);
+static bool settings_native_text(struct host*s);
 static bool paste_mode(int mode){return mode==1||mode==2||mode==3||mode==7||mode==71||mode==72;}
 static int focused_paste_field(struct host*s){
+ if(settings_picker_native(s))return s->focused&&settings_native_text(s)&&!(s->pending&CLOSED)?0:-1;
+ if(s->settings_chooser)return -1;
  if(s->mode==3&&s->settings_search_focus)return s->focused&&!(s->pending&CLOSED)?0:-1;
  return s->pending&CLOSED?-1:paste_focused_field(s->mode,s->focused,s->menu,s->app_context,s->entry_focus,s->setting_edit!=0,s->editor_entry_active);
 }
@@ -384,6 +424,64 @@ static int task_hit_at(struct host*s,int x){
 static int settings_origin(struct host*s){return s->width>=780?180+(s->width-780)/2:(s->width-600)/2;}
 static int wallpaper_preview_height(struct host*s);
 static int settings_page(struct host*s){return s->settings_tab==SG_WALLPAPER&&s->video_settings?SG_VIDEO:s->settings_tab;}
+static bool settings_picker_native(struct host*s){
+ return s->settings_chooser&&file_chooser_is_native&&file_chooser_is_native(s->settings_chooser)&&file_chooser_state&&file_chooser_state(s->settings_chooser)==1;
+}
+static bool settings_native_text(struct host*s){return settings_picker_native(s)&&file_chooser_native_text_focus&&file_chooser_native_text_focus(s->settings_chooser);}
+static void settings_native_input(struct host*s,int action,const char*text){
+ s->settings_native_down=false;
+ if(settings_picker_native(s)&&file_chooser_native_input&&file_chooser_native_input(s->settings_chooser,action,text))s->pending|=REDRAW;
+}
+static void settings_picker_cancel(struct host*s){
+ if(!s->settings_chooser)return;paste_cancel(s);s->settings_native_down=false;if(file_chooser_cancel)file_chooser_cancel(s->settings_chooser);if(file_chooser_free)file_chooser_free(s->settings_chooser);s->settings_chooser=NULL;
+}
+static int settings_picker_kind(int code){
+ switch(code){case SET_PROFILE_AVATAR:return FILE_CHOOSE_AVATAR;case SET_BG:case SET_WALLPAPER:case SET_VIDEO_POSTER:return FILE_CHOOSE_IMAGE;
+ case SET_VIDEO_FILE:return FILE_CHOOSE_VIDEO;case SET_CAPTURE_DIRECTORY:case 76:return FILE_CHOOSE_DIRECTORY;case 77:return FILE_CHOOSE_ICON;
+ default:return 0;}
+}
+static bool settings_picker_begin(struct host*s,int code){
+ int kind=settings_picker_kind(code);if(!kind)return false;
+ if(s->settings_chooser){snprintf(s->notice,sizeof s->notice,"A file chooser is already open.");s->pending|=REDRAW;return false;}
+ bool native=cfg_file_picker_provider()!=0;
+ if(!file_chooser_state||!file_chooser_path||!file_chooser_cancel||!file_chooser_free||(native?(!file_chooser_begin_native||!file_chooser_is_native||!file_chooser_native_draw||!file_chooser_native_input||!file_chooser_native_click):!file_chooser_begin)){
+   snprintf(s->notice,sizeof s->notice,"%s",native?"Sangui file picker unavailable in this build. Choose System file dialog or type a path.":"System file dialog unavailable. Choose Sangui file picker or type a path.");s->pending|=REDRAW;return false;
+ }
+ char*current=NULL;const char*title="Choose local image";
+ if(code==SET_PROFILE_AVATAR){current=cfg_profile_avatar();title="Choose avatar image";}
+ else if(code==SET_BG){current=cfg_background_path();title="Choose menu background";}
+ else if(code==SET_WALLPAPER){current=cfg_wallpaper_path();title="Choose wallpaper";}
+ else if(code==SET_VIDEO_FILE||code==SET_VIDEO_POSTER){current=cfg_video_path(cfg_video_selected(),code==SET_VIDEO_POSTER);title=code==SET_VIDEO_FILE?"Choose video wallpaper":"Choose video poster";}
+ else if(code==SET_CAPTURE_DIRECTORY){current=cfg_screenshot_directory();title="Choose screenshots folder";}
+ else if(code==76){current=g_strdup(s->settings_place_path);title="Choose local directory";}
+ else if(code==77){current=g_strdup(s->settings_place_icon);title="Choose shortcut icon";}
+ s->settings_chooser=native?file_chooser_begin_native(kind,current&&g_path_is_absolute(current)?current:NULL,title,""):file_chooser_begin(kind,current&&g_path_is_absolute(current)?current:NULL,title,"");g_free(current);
+ if(!s->settings_chooser){snprintf(s->notice,sizeof s->notice,"File chooser unavailable. Type the path or change chooser preference.");s->pending|=REDRAW;return false;}
+ s->settings_chooser_code=code;s->settings_chooser_page=settings_page(s);s->settings_chooser_place_revision=s->settings_place_revision;
+ g_strlcpy(s->settings_chooser_output,cfg_video_selected(),sizeof s->settings_chooser_output);s->notice[0]=0;s->setting_edit=s->setting_dropdown=0;s->pending|=REDRAW;return true;
+}
+static int settings_picker_finish(struct host*s){
+ if(!s->settings_chooser||!file_chooser_state)return 0;int state=file_chooser_state(s->settings_chooser);
+ if(state==1)return 0;int code=s->settings_chooser_code,rc=-1;
+ const char*path=state==2?file_chooser_path(s->settings_chooser):NULL;
+ if(state==2&&path&&strlen(path)<=4095&&g_path_is_absolute(path)&&g_utf8_validate(path,-1,NULL)&&settings_page(s)==s->settings_chooser_page){
+   if(code==SET_PROFILE_AVATAR){rc=cfg_set_profile_avatar(path);if(!rc)profile_avatar_clear();}
+   else if(code==SET_BG)rc=cfg_set_background_path(path);
+   else if(code==SET_WALLPAPER)rc=cfg_set_wallpaper_path(path);
+   else if(code==SET_CAPTURE_DIRECTORY&&g_file_test(path,G_FILE_TEST_IS_DIR))rc=cfg_set_screenshot_directory(path);
+   else if((code==SET_VIDEO_FILE||code==SET_VIDEO_POSTER)&&!strcmp(s->settings_chooser_output,cfg_video_selected()))rc=cfg_video_set_path(s->settings_chooser_output,code==SET_VIDEO_POSTER,path);
+   else if((code==76||code==77)&&s->settings_place_form&&s->settings_chooser_place_revision==s->settings_place_revision){
+     char*buf=code==76?s->settings_place_path:s->settings_place_icon;
+     size_t cap=code==76?sizeof s->settings_place_path:sizeof s->settings_place_icon;
+     if(strlen(path)<cap&&(code!=76||g_file_test(path,G_FILE_TEST_IS_DIR))){g_strlcpy(buf,path,cap);rc=0;}
+   }
+ }
+ file_chooser_free(s->settings_chooser);s->settings_chooser=NULL;s->settings_native_down=false;paste_cancel(s);
+ if(state==2&&rc)snprintf(s->notice,sizeof s->notice,"Selection not applied: invalid path, unsupported image, or setting changed.");
+ else if(state==4||state==5)snprintf(s->notice,sizeof s->notice,"File chooser unavailable or failed. You can type a path or change chooser preference.");
+ else s->notice[0]=0;
+ s->pending|=REDRAW;return 1;
+}
 static int settings_group(struct host*s){int g=settings_group_for_page(settings_page(s));return g<0?SG_PANEL_GROUP:g;}
 static bool settings_searching(struct host*s){return s->settings_search_focus||s->query[0];}
 static int settings_search_refresh(struct host*s){
@@ -408,7 +506,7 @@ static int settings_place_hit(struct host*s,int x,int y){
  if(!settings_places_available()||s->settings_tab!=SG_PLACES)return -1;
  x-=settings_origin(s);if(x<20||x>=580)return -1;
  if(s->settings_place_form){
-   if(y>=132&&y<180)return 24075;if(y>=188&&y<236)return 24076;if(y>=244&&y<292)return 24077;
+   if(y>=132&&y<180)return 24075;if(y>=188&&y<236)return x>=530&&x<564&&y>=196&&y<228?24086:24076;if(y>=244&&y<292)return x>=530&&x<564&&y>=252&&y<284?24087:24077;
    if(y>=322&&y<358&&x>=20&&x<154)return 24003;if(y>=322&&y<358&&x>=166&&x<300)return 24004;
    return -1;
  }
@@ -425,7 +523,7 @@ static int settings_place_hit(struct host*s,int x,int y){
  if(x>=20&&x<460&&settings_place_is_custom(s->settings_place_ids[i]))return 24100+i*4;
  return -1;
 }
-static bool settings_content_hidden(struct host*s){return s->settings_group_menu||settings_searching(s);}
+static bool settings_content_hidden(struct host*s){return s->settings_group_menu||settings_searching(s)||settings_picker_native(s);}
 static int settings_search_visible(struct host*s){return MAX(1,(s->height-116-44)/50);}
 static int settings_search_rect(struct host*s,int*x,int*y,int*w,int*h){
  *x=s->width>=780?s->width-298:settings_origin(s)+288;*y=12;*w=s->width>=780?244:MIN(260,s->width-*x-52);*h=34;
@@ -469,7 +567,7 @@ static int settings_body_row(struct host*s,int y){
    if(y>=128&&y<232&&(y-128)%56<48)return (y-128)/56;
    if(s->settings_tab==SG_PANEL_BEHAVIOR&&s->settings_advanced&&y>=288&&y<448&&(y-288)%56<48)return 2+(y-288)/56;
  }else if(s->settings_tab==SG_LAUNCHER){if(y>=128&&y<176)return 0;if(y>=184&&y<232)return 2;if(y>=260&&y<308)return 1;}
- else if(s->settings_tab==SG_SERVICES){if(y>=128&&y<176)return 0;if(y>=206&&y<262)return 1;if(y>=274&&y<330)return 2;}
+ else if(s->settings_tab==SG_SERVICES){if(y>=128&&y<176)return 0;if(y>=184&&y<232)return 1;if(y>=268&&y<324)return 2;if(y>=336&&y<392)return 3;}
  else if(s->settings_tab==SG_WALLPAPER&&s->video_settings){if(y>=146&&y<186)return 0;if(y>=190&&y<230)return 2;if(y>=234&&y<274)return 1;if(s->settings_advanced&&y>=322&&y<450&&(y-322)%44<40)return 3+(y-322)/44;}
  else if(s->settings_tab==SG_SCREENSHOT){if(y>=128&&y<352&&(y-128)%56<48)return (y-128)/56;}
  return -1;
@@ -480,7 +578,7 @@ static bool setting_advanced_row(struct host*s,int row){
 static int settings_rows(struct host*s){int n=(s->height-(s->settings_tab==1?202:164)-56)/40;return n<1?1:n>16?16:n;}
 static int wallpaper_preview_height(struct host*s){int h=s->height-456;return h<130?130:h>224?224:h;}
 static int settings_total(struct host*s){
- return s->settings_tab==SG_DISPLAYS?2:s->settings_tab==SG_PROFILE?3:s->settings_tab==SG_STYLE?2:s->settings_tab==SG_PANEL_BEHAVIOR?(s->settings_advanced?5:2):s->settings_tab==SG_LAUNCHER?3:s->settings_tab==SG_SERVICES?3:s->settings_tab==0?19+cfg_plugin_count():s->settings_tab==1?cfg_theme_count()+1:s->settings_tab==2?10:s->settings_tab==3?3:s->settings_tab==4?1:s->settings_tab==5?1+cfg_plugin_count():s->settings_tab==6?6:s->settings_tab==8?10:s->settings_tab==9?4:s->settings_tab==7&&s->video_settings?7:6;
+ return s->settings_tab==SG_DISPLAYS?2:s->settings_tab==SG_PROFILE?3:s->settings_tab==SG_STYLE?2:s->settings_tab==SG_PANEL_BEHAVIOR?(s->settings_advanced?5:2):s->settings_tab==SG_LAUNCHER?3:s->settings_tab==SG_SERVICES?4:s->settings_tab==0?19+cfg_plugin_count():s->settings_tab==1?cfg_theme_count()+1:s->settings_tab==2?10:s->settings_tab==3?3:s->settings_tab==4?1:s->settings_tab==5?1+cfg_plugin_count():s->settings_tab==6?6:s->settings_tab==8?10:s->settings_tab==9?4:s->settings_tab==7&&s->video_settings?7:6;
 }
 static int widget_hit_at(struct host*s,int x,int y){
  for(int i=0;i<s->widget_hits_count;i++){struct widget_hit*r=&s->widget_hits[i];if(x>=r->x&&x<r->x+r->w&&y>=r->y&&y<r->y+r->h)return i;}return -1;
@@ -599,11 +697,12 @@ static int zone(struct host*s,int x,int y){
  }else if(s->mode==2){
    if(x>=8&&x<s->width-8)for(int j=0;j<s->runner_hit_count;j++)if(y>=s->runner_hits[j].y&&y<s->runner_hits[j].y+s->runner_hits[j].h)return 200+s->runner_hits[j].index;
  }else if(s->mode==3){
+   if(settings_picker_native(s))return -1;
    if(s->setting_dropdown){int pick=setting_popup_pick(s,x,y);return pick>=0?21000+pick:-1;}
    int target=settings_nav_hit(s,x,y);if(target>=0)return target;
    if(settings_content_hidden(s))return -1;
    int place=settings_place_hit(s,x,y);if(place>=0)return place;
-   struct setting_hit*r=setting_hit_at(s,x,y);if(r)return setting_enabled(r->code)?22000+r->code:-1;
+   struct setting_hit*r=setting_hit_at(s,x,y);if(r)return setting_enabled(r->code)?(r->kind==SETTING_BROWSE?22500:22000)+r->code:-1;
    if(s->settings_tab==0){int i=widget_hit_at(s,x,y);if(i>=0)return 10000+i;}
    x-=settings_origin(s);if(x<20||x>=580)return -1;
    int row=settings_body_row(s,y);if(row>=0){struct setting_hit*r=setting_by_row(s,row);return r&&!setting_enabled(r->code)?-1:23000+row;}
@@ -677,6 +776,7 @@ void sangui_shm_cursor_region(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t h
 }
 static bool in_rect(int x,int y,int left,int top,int width,int height){return x>=left&&x<left+width&&y>=top&&y<top+height;}
 static int pointer_role(struct host*s){
+ if(s->settings_chooser&&s->mode==71){int role=settings_picker_native(s)&&file_chooser_native_hit?file_chooser_native_hit(s->settings_chooser,s->px,s->py):0;return role==2?POINTER_TEXT:role==1?POINTER_HAND:POINTER_DEFAULT;}
  if(!s->inside)return POINTER_DEFAULT;
  int x=s->px,y=s->py;
  if(s->task_dragged||s->tray_dragged||s->widget_dragged||s->opacity_drag)return POINTER_GRABBING;
@@ -698,12 +798,13 @@ static int pointer_role(struct host*s){
  }
  if(s->app_context==1)return context_pick(s,x,y)>=0?POINTER_HAND:POINTER_DEFAULT;
  if(s->mode==3){
+   if(settings_picker_native(s)){int role=file_chooser_native_hit?file_chooser_native_hit(s->settings_chooser,x,y):0;return role==2?POINTER_TEXT:role==1?POINTER_HAND:POINTER_DEFAULT;}
    if(s->setting_dropdown)return setting_popup_pick(s,x,y)>=0?POINTER_HAND:POINTER_DEFAULT;
    int nav=settings_nav_hit(s,x,y);if(nav>=0)return nav==20300?POINTER_TEXT:POINTER_HAND;
    if(settings_content_hidden(s))return POINTER_DEFAULT;
    int place=settings_place_hit(s,x,y);if(place>=0)return place>=24075&&place<=24077?POINTER_TEXT:POINTER_HAND;
    struct setting_hit*control=setting_hit_at(s,x,y);
-   if(control){if(!setting_enabled(control->code))return POINTER_DEFAULT;if(control->kind==SETTING_TEXT)return POINTER_TEXT;
+   if(control){if(!setting_enabled(control->code))return POINTER_DEFAULT;if(control->kind==SETTING_BROWSE)return POINTER_HAND;if(control->kind==SETTING_TEXT)return POINTER_TEXT;
      if(control->kind==SETTING_NUMBER){int bw=MIN(30,control->w/4);if(x>=control->x+bw&&x<control->x+control->w-bw)return POINTER_TEXT;}
      return POINTER_HAND;
    }
@@ -757,11 +858,12 @@ static void pointer_enter(void *d, struct wl_pointer *p, uint32_t serial, struct
     s->inside = surface == s->surface;s->pointer_cursor.serial=s->inside?serial:0;
     s->px = wl_fixed_to_int(x); s->py = wl_fixed_to_int(y);if(s->mode==72){clip_pointer_update(s);cursor_update(s);return;}if(notice_mode(s)){notice_event(s,1);cursor_update(s);return;}if(s->mode==7)editor_event(s,5);hover_update(s);cursor_update(s);
 }
-static void pointer_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *surface) { (void)p; (void)serial; (void)surface; struct host*s=d;s->inside=false;if(s->mode==7&&!s->editor_down)editor_event(s,6);if(s->mode==71)s->agent_pressed=false;if(s->mode==83)s->cc_pressed=false;pointer_cursor_leave(&s->pointer_cursor);if(s->mode==72){s->clip_pressed=false;s->clip_click_valid=false;clip_pointer_update(s);return;}if(notice_mode(s)){notice_event(s,4);return;}if(!s->pointer_pressed&&s->mode==3){if(s->widget_dragged)s->pending|=REDRAW;s->pressed_widget=0;s->widget_dragged=false;s->widget_zone=-1;}hover_update(s); }
+static void pointer_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *surface) { (void)p; (void)serial; (void)surface; struct host*s=d;s->inside=false;if(settings_picker_native(s))s->settings_native_down=false;if(s->mode==7&&!s->editor_down)editor_event(s,6);if(s->mode==71)s->agent_pressed=false;if(s->mode==83)s->cc_pressed=false;pointer_cursor_leave(&s->pointer_cursor);if(s->mode==72){s->clip_pressed=false;s->clip_click_valid=false;clip_pointer_update(s);return;}if(notice_mode(s)){notice_event(s,4);return;}if(!s->pointer_pressed&&s->mode==3){if(s->widget_dragged)s->pending|=REDRAW;s->pressed_widget=0;s->widget_dragged=false;s->widget_zone=-1;}hover_update(s); }
 static void pointer_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t x, wl_fixed_t y) {
     (void)p; (void)t;
     struct host *s = d;
     s->px = wl_fixed_to_int(x); s->py = wl_fixed_to_int(y);
+    if(s->settings_chooser){cursor_update(s);return;}
     if(s->mode==72){clip_pointer_update(s);cursor_update(s);return;}
     if(notice_mode(s)){notice_event(s,1);cursor_update(s);return;}
     if(s->mode==3&&s->opacity_drag){slider_update(s,s->px);cursor_update(s);return;}
@@ -778,6 +880,16 @@ static void pointer_button(void *d, struct wl_pointer *p, uint32_t serial, uint3
     (void)p; (void)serial; (void)t;
     struct host *s = d;
     if(state==WL_POINTER_BUTTON_STATE_PRESSED)paste_cancel(s);
+    if(settings_picker_native(s)){
+      if(button==0x110){
+        if(state==WL_POINTER_BUTTON_STATE_PRESSED&&s->inside){s->settings_native_down=true;s->press_x=s->px;s->press_y=s->py;s->settings_native_target=file_chooser_native_target?file_chooser_native_target(s->settings_chooser,s->px,s->py):0;}
+        else if(state==WL_POINTER_BUTTON_STATE_RELEASED){bool activate=s->settings_native_down&&s->inside&&abs(s->px-s->press_x)<=6&&abs(s->py-s->press_y)<=6;s->settings_native_down=false;
+          if(activate){int release=file_chooser_native_target?file_chooser_native_target(s->settings_chooser,s->px,s->py):0;activate=release>0&&release==s->settings_native_target;}
+          if(activate&&file_chooser_native_click&&file_chooser_native_click(s->settings_chooser,s->press_x,s->press_y))s->pending|=REDRAW;
+        }
+      }return;
+    }
+    if(s->mode==71&&s->settings_chooser)return;
     if(notice_mode(s)){
       bool down=state==WL_POINTER_BUTTON_STATE_PRESSED;
       if(button==0x110){if(down&&s->inside){s->pointer_pressed=true;notice_event(s,2);}else if(!down&&s->pointer_pressed){s->pointer_pressed=false;notice_event(s,3);}}
@@ -855,6 +967,7 @@ static void pointer_button(void *d, struct wl_pointer *p, uint32_t serial, uint3
 int32_t sangui_shm_designer_library_count(void);
 static void pointer_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t axis, wl_fixed_t value) {
  (void)p;(void)t;struct host*s=d;
+ if(settings_picker_native(s)){if(axis==WL_POINTER_AXIS_VERTICAL_SCROLL&&value)settings_native_input(s,value<0?FILE_PICK_SCROLL_UP:FILE_PICK_SCROLL_DOWN,NULL);return;}
  if(s->mode==72&&s->clip_panel&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){
    int n=clip_panel_count(s->clip_panel),i=clip_panel_selected(s->clip_panel);
    if(n){s->clip_pressed=false;s->clip_click_valid=false;clip_panel_select(s->clip_panel,CLAMP(i+(value>0?1:-1),0,n-1));s->pending|=REDRAW;}
@@ -934,7 +1047,7 @@ static bool text_key(struct host*s,int field,xkb_keysym_t sym,uint32_t key,bool 
  return false;
 }
 static void key_enter(void*d,struct wl_keyboard*k,uint32_t serial,struct wl_surface*surf,struct wl_array*keys){(void)k;(void)serial;(void)surf;(void)keys;struct host*s=d;s->focused=true;if(s->mode==1||s->mode==70)memset(s->code_down,0,sizeof s->code_down);if(s->mode==1)start_code_event(s,0,false);caret_reset(s);}
-static void key_leave(void*d,struct wl_keyboard*k,uint32_t serial,struct wl_surface*surf){(void)k;(void)serial;(void)surf;struct host*s=d;s->focused=false;paste_transport_focus_lost(s->paste);s->paste_field=-1;s->pending|=REDRAW;if(s->mode==3){s->setting_dropdown=s->setting_edit=0;slider_cancel(s);}if(s->mode==70)editor_event(s,25);else if(s->menu&&s->mode!=3&&s->mode!=7&&s->mode!=82)s->pending|=CLOSED;}
+static void key_leave(void*d,struct wl_keyboard*k,uint32_t serial,struct wl_surface*surf){(void)k;(void)serial;(void)surf;struct host*s=d;s->focused=false;paste_transport_focus_lost(s->paste);s->paste_field=-1;s->pending|=REDRAW;if(s->mode==3){s->setting_dropdown=s->setting_edit=0;slider_cancel(s);}if(s->mode==70)editor_event(s,25);else if(s->menu&&s->mode!=3&&s->mode!=7&&s->mode!=71&&s->mode!=82&&!s->settings_chooser)s->pending|=CLOSED;}
 static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,uint32_t key,uint32_t state){
  (void)k;(void)serial;(void)time;struct host*s=d;
  if(!s->menu||!s->keys)return;
@@ -957,6 +1070,23 @@ static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,
  bool shift=xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_SHIFT,XKB_STATE_MODS_EFFECTIVE)>0;
  bool paste_key=ctrl&&(sym==XKB_KEY_v||sym==XKB_KEY_V||sym==XKB_KEY_Cyrillic_em||sym==XKB_KEY_Cyrillic_EM)&&
    xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_ALT,XKB_STATE_MODS_EFFECTIVE)<=0&&xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_LOGO,XKB_STATE_MODS_EFFECTIVE)<=0;
+ if(settings_picker_native(s)&&!paste_key){
+   int action=0;bool plain=!ctrl&&xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_ALT,XKB_STATE_MODS_EFFECTIVE)<=0&&xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_LOGO,XKB_STATE_MODS_EFFECTIVE)<=0;
+   if(sym==XKB_KEY_Up)action=FILE_PICK_UP;else if(sym==XKB_KEY_Down)action=FILE_PICK_DOWN;
+   else if(sym==XKB_KEY_Page_Up)action=FILE_PICK_PAGE_UP;else if(sym==XKB_KEY_Page_Down)action=FILE_PICK_PAGE_DOWN;
+   else if(sym==XKB_KEY_Return||sym==XKB_KEY_KP_Enter)action=FILE_PICK_ENTER;
+   else if(sym==XKB_KEY_BackSpace)action=settings_native_text(s)?FILE_PICK_BACKSPACE:FILE_PICK_BACK;
+   else if(sym==XKB_KEY_Escape)action=FILE_PICK_ESCAPE;else if(sym==XKB_KEY_Tab)action=FILE_PICK_TAB;
+   else if(sym==XKB_KEY_Left)action=FILE_PICK_LEFT;else if(sym==XKB_KEY_Right)action=FILE_PICK_RIGHT;
+   else if(ctrl&&(sym==XKB_KEY_h||sym==XKB_KEY_H))action=FILE_PICK_HIDDEN;
+   else if(ctrl&&(sym==XKB_KEY_a||sym==XKB_KEY_A))action=FILE_PICK_SELECT_ALL;
+   /* Ctrl+L is deliberately not Open: selecting a file requires explicit Enter/click. */
+   else if(sym==XKB_KEY_Home&&!settings_native_text(s))action=FILE_PICK_HOME;
+   if(action)settings_native_input(s,action,NULL);
+   else if(plain&&settings_native_text(s)){char utf[16];int n=xkb_state_key_get_utf8(s->keys,key+8,utf,sizeof utf);if(n>0&&n<(int)sizeof utf&&g_utf8_validate(utf,n,NULL)&&!g_unichar_iscntrl(g_utf8_get_char(utf)))settings_native_input(s,FILE_PICK_TEXT,utf);}
+   return;
+ }
+ if(s->settings_chooser&&!settings_picker_native(s)&&s->mode==71){if(sym==XKB_KEY_Escape){file_chooser_cancel(s->settings_chooser);s->pending|=REDRAW;}return;}
  if(paste_key){
    int field=focused_paste_field(s);paste_cancel(s);
    if(field>=0&&paste_transport_request(s->paste,millis()))s->paste_field=field;
@@ -997,6 +1127,7 @@ static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,
    if(sym==XKB_KEY_Return||sym==XKB_KEY_KP_Enter)s->keycode=1;else if(sym==XKB_KEY_Up)s->keycode=2;else if(sym==XKB_KEY_Down)s->keycode=3;else return;
    s->pending|=KEY|REDRAW;return;
  }
+ if(s->mode==3&&ctrl&&(sym==XKB_KEY_o||sym==XKB_KEY_O)&&!s->setting_edit&&!settings_content_hidden(s)){s->keycode=10;s->pending|=KEY|REDRAW;return;}
  if(s->mode==3&&ctrl&&(sym==XKB_KEY_f||sym==XKB_KEY_F)&&!s->setting_edit){
    s->setting_dropdown=0;s->settings_group_menu=false;s->settings_search_focus=true;s->input_shift=0;caret_reset(s);return;
  }
@@ -1081,7 +1212,7 @@ static void global(void *d, struct wl_registry *reg, uint32_t name, const char *
         s->layer_shell = wl_registry_bind(reg, name, &zwlr_layer_shell_v1_interface, version<4?version:4);
     } else if(!strcmp(iface,xdg_wm_base_interface.name)&&(s->mode==3||s->mode==70)&&!s->wm){
         s->wm=wl_registry_bind(reg,name,&xdg_wm_base_interface,version<3?version:3);if(s->wm)xdg_wm_base_add_listener(s->wm,&wm_listener,s);
-    } else if(!strcmp(iface,sangui_focus_manager_interface.name)&&s->menu&&s->mode!=3&&s->mode!=7&&s->mode!=10&&s->mode!=70&&s->mode!=84&&!notice_mode(s)&&!s->focus_manager){
+    } else if(!strcmp(iface,sangui_focus_manager_interface.name)&&s->menu&&s->mode!=3&&s->mode!=7&&s->mode!=10&&s->mode!=70&&s->mode!=71&&s->mode!=84&&!notice_mode(s)&&!s->focus_manager){
         s->focus_manager=wl_registry_bind(reg,name,&sangui_focus_manager_interface,1);
     } else if (!strcmp(iface,"wp_cursor_shape_manager_v1")){
         pointer_cursor_bind(&s->pointer_cursor,reg,name,version);
@@ -1174,6 +1305,7 @@ static void destroy(struct host *s) {
     if (!s) return;
     for(int i=0;i<OUTPUT_COUNT;i++)if(panel_surfaces[i]==s)panel_surfaces[i]=NULL;
     if(panel_probe_host==s)panel_probe_host=NULL;
+    settings_picker_cancel(s);
     for(int i=0;i<2;i++)if(notice_surfaces[i]==s)notice_surfaces[i]=NULL;
     paste_close(s);clip_wipe(s->edit_queue,sizeof s->edit_queue);
     if(paste_mode(s->mode)){clip_wipe(s->query,sizeof s->query);clip_wipe(s->edit_value,sizeof s->edit_value);clip_wipe(s->input_cache,sizeof s->input_cache);}
@@ -1379,6 +1511,27 @@ int32_t sangui_shm_shot_wait(uint64_t group){
 uint64_t sangui_shm_shot_target(int32_t id){return open_layer_target(1,7,NULL,0,0,(uint32_t)id);}
 int32_t sangui_shm_start_limit(uint64_t h){int height=output_height(host(h));return height>0?MAX(160,height-60):465;}
 uint64_t sangui_shm_agent_drawer(int32_t origin,int32_t side){return open_layer_for(680,71,NULL,0,432,(uint32_t)origin,NULL,side==1);}
+int32_t sangui_shm_agent_choose(uint64_t h,const uint8_t*path,uint64_t n){
+ struct host*s=host(h);if(!s||s->mode!=71||s->settings_chooser||n>=256||memchr(path,0,n)||!g_utf8_validate((const char*)path,(gssize)n,NULL))return 0;
+ char current[256];memcpy(current,path,n);current[n]=0;bool native=cfg_file_picker_provider()!=0;
+ s->settings_chooser=native?(file_chooser_begin_native?file_chooser_begin_native(FILE_CHOOSE_DIRECTORY,current,"Choose project directory",""):NULL):(file_chooser_begin?file_chooser_begin(FILE_CHOOSE_DIRECTORY,current,"Choose project directory",""):NULL);
+ if(!s->settings_chooser)return 0;paste_cancel(s);s->agent_pressed=false;s->pending|=REDRAW;return 1;
+}
+void sangui_shm_agent_choose_cancel(uint64_t h){struct host*s=host(h);if(s&&s->mode==71){settings_picker_cancel(s);s->pending|=REDRAW;}}
+int32_t sangui_shm_agent_choose_state(uint64_t h){struct host*s=host(h);return s&&s->settings_chooser&&file_chooser_state?file_chooser_state(s->settings_chooser):0;}
+int32_t sangui_shm_agent_choose_result(uint64_t h,uint8_t*out,uint64_t cap){
+ struct host*s=host(h);if(!s||!s->settings_chooser||!file_chooser_state)return 0;int state=file_chooser_state(s->settings_chooser);if(state==FILE_CHOOSE_PENDING)return 0;
+ const char*p=state==FILE_CHOOSE_SELECTED?file_chooser_path(s->settings_chooser):NULL;size_t n=p?strlen(p):0;
+ int result=state==FILE_CHOOSE_CANCELLED?-1:state==FILE_CHOOSE_UNAVAILABLE?-2:-3;
+ if(p&&n>0&&n<256&&n<=cap&&g_path_is_absolute(p)&&g_utf8_validate(p,(gssize)n,NULL)&&g_file_test(p,G_FILE_TEST_IS_DIR)){memcpy(out,p,n);result=(int)n;}
+ settings_picker_cancel(s);s->pending|=REDRAW;return result;
+}
+void sangui_shm_agent_choose_draw(uint64_t h){
+ struct host*s=host(h);if(!s||!s->cr||!s->settings_chooser)return;
+ if(settings_picker_native(s)&&file_chooser_native_draw){uint32_t c[]={cfg_color(C_BG),cfg_color(C_CARD),cfg_color(C_LINE),cfg_color(C_TEXT),cfg_color(C_MUTED),cfg_color(C_ACCENT),cfg_color(C_BG),cfg_color(C_HOVER)};
+ int w=MIN(s->width-16,560),ht=MIN(s->height-24,624);cairo_save(s->cr);cairo_set_source_rgba(s->cr,0,0,0,.50);cairo_paint(s->cr);cairo_restore(s->cr);if(w>0&&ht>0)file_chooser_native_draw(s->settings_chooser,s->cr,(s->width-w)/2,(s->height-ht)/2,w,ht,c);}
+ else {ui_fill(s->cr,16,MAX(16,s->height/2-48),MAX(1,s->width-32),96,10,cfg_color(C_CARD));ui_center(s->cr,"Waiting for the system file dialog",16,MAX(16,s->height/2-40),s->width-32,40,13,1,cfg_color(C_TEXT));ui_center(s->cr,"Esc to cancel",16,MAX(48,s->height/2+4),s->width-32,28,12,0,cfg_color(C_MUTED));}
+}
 int32_t sangui_shm_agent_motion(void){return cfg_motion();}
 uint64_t sangui_shm_panel_probe(void){
  if(panel_probe_host)return 0;struct host*s=calloc(1,sizeof *s);if(!s)return 0;
@@ -1421,6 +1574,17 @@ void sangui_shm_resize_popup(uint64_t h,int32_t w,int32_t height,int32_t left){
  if(resize)s->configured=false;
  wl_surface_commit(s->surface);wl_display_flush(s->display);
 }
+struct chooser_poll {GMainContext*ctx;GPollFD glib[32];int n,priority,base;bool acquired;};
+static void chooser_poll_prepare(struct chooser_poll*g,struct pollfd*fds,int*count,int*timeout,bool active){
+ memset(g,0,sizeof *g);if(!active)return;g->ctx=g_main_context_default();g->acquired=g_main_context_acquire(g->ctx);if(!g->acquired)return;
+ int gt=-1;bool ready=g_main_context_prepare(g->ctx,&g->priority);g->base=*count;g->n=g_main_context_query(g->ctx,g->priority,&gt,g->glib,32);
+ if(g->n>=0&&g->n<=32){for(int i=0;i<g->n;i++)fds[(*count)++]=(struct pollfd){.fd=g->glib[i].fd,.events=g->glib[i].events};}else g->n=0;
+ if(ready)*timeout=0;else if(gt>=0&&(*timeout<0||gt<*timeout))*timeout=gt;
+}
+static void chooser_poll_done(struct chooser_poll*g,struct pollfd*fds,int result){
+ if(!g->acquired)return;if(result>=0){for(int i=0;i<g->n;i++)g->glib[i].revents=fds[g->base+i].revents;if(g_main_context_check(g->ctx,g->priority,g->glib,g->n))g_main_context_dispatch(g->ctx);}g_main_context_release(g->ctx);
+}
+static bool chooser_bus_pending(void){return file_chooser_pending&&file_chooser_pending()!=0;}
 static int32_t host_poll(uint64_t h,uint64_t acp,int32_t timeout) {
     struct host *s = host(h);
     select_output_view(s);
@@ -1436,7 +1600,7 @@ static int32_t host_poll(uint64_t h,uint64_t acp,int32_t timeout) {
       if(changed)s->pending|=REDRAW;
     }
     if (!s->pending) {
-        struct pollfd fds[5] = {{ .fd = wl_display_get_fd(s->display), .events = POLLIN }};
+        struct pollfd fds[40] = {{ .fd = wl_display_get_fd(s->display), .events = POLLIN }};
         struct pollfd*fd=&fds[0];int nf=1;if(acp)nf+=acp_poll_prepare(acp,&fds[1],&timeout);
         nf+=(int)paste_transport_poll(s->paste,&fds[nf],&timeout,millis());
         int thumb_fd=(session_owner(s)||s->mode==72)?clip_thumb_fd():-1;if(thumb_fd>=0)fds[nf++]=(struct pollfd){.fd=thumb_fd,.events=POLLIN};
@@ -1444,7 +1608,8 @@ static int32_t host_poll(uint64_t h,uint64_t acp,int32_t timeout) {
             if (errno != EAGAIN) return CLOSED;
             fd->events |= POLLOUT;
         }
-        int ready = poll(fds,nf,caret_timeout(s,timeout));
+        struct chooser_poll gp;chooser_poll_prepare(&gp,fds,&nf,&timeout,chooser_bus_pending());
+        int ready = poll(fds,nf,caret_timeout(s,timeout));chooser_poll_done(&gp,fds,ready);
         if (ready < 0 && errno != EINTR) return CLOSED;
         if (ready > 0) {
             if (fd->revents & (POLLERR | POLLHUP | POLLNVAL)) return CLOSED;
@@ -1453,6 +1618,8 @@ static int32_t host_poll(uint64_t h,uint64_t acp,int32_t timeout) {
         }
     }
     paste_step(s);
+    if(chooser_bus_pending()&&file_chooser_dispatch)file_chooser_dispatch();
+    if(s->settings_chooser&&file_chooser_state&&file_chooser_state(s->settings_chooser)!=FILE_CHOOSE_PENDING)s->pending|=REDRAW;
     if(session_owner(s))clipboard_sync(s);
     clipboard_thumbnail_step(s);
     caret_tick(s);
@@ -2102,7 +2269,9 @@ uint64_t sangui_shm_edit_pop(uint64_t h,uint8_t*out,uint64_t cap){
  int field=focused_paste_field(s);
  if(field<0||field!=s->paste_field){paste_cancel(s);return 0;}
  int len=paste_transport_take(s->paste,out,cap);if(len<=0)return 0;
- s->paste_field=-1;s->applying_edit=true;return 1u|((uint64_t)field<<8)|((uint64_t)len<<16);
+ s->paste_field=-1;
+ if(settings_native_text(s)){char*t=g_strndup((const char*)out,len);settings_native_input(s,FILE_PICK_TEXT,t);g_free(t);return 0;}
+ s->applying_edit=true;return 1u|((uint64_t)field<<8)|((uint64_t)len<<16);
 }
 int32_t sangui_shm_edit_read(uint64_t h,int32_t field,uint8_t*out,uint64_t cap){
  if(field<0||field>1)return 0;char*t=input_value(host(h),field);size_t n=strlen(t);if(n>cap)return 0;memcpy(out,t,n);return n;
@@ -2142,17 +2311,9 @@ void sangui_shm_wait(uint64_t main_handle,uint64_t menu_handle,uint64_t settings
     fd=window_preview_fd();if(fd>=0)fds[n++]=(struct pollfd){.fd=fd,.events=POLLIN};
     fd=clip_thumb_fd();if(fd>=0)fds[n++]=(struct pollfd){.fd=fd,.events=POLLIN};
     timeout=tray_timeout(timeout);
-    GMainContext*ctx=(tray_active()||sangui_shm_media_active()||sangui_shm_notice_status()==1||sangui_shm_cc_active())?g_main_context_default():NULL;GPollFD glib[32];int gn=0,priority=0,gt=-1,base=n;
-    bool acquired=ctx&&g_main_context_acquire(ctx);
-    if(acquired){
-      bool ready=g_main_context_prepare(ctx,&priority);
-      gn=g_main_context_query(ctx,priority,&gt,glib,32);
-      if(gn>=0&&gn<=32){for(int i=0;i<gn;i++)fds[n++]=(struct pollfd){.fd=glib[i].fd,.events=glib[i].events};}
-      else gn=0;
-      if(ready)timeout=0;else if(gt>=0&&(timeout<0||gt<timeout))timeout=gt;
-    }
+    struct chooser_poll gp;chooser_poll_prepare(&gp,fds,&n,&timeout,tray_active()||sangui_shm_media_active()||sangui_shm_notice_status()==1||sangui_shm_cc_active()||chooser_bus_pending());
     int result=poll(fds,n,timeout);if(result<0&&errno!=EINTR)a->pending|=CLOSED;
-    if(acquired){if(result>=0&&gn>=0){for(int i=0;i<gn;i++)glib[i].revents=fds[base+i].revents;if(g_main_context_check(ctx,priority,glib,gn))g_main_context_dispatch(ctx);}g_main_context_release(ctx);}
+    chooser_poll_done(&gp,fds,result);
 
 }
 
@@ -2190,7 +2351,7 @@ int32_t sangui_shm_clip_action(uint64_t h,int32_t action,int32_t click){
  if(result==1){if(action==2){clip_wipe(s->query,sizeof s->query);clip_wipe(s->input_cache,sizeof s->input_cache);s->cursor[0]=s->anchor[0]=s->input_shift=s->input_n=0;}p->clipboard.revision++;return 3;}
  return result<0?1:result;
 }
-void sangui_shm_clip_settings(uint64_t h){struct host*s=host(h);if(s){s->settings_tab=SG_SERVICES;s->selected=2;s->settings_scroll=0;s->pending|=REDRAW;}}
+void sangui_shm_clip_settings(uint64_t h){struct host*s=host(h);if(s){s->settings_tab=SG_SERVICES;s->selected=3;s->settings_scroll=0;s->pending|=REDRAW;}}
 int32_t sangui_shm_ctl_open(void){return ctl_open();}
 void sangui_shm_ctl_close(void){ctl_close();}
 int32_t sangui_shm_ctl_next(void){return ctl_next();}
@@ -2586,9 +2747,21 @@ void sangui_shm_setting_begin(uint64_t h){host(h)->setting_hit_count=0;}
 static void setting_chevron(struct host*s,int x,int y){
  color(s->cr,cfg_color(C_MUTED));cairo_set_line_width(s->cr,1.6);cairo_set_line_cap(s->cr,CAIRO_LINE_CAP_ROUND);cairo_move_to(s->cr,x-4,y-2);cairo_line_to(s->cr,x,y+2);cairo_line_to(s->cr,x+4,y-2);cairo_stroke(s->cr);
 }
+static void settings_browse_icon(struct host*s,int x,int y,int w,int h,int id){
+ bool hot=hover(s,x,y,w,h),pressed=hot&&s->settings_press_active&&s->settings_pressed==id;
+ ui_fill(s->cr,x,y,w,h,7,pressed?cfg_color(C_SELECTED):hot?cfg_color(C_HOVER):cfg_color(C_PANEL));
+ int cx=x+w/2,cy=y+h/2;uint32_t fg=cfg_color(C_TEXT);color(s->cr,fg);cairo_set_line_width(s->cr,1.5);cairo_set_line_join(s->cr,CAIRO_LINE_JOIN_ROUND);cairo_set_line_cap(s->cr,CAIRO_LINE_CAP_ROUND);
+ cairo_move_to(s->cr,cx-7,cy-5);cairo_line_to(s->cr,cx-2,cy-5);cairo_line_to(s->cr,cx,cy-2);cairo_line_to(s->cr,cx+8,cy-2);cairo_line_to(s->cr,cx+8,cy+6);cairo_line_to(s->cr,cx-7,cy+6);cairo_close_path(s->cr);cairo_stroke(s->cr);
+}
 void sangui_shm_setting_draw(uint64_t h,int32_t code,int32_t kind,int32_t row,int32_t x,int32_t y,int32_t w,int32_t height){
  struct host*s=host(h);if(w<=0||height<=0||s->setting_hit_count>=24||settings_content_hidden(s)||(setting_advanced_row(s,row)&&!s->settings_advanced))return;
+ bool browse=settings_picker_kind(code)!=0&&setting_enabled(code)&&w>=100&&s->setting_hit_count+1<24;
+ int browse_x=x+w-34;if(browse)w-=40;
  struct setting_hit*r=&s->setting_hits[s->setting_hit_count++];*r=(struct setting_hit){code,kind,row,x,y,w,height};
+ if(browse){
+   struct setting_hit*b=&s->setting_hits[s->setting_hit_count++];*b=(struct setting_hit){code,SETTING_BROWSE,row,browse_x,y,34,height};
+   settings_browse_icon(s,browse_x,y,34,height,22500+code);
+ }
  uint32_t fg=cfg_color(C_TEXT),muted=cfg_color(C_MUTED),accent=cfg_color(C_ACCENT),bg=cfg_color(C_PANEL);int value=setting_value(code,s->widget_selected);
  bool enabled=setting_enabled(code);if(!enabled)fg=muted;
  bool hot=enabled&&hover(s,x,y,w,height),down=hot&&s->settings_press_active&&s->settings_pressed==22000+code;
@@ -2632,7 +2805,7 @@ void sangui_shm_setting_popup(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t h
  cairo_restore(s->cr);
 }
 static void settings_navigate(struct host*s,int page,int row){
- if(page<0||page>SG_VIDEO)return;
+ if(page<0||page>SG_VIDEO)return;settings_picker_cancel(s);s->settings_place_revision++;
  s->settings_tab=page==SG_VIDEO?SG_WALLPAPER:page;s->video_settings=page==SG_VIDEO;
  s->settings_group_menu=s->settings_search_focus=false;s->query[0]=0;s->cursor[0]=s->anchor[0]=0;s->settings_search_index=s->settings_search_scroll=0;
  s->settings_scroll=0;s->selected=MAX(0,row);s->settings_place_form=false;s->settings_place_scroll=0;
@@ -2739,9 +2912,10 @@ static void sg_places_draw(struct host*s){
  if(s->settings_place_form){
    const char*labels[]={"Label","Local directory","Icon name or local image"};const char*values[]={s->settings_place_label,s->settings_place_path,s->settings_place_icon};
    for(int i=0;i<3;i++){int y=132+i*56;sg_row(s,labels[i],i==2?"Optional · defaults to folder":NULL,y,48,i);
-     ui_fill(s->cr,304,y+8,260,32,6,cfg_color(C_PANEL));int code=75+i;
-     if(s->setting_edit==code){ui_outline(s->cr,304,y+8,260,32,6,1,cfg_color(C_FOCUS));draw_input(s,1,0,314,y+8,240,32,13,false,"",true);}
-     else ui_text_fit(s->cr,*values[i]?values[i]:i==1?"/home/user/Projects":i==0?"Projects":"folder",314,y+8,240,32,13,0,*values[i]?fg:muted);
+     int code=75+i;int field_w=i?220:260;ui_fill(s->cr,304,y+8,field_w,32,6,cfg_color(C_PANEL));
+     if(i)settings_browse_icon(s,530,y+8,34,32,24085+i);
+     if(s->setting_edit==code){ui_outline(s->cr,304,y+8,field_w,32,6,1,cfg_color(C_FOCUS));draw_input(s,1,0,314,y+8,field_w-20,32,13,false,"",true);}
+     else ui_text_fit(s->cr,*values[i]?values[i]:i==1?"/home/user/Projects":i==0?"Projects":"folder",314,y+8,field_w-20,32,13,0,*values[i]?fg:muted);
    }
    ui_fill(s->cr,20,322,134,36,7,cfg_color(C_ACCENT));ui_center(s->cr,"Save place",20,322,134,36,13,1,cfg_color(C_ON_ACCENT));
    ui_fill(s->cr,166,322,134,36,7,card);ui_center(s->cr,"Cancel",166,322,134,36,13,1,fg);
@@ -2768,13 +2942,14 @@ static void sg_places_draw(struct host*s){
  ui_text_fit(s->cr,hint,20,s->height-62,560,24,11,0,muted);
 }
 static void settings_place_edit(struct host*s,const char*id){
- s->settings_place_form=true;s->selected=0;s->notice[0]=0;
+ settings_picker_cancel(s);s->settings_place_revision++;s->settings_place_form=true;s->selected=0;s->notice[0]=0;
  if(id){g_strlcpy(s->settings_place_id,id,sizeof s->settings_place_id);char*l=cfg_start_place_label(id),*p=cfg_start_place_path(id),*i=cfg_start_place_icon(id);
    g_strlcpy(s->settings_place_label,l?l:"",sizeof s->settings_place_label);g_strlcpy(s->settings_place_path,p?p:"",sizeof s->settings_place_path);g_strlcpy(s->settings_place_icon,i?i:"",sizeof s->settings_place_icon);g_free(l);g_free(p);g_free(i);
  }else{s->settings_place_id[0]=s->settings_place_label[0]=s->settings_place_path[0]=s->settings_place_icon[0]=0;}
 }
 static int settings_place_change(struct host*s,int target){
  if(!settings_places_available())return 0;
+ if(target==24086||target==24087){settings_picker_begin(s,target==24086?76:77);return 1;}
  if(target>=24075&&target<=24077){s->setting_edit=target-24000;s->selected=s->setting_edit-75;s->input_shift=0;const char*t=s->setting_edit==75?s->settings_place_label:s->setting_edit==76?s->settings_place_path:s->settings_place_icon;
    g_strlcpy(s->edit_value,t,sizeof s->edit_value);s->cursor[1]=strlen(s->edit_value);s->anchor[1]=0;caret_reset(s);return 1;}
  if(target==24003){
@@ -2783,7 +2958,7 @@ static int settings_place_change(struct host*s,int target){
    if(rc){snprintf(s->notice,sizeof s->notice,"Enter a label and an existing absolute local directory. Check icon name/path.");return 1;}
    s->settings_place_form=false;s->notice[0]=0;s->selected=1;return 1;
  }
- if(target==24004){s->settings_place_form=false;s->selected=1;return 1;}
+ if(target==24004){settings_picker_cancel(s);s->settings_place_revision++;s->settings_place_form=false;s->selected=1;return 1;}
  if(target==24000)return cfg_start_places_set_enabled(!cfg_start_places_enabled())==0;
  if(target==24001){settings_place_edit(s,NULL);return 1;}
  char**ids=cfg_start_places_ids();int n=ids?g_strv_length(ids):0,result=0;
@@ -2802,7 +2977,13 @@ static int settings_place_change(struct host*s,int target){
  g_strfreev(ids);return result;
 }
 void sangui_shm_settings(uint64_t h){
- struct host*s=host(h);int actual_width=s->width,original_x=s->px,origin=settings_origin(s);
+ struct host*s=host(h);
+ if(settings_picker_native(s)&&file_chooser_native_draw){
+   const uint32_t colors[8]={cfg_color(C_PANEL),cfg_color(C_CARD),cfg_color(C_LINE),cfg_color(C_TEXT),cfg_color(C_MUTED),cfg_color(C_ACCENT),cfg_color(C_ON_ACCENT),cfg_color(C_HOVER)};
+   int w=MIN(560,s->width-32),height=MIN(460,s->height-36);ui_fill(s->cr,0,0,s->width,s->height,0,cfg_color(C_BG));
+   file_chooser_native_draw(s->settings_chooser,s->cr,(s->width-w)/2,(s->height-height)/2,w,height,colors);return;
+ }
+ int actual_width=s->width,original_x=s->px,origin=settings_origin(s);
  uint32_t fg=cfg_color(C_TEXT),accent=cfg_color(C_ACCENT),card=cfg_color(C_CARD),muted=cfg_color(C_MUTED);
  draw_settings_nav(s);
  cairo_save(s->cr);cairo_translate(s->cr,origin,0);s->width=600;s->px-=origin;
@@ -2831,10 +3012,11 @@ void sangui_shm_settings(uint64_t h){
    ui_text(s->cr,"Optional search actions",20,238,28,13,1,muted);sg_row(s,"Google search","Runs only when you choose a web result",260,48,1);
  }else if(s->settings_tab==SG_SERVICES){
    sg_row(s,"Device OSD","Volume and brightness feedback",128,48,0);
-   ui_text(s->cr,"Optional services",20,181,28,13,1,muted);
-   sg_row(s,"Notification daemon",!cfg_notifications_enabled()?"Off · opt in to receive notifications":notice_panel_status==-2?"Another notification daemon owns the service":notice_panel_status==1?"Active · history stays in RAM":"Unavailable · toggle off/on to retry",206,56,1);
-   sg_row(s,"Clipboard history","RAM only · unmarked secrets possible",274,56,2);
-   ui_text_fit(s->cr,"Disabling clipboard history clears stored entries. No remote collection.",20,344,560,26,12,0,muted);
+   sg_row(s,"File chooser","System portal by default · browse files and folders",184,48,1);
+   ui_text(s->cr,"Optional services",20,241,28,13,1,muted);
+   sg_row(s,"Notification daemon",!cfg_notifications_enabled()?"Off · opt in to receive notifications":notice_panel_status==-2?"Another notification daemon owns the service":notice_panel_status==1?"Active · history stays in RAM":"Unavailable · toggle off/on to retry",268,56,2);
+   sg_row(s,"Clipboard history","RAM only · unmarked secrets possible",336,56,3);
+   ui_text_fit(s->cr,"Disabling clipboard history clears stored entries. No remote collection.",20,406,560,26,12,0,muted);
  }else if(s->settings_tab==SG_PLACES){sg_places_draw(s);
  }else if(s->settings_tab==SG_DISPLAYS){
    ui_fill(s->cr,20,128,560,48,8,card);ui_text(s->cr,"Primary display",36,128,48,14,1,fg);
@@ -2931,7 +3113,8 @@ void sangui_shm_settings(uint64_t h){
    }
    }
  }
- footer(s,s->notice[0]?s->notice:"Ctrl+F: Search  ·  Tab: Section  ·  Enter: Select");
+ const char*hint=s->hover_zone>=22500&&s->hover_zone<22600?"Browse local files or folders · Ctrl+O":s->hover_zone==24086||s->hover_zone==24087?"Browse local files or folders · Ctrl+O":"Ctrl+F: Search  ·  Tab: Section  ·  Enter: Select";
+ footer(s,s->notice[0]?s->notice:hint);
  settings_done:
  if(s->settings_tab==SG_PLACES&&s->settings_place_form&&s->setting_edit>=75&&s->setting_edit<=77)s->input_x+=origin;
  s->width=actual_width;s->px=original_x;cairo_restore(s->cr);
@@ -2991,6 +3174,7 @@ static int setting_edit_commit(struct host*s){
 }
 static int setting_activate(struct host*s,struct setting_hit*r,int x,bool key){
  if(!r||!setting_enabled(r->code))return 0;if(s->settings_tab!=0)s->selected=r->row;
+ if(r->kind==SETTING_BROWSE){settings_picker_begin(s,r->code);return 1;}
  if(r->code>=SET_VIDEO_OUTPUT&&r->code<=SET_VIDEO_RETRY&&!cfg_video_output_count())return 0;
  if(r->kind==SETTING_SELECT){setting_open_dropdown(s,r->code);return 0;}
  if(r->kind==SETTING_ACTION)return setting_apply(s,r->code,1,1);
@@ -3004,6 +3188,9 @@ static int setting_activate(struct host*s,struct setting_hit*r,int x,bool key){
 }
 int32_t sangui_shm_settings_event(uint64_t h,int32_t event){
  struct host*s=host(h);
+ if(settings_picker_finish(s))return 1;
+ if(settings_picker_native(s))return 0;
+ if(s->settings_chooser){if((event&CLICK)&&settings_nav_hit(s,s->click_x,s->click_y)==20500){settings_picker_cancel(s);s->pending|=CLOSED;}return 0;}
  if(s->setting_visual){s->setting_visual=false;return 4;}
  if(s->setting_dropdown){
    int pick=-1,code=s->setting_dropdown,count=setting_options(code),rows=setting_popup_rows(s);
@@ -3017,7 +3204,11 @@ int32_t sangui_shm_settings_event(uint64_t h,int32_t event){
  }
  if(s->setting_edit){
    if((event&KEY)&&(s->keycode==1||s->keycode==6)){int ok=setting_edit_commit(s);if(s->keycode==1||!ok)return ok;}
-   else if(event&CLICK){if(!setting_edit_commit(s))return 0;}
+   else if(event&CLICK){
+     struct setting_hit*b=setting_hit_at(s,s->click_x,s->click_y);int place=settings_place_hit(s,s->click_x,s->click_y);
+     if((b&&b->kind==SETTING_BROWSE&&b->code==s->setting_edit)||(place==24086&&s->setting_edit==76)||(place==24087&&s->setting_edit==77)){s->setting_edit=0;paste_cancel(s);}
+     else if(!setting_edit_commit(s))return 0;
+   }
    else return 0;
  }
  if((event&CLICK)&&s->click_button==0x110){
@@ -3040,7 +3231,7 @@ int32_t sangui_shm_settings_event(uint64_t h,int32_t event){
    if(s->keycode==2||s->keycode==3){s->settings_search_index=CLAMP(s->settings_search_index+(s->keycode==2?-1:1),0,MAX(0,n-1));if(s->settings_search_index<s->settings_search_scroll)s->settings_search_scroll=s->settings_search_index;if(s->settings_search_index>=s->settings_search_scroll+visible)s->settings_search_scroll=s->settings_search_index-visible+1;return 1;}
    return 0;
  }
- if((event&KEY)&&s->settings_tab==SG_PLACES&&settings_places_available()&&s->keycode!=6){
+ if((event&KEY)&&s->settings_tab==SG_PLACES&&settings_places_available()&&s->keycode!=6&&s->keycode!=10){
    if(s->settings_place_form){
      if(s->keycode==2||s->keycode==3){s->selected=CLAMP(s->selected+(s->keycode==2?-1:1),0,4);return 1;}
      if(s->keycode==1)return settings_place_change(s,s->selected<3?24075+s->selected:s->selected==3?24003:24004);
@@ -3049,6 +3240,10 @@ int32_t sangui_shm_settings_event(uint64_t h,int32_t event){
      if(s->keycode==1){if(s->selected<3)return settings_place_change(s,s->selected==0?24000:s->selected==1?24001:24002);return settings_place_change(s,24100+(s->selected-3)*4);}
      if(s->selected>=3&&(s->keycode==4||s->keycode==5||s->keycode==9))return settings_place_change(s,24100+(s->selected-3)*4+(s->keycode==4?1:s->keycode==5?2:3));
    }return 0;
+ }
+ if((event&KEY)&&s->keycode==10){
+   if(s->settings_tab==SG_PLACES&&s->settings_place_form&&(s->selected==1||s->selected==2)){settings_picker_begin(s,75+s->selected);return 1;}
+   struct setting_hit*r=setting_by_row(s,s->selected);if(r&&settings_picker_kind(r->code)){settings_picker_begin(s,r->code);return 1;}return 0;
  }
  if(event&KEY){
    if(s->settings_tab!=0){struct setting_hit*r=setting_by_row(s,s->selected);

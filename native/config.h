@@ -14,6 +14,10 @@ int cfg_profile_greeting(void);
 int cfg_set_profile_name(const char *name);
 int cfg_set_profile_avatar(const char *path);
 int cfg_set_profile_greeting(int enabled);
+int cfg_file_picker_provider(void); /* 0 portal (default), 1 Sangui */
+int cfg_set_file_picker_provider(int provider);
+int cfg_set_background_path(const char *path);
+int cfg_set_wallpaper_path(const char *path);
 void cfg_load(void);
 void cfg_close(void);
 int cfg_save(void);

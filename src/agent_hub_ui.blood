@@ -55,8 +55,8 @@ priv fn ah_wrap(h:u64,t:str,width:i32)->Vec<str> needs {ShmHost} {
     }
     lines
 }
-priv fn ah_field(h:u64,text:str,label:str,y:i32,focus:bool) needs {ShmHost} {
-    let w=ShmHost.width(h)-32
+priv fn ah_field(h:u64,text:str,label:str,y:i32,focus:bool,reserve:i32) needs {ShmHost} {
+    let w=ShmHost.width(h)-32-reserve
     ah_text(h,label,16,y,12,1,ShmHost.color(5))
     ShmHost.editor_button(h,16,y+24,w,38,ShmHost.color(2))
     if focus {ShmHost.rect(h,16,y+60,w,2,ShmHost.color(3));ShmHost.agent_entry(h,std.bytes.of_str(text),24,y+24,w-16,38);ShmHost.cursor_region(h,16,y+24,w,38,CURSOR_TEXT)}
@@ -113,8 +113,9 @@ priv fn draw_agent_hub(h:u64,s:AgentState,mut f:AgentForm,shift:i32)->i32 needs 
         let half=(content-8)/2;ah_button(h,"Deny",16,height-57,half,true,false);ah_button(h,"Allow once",24+half,height-57,half,f.permission_visible,true)
     } else if f.view==1 {
         ah_text(h,"Profile settings",16,167,17,1,ShmHost.color(4))
-        ah_field(h,f.cwd.clone(),"Project directory",206,f.field==0)
-        ah_field(h,f.argv.clone(),"Executable + argv (JSON array)",285,f.field==1)
+        ah_field(h,f.cwd.clone(),"Project directory",206,f.field==0,80)
+        ah_button(h,"Browse",w-92,234,76,true,false)
+        ah_field(h,f.argv.clone(),"Executable + argv (JSON array)",285,f.field==1,0)
         ah_text(h,"Store launch metadata only. No tokens or passwords.",16,356,11,0,ShmHost.color(5))
         ah_text(h,"Drawer edge",16,389,12,1,ShmHost.color(5))
         let half=(content-8)/2;ah_button(h,"Left",16,416,half,true,f.side==1);ah_button(h,"Right",24+half,416,half,true,f.side==0)
@@ -127,7 +128,7 @@ priv fn draw_agent_hub(h:u64,s:AgentState,mut f:AgentForm,shift:i32)->i32 needs 
         ah_button(h,"Back",w-76,161,60,true,false)
         let rows=ah_rows(h,f.view);let start=f.page*rows;let i=0i32
         let list_y=if f.view==3 {270} else {200}
-        if f.view==3 {ah_field(h,f.filter.clone(),"Search",196,true)}
+        if f.view==3 {ah_field(h,f.filter.clone(),"Search",196,true,0)}
         while i<rows&&start+i<total {
             let j=if f.view==3 {matches[(start+i).to_u64()].to_u64()} else {(start+i).to_u64()};let label=if f.view==2 {presets[j].name.clone()} else if f.view==3 {s.model_names[j].clone()} else {s.session_titles[j].clone()}
             let chosen=if f.view==2 {j==f.preset.to_u64()} else if f.view==3 {s.model_values[j]==s.model_current} else {s.sessions[j]==s.session}
@@ -138,7 +139,7 @@ priv fn draw_agent_hub(h:u64,s:AgentState,mut f:AgentForm,shift:i32)->i32 needs 
         if total>rows||f.page>0||f.view==4&&s.next_cursor!="" {ah_page_control(h,f.page,total,rows,f.view==4&&s.next_cursor!="")}
         if f.view==4 {ah_button(h,"Open ID",w-156,height-99,140,s.can_load||s.can_resume,false);if s.session!=""&&f.preset<7&&(s.can_load||s.can_resume) {ah_button(h,"Save current ID",16,height-99,132,s.phase==ACP_READY,false)}}
     } else if f.view==5 {
-        ah_text(h,"Open existing session",16,171,17,1,ShmHost.color(4));ah_field(h,f.input.clone(),"Session ID",214,true)
+        ah_text(h,"Open existing session",16,171,17,1,ShmHost.color(4));ah_field(h,f.input.clone(),"Session ID",214,true,0)
         ah_button(h,"Saved ID",16,288,110,f.preset<7,false);ah_button(h,"Clear ID",134,288,96,true,false)
         ah_button(h,"Back",16,height-57,86,true,false);ah_button(h,"Open",w-112,height-57,96,idle&&f.input!="",true)
     } else if !connected {
@@ -164,6 +165,7 @@ priv fn draw_agent_hub(h:u64,s:AgentState,mut f:AgentForm,shift:i32)->i32 needs 
         if s.phase==ACP_READY&&s.session!="" {ShmHost.agent_entry(h,std.bytes.of_str(f.input),24,height-69,input_w-16,38);ShmHost.cursor_region(h,16,height-69,input_w,38,CURSOR_TEXT)}
         ah_button(h,if s.phase==ACP_PROMPT {"Cancel"} else {"Send"},w-94,height-65,78,s.phase==ACP_PROMPT||s.phase==ACP_READY&&s.session!=""&&f.input!="",true)
     }
+    ShmHost.agent_choose_draw(h)
     if ShmHost.present(h)<0 {return -1};1
 }
 priv fn agent_poll_timeout(deadline:u64,now:u64)->i32 {if deadline==0 {return -1};if deadline<=now {return 0};std.num.min(2147483647u64,deadline-now).to_i32()}
@@ -176,20 +178,28 @@ priv fn run_agent_hub(origin:i32)->u8 needs {ShmHost,AcpPipe} {
         let now=ShmHost.now_ms();let height=ShmHost.height(h);let w=ShmHost.width(h)
         if animation==0&&w>0 {animation=now}
         let shift=if motion&&animation!=0&&now-animation<140 {let remain=(140-(now-animation)).to_i32();w*remain*remain/(140*140)} else {0}
-        if dirty {ShmHost.editor_text_active(h,if agent_input_active(s,f) {1} else {0});let drawn=draw_agent_hub(h,s,mut f,shift);if drawn<0 {break};dirty=drawn==0}
+        if dirty {ShmHost.editor_text_active(h,if agent_input_active(s,f)&&ShmHost.agent_choose_state(h)==0 {1} else {0});let drawn=draw_agent_hub(h,s,mut f,shift);if drawn<0 {break};dirty=drawn==0}
         let deadline=if shift>0&&(s.deadline==0||animation+140<s.deadline) {animation+140} else {s.deadline}
         let event=ShmHost.agent_poll(h,proc,agent_poll_timeout(deadline,now))
         if (event&1)!=0 {break}
         if shift>0&&ShmHost.now_ms()>=animation+140 {dirty=true}
         if proc!=0 {let old=s.revision;s=agent_tick(proc,move s,ShmHost.now_ms());if s.phase==ACP_ERROR {AcpPipe.close(proc);proc=0;f.view=0};if old!=s.revision {dirty=true}}
         if s.permission_id!="" {ShmHost.editor_text_active(h,0)}
+        if ShmHost.agent_choose_state(h)!=0&&(f.view!=1||s.permission_id!="") {ShmHost.agent_choose_cancel(h);dirty=true}
+        if ShmHost.agent_choose_state(h)>=2 {
+            let buf:[u8;256]=[0;256];let n=ShmHost.agent_choose_result(h,mut buf)
+            if n>0 {let path=std.text.from_utf8_lossy(buf[0..n.to_u64()]);if agent_canonical(path)!="" {f.cwd=path;f.field=0;ah_write_input(h,f.cwd);f.notice="Directory selected"} else {f.notice="Choose an existing project directory."}}
+            else if n==-2 {f.notice="System file dialog unavailable. Choose Sangui file picker in Settings or type a path."}
+            else if n==-3 {f.notice="Selected path is unavailable or too long."}
+            dirty=true
+        }
         apply_text_input(h)
         if agent_input_active(s,f) {let text=ah_read_input(h);if f.view==1 {if f.field==0 {f.cwd=text} else {f.argv=text}} else if f.view==3 {if f.filter!=text {f.filter=text;f.page=0;dirty=true}} else {f.input=text}}
         if (event&2)!=0 {dirty=true}
         let e=ShmHost.editor_input(h)
         while e!=0 {
             let kind=(e>>32).to_i32();let x=((e>>16)&65535).to_i16().to_i32();let y=(e&65535).to_i16().to_i32()
-            if (kind==26||kind==4)&&shift==0 {
+            if (kind==26||kind==4)&&shift==0&&ShmHost.agent_choose_state(h)==0 {
                 let click=kind==26;let now=ShmHost.now_ms();let content=w-32;let half=(content-8)/2
                 if click&&ah_inside(x,y,w-47,13,31,30) {if proc!=0 {AcpPipe.close(proc)};return 0u8}
                 if s.permission_id!="" {
@@ -201,7 +211,8 @@ priv fn run_agent_hub(origin:i32)->u8 needs {ShmHost,AcpPipe} {
                 } else if click&&ah_inside(x,y,16,61,content,34)&&(proc==0||s.phase==ACP_READY) {f.view=2;f.page=0}
                 else if click&&ah_inside(x,y,16,103,content,34)&&s.phase==ACP_READY&&s.model_values.len()>0 {f.view=3;f.page=0;f.filter="";ah_write_input(h,"")}
                 else if f.view==1 {
-                    if click&&ah_inside(x,y,16,230,content,38) {f.field=0;ah_write_input(h,f.cwd.clone())}
+                    if click&&ah_inside(x,y,w-92,234,76,30) {if ShmHost.agent_choose(h,std.bytes.of_str(f.cwd))==0 {f.notice="File chooser unavailable. Type the project path."}}
+                    else if click&&ah_inside(x,y,16,230,content-80,38) {f.field=0;ah_write_input(h,f.cwd.clone())}
                     else if click&&ah_inside(x,y,16,309,content,38) {f.field=1;ah_write_input(h,f.argv.clone())}
                     else if click&&ah_inside(x,y,16,416,half,30) {f.side=1}
                     else if click&&ah_inside(x,y,24+half,416,half,30) {f.side=0}

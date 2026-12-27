@@ -20,7 +20,7 @@ int main(int argc,char**argv){
  click(s,700,245);assert(s->setting_edit==SET_PROFILE_NAME);strcpy(s->edit_value,"Fixture");
  s->keycode=1;assert(sangui_shm_settings_event(handle,KEY)==1);char*name=cfg_profile_name();assert(!strcmp(name,"Fixture"));g_free(name);s->setting_visual=false;
  sangui_shm_preview_settings_search(handle,(const uint8_t*)"clipboard",9);assert(settings_content_hidden(s));
- s->keycode=1;assert(sangui_shm_settings_event(handle,KEY)==1&&s->settings_tab==SG_SERVICES&&s->selected==2);
+ s->keycode=1;assert(sangui_shm_settings_event(handle,KEY)==1&&s->settings_tab==SG_SERVICES&&s->selected==3);
  settings_navigate(s,SG_PANEL_BEHAVIOR,0);assert(!s->settings_advanced);
  assert(sangui_shm_begin(handle)==1);sangui_shm_settings(handle);sangui_shm_setting_begin(handle);
  sangui_shm_setting_draw(handle,SET_DELAY,SETTING_NUMBER,4,658,408,146,32);assert(!s->setting_hit_count);assert(sangui_shm_present(handle)==0);

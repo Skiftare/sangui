@@ -1,0 +1,31 @@
+namespace sangui
+
+test "Controls reject unsupported fields and clamp pointer slider" {
+    let absent=cc_empty()
+    assert cc_click(absent,CC_AUDIO,120,72)==CcAction{field:-1,value:-1}
+    let state=cc_fixture()
+    assert cc_click(state,CC_AUDIO,16,72)==CcAction{field:CC_AUDIO,value:0}
+    assert cc_click(state,CC_AUDIO,283,72)==CcAction{field:CC_AUDIO,value:100}
+    assert cc_click(state,CC_BRIGHTNESS,16,72)==CcAction{field:CC_BRIGHTNESS,value:1}
+    assert cc_click(state,CC_WIFI,100,72)==CcAction{field:CC_WIFI,value:0}
+    assert cc_click(state,CC_PRIVACY,100,72)==CcAction{field:-1,value:-1}
+}
+test "Power profile buttons honor offered profiles" {
+    let v=cc_fixture()
+    v[CC_PROFILES.to_u64()]=3
+    assert cc_click(v,CC_BATTERY,60,130)==CcAction{field:CC_PROFILE,value:0}
+    assert cc_click(v,CC_BATTERY,240,130)==CcAction{field:-1,value:-1}
+    assert cc_click(v,CC_BATTERY,140,130)==CcAction{field:CC_PROFILE,value:1}
+}
+test "OSD displays only actual observed level or mute changes and expires" {
+    let a=cc_empty()
+    let b=cc_fixture()
+    assert cc_osd_step(cc_osd_new(),a,b,100u64)==cc_osd_new()
+    let c=cc_fixture()
+    c[CC_AUDIO.to_u64()]=37
+    let osd=cc_osd_step(cc_osd_new(),b,c,100u64)
+    assert osd==CcOsd{kind:CC_AUDIO,value:37,muted:false,until:1300u64}
+    assert cc_osd_step(osd,c,c,1300u64)==cc_osd_new()
+    c[CC_BRIGHTNESS.to_u64()]=99
+    assert cc_osd_step(osd,b,c,101u64).kind==CC_BRIGHTNESS
+}

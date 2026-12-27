@@ -1,0 +1,104 @@
+namespace sangui
+
+priv const CC_BATTERY:i32=0
+priv const CC_CHARGING:i32=1
+priv const CC_PROFILE:i32=2
+priv const CC_PROFILES:i32=3
+priv const CC_CAFFEINE:i32=4
+priv const CC_AUDIO:i32=5
+priv const CC_MUTE:i32=6
+priv const CC_BRIGHTNESS:i32=7
+priv const CC_WIFI:i32=8
+priv const CC_BLUETOOTH:i32=9
+priv const CC_NIGHT:i32=10
+priv const CC_PRIVACY:i32=11
+
+priv extern service CcHost {
+    fn enable(mask:i32) = "sangui_shm_cc_enable"
+    fn revision()->u32 = "sangui_shm_cc_revision"
+    fn snapshot(mut out:[i32]) = "sangui_shm_cc_snapshot"
+    fn refresh(mask:i32) = "sangui_shm_cc_refresh"
+    fn action(field:i32,value:i32)->i32 = "sangui_shm_cc_action"
+}
+@derive(Copy,Eq)
+priv struct CcAction {field:i32,value:i32}
+priv fn cc_empty()->[i32;12] {[-1;12]}
+priv fn cc_fixture()->[i32;12] {[76,1,1,7,0,58,0,64,1,0,-1,-1]}
+priv fn cc_snapshot()->[i32;12] needs {CcHost} {
+    let v=cc_empty()
+    CcHost.snapshot(mut v)
+    v
+}
+priv fn cc_mask(kind:i32)->i32 {
+    if kind==CC_BATTERY {1}
+    else if kind==CC_AUDIO {2}
+    else if kind==CC_BRIGHTNESS {4}
+    else if kind==CC_WIFI {8}
+    else if kind==CC_BLUETOOTH {16}
+    else if kind==CC_CAFFEINE {32}
+    else {0}
+}
+priv fn cc_click(s:[i32;12],kind:i32,x:i32,y:i32)->CcAction {
+    let none=CcAction{field:-1,value:-1}
+    if kind<0||kind>11 {return none}
+    if kind==CC_BATTERY&&y>=116&&y<150&&x>=16&&x<284 {
+        let p=(x-16)/90
+        if p<3&&s[CC_PROFILES.to_u64()]>0&&(s[CC_PROFILES.to_u64()]&(1<<p))!=0 {return CcAction{field:CC_PROFILE,value:p}}
+        return none
+    }
+    if s[kind.to_u64()]<0 {return none}
+    if kind==CC_AUDIO&&x>=16&&x<284&&y>=57&&y<95 {
+        return CcAction{field:kind,value:std.num.min(100,(x-16)*100/267)}
+    }
+    if kind==CC_BRIGHTNESS&&x>=16&&x<284&&y>=57&&y<95 {
+        return CcAction{field:kind,value:std.num.max(1,std.num.min(100,(x-16)*100/267))}
+    }
+    if kind==CC_AUDIO&&s[CC_MUTE.to_u64()]>=0&&x>=16&&x<284&&y>=108&&y<144 {
+        return CcAction{field:CC_MUTE,value:1-s[CC_MUTE.to_u64()]}
+    }
+    if (kind==CC_CAFFEINE||kind==CC_WIFI||kind==CC_BLUETOOTH)&&x>=16&&x<284&&y>=57&&y<95 {
+        return CcAction{field:kind,value:1-s[kind.to_u64()]}
+    }
+    none
+}
+priv fn cc_title(kind:i32)->str {
+    if kind==CC_BATTERY {"Battery"}
+    else if kind==CC_AUDIO {"Audio"}
+    else if kind==CC_BRIGHTNESS {"Brightness"}
+    else if kind==CC_WIFI {"Wi-Fi radio"}
+    else if kind==CC_BLUETOOTH {"Bluetooth"}
+    else if kind==CC_CAFFEINE {"Caffeine"}
+    else if kind==CC_NIGHT {"Night light"}
+    else {"Privacy indicators"}
+}
+priv fn cc_status(s:[i32;12],kind:i32)->str {
+    if kind<0||kind>11||s[kind.to_u64()]<0 {return "Unavailable"}
+    let n=s[kind.to_u64()]
+    if kind==CC_BATTERY||kind==CC_AUDIO||kind==CC_BRIGHTNESS {return "${n}%"}
+    if n==1 {"On"} else {"Off"}
+}
+priv fn cc_charge(state:i32)->str {
+    if state==1 {"Charging"}
+    else if state==2 {"Discharging"}
+    else if state==3 {"Empty"}
+    else if state==4 {"Fully charged"}
+    else if state==5 {"Pending charge"}
+    else if state==6 {"Pending discharge"}
+    else {"Charge status unavailable"}
+}
+
+@derive(Copy,Eq)
+priv struct CcOsd {kind:i32,value:i32,muted:bool,until:u64}
+priv fn cc_osd_new()->CcOsd {CcOsd{kind:-1,value:-1,muted:false,until:0}}
+priv fn cc_osd_step(osd:CcOsd,old:[i32;12],next:[i32;12],now:u64)->CcOsd {
+    let bright=CC_BRIGHTNESS.to_u64()
+    let audio=CC_AUDIO.to_u64()
+    let mute=CC_MUTE.to_u64()
+    if old[bright]>=0&&next[bright]>=0&&old[bright]!=next[bright] {
+        return CcOsd{kind:CC_BRIGHTNESS,value:next[bright],muted:false,until:now+1200}
+    }
+    if old[audio]>=0&&next[audio]>=0&&(old[audio]!=next[audio]||old[mute]!=next[mute]&&old[mute]>=0&&next[mute]>=0) {
+        return CcOsd{kind:CC_AUDIO,value:next[audio],muted:next[mute]==1,until:now+1200}
+    }
+    if now>=osd.until {cc_osd_new()} else {osd}
+}

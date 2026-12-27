@@ -1,0 +1,122 @@
+namespace sangui
+
+priv const CC_WIDTH:i32=300
+priv fn cc_height(kind:i32)->i32 {
+    if kind==CC_BATTERY {168}
+    else if kind==CC_AUDIO {160}
+    else {112}
+}
+priv fn cc_label(h:u64,t:str,x:i32,y:i32,height:i32,size:i32,bold:i32,col:u32) needs {ShmHost} {
+    ShmHost.text(h,std.bytes.of_str(t),x,y,height,size,bold,col)
+}
+priv fn cc_button(h:u64,t:str,x:i32,y:i32,w:i32,active:bool,enabled:bool) needs {ShmHost} {
+    ShmHost.rect(h,x,y,w,32,if active {ShmHost.color(3)} else {ShmHost.color(6)})
+    let tw=ShmHost.text_width(h,std.bytes.of_str(t),11,1)
+    cc_label(h,t,x+std.num.max(0,(w-tw)/2),y,32,11,1,if active {ShmHost.color(9)} else if enabled {ShmHost.color(4)} else {ShmHost.color(5)})
+    if enabled {ShmHost.cursor_region(h,x,y,w,32,CURSOR_HAND)}
+}
+priv fn cc_icon(h:u64,kind:i32,x:i32,y:i32,active:bool) needs {ShmHost} {
+    let fg=if active {ShmHost.color(3)} else {ShmHost.color(5)}
+    if kind==CC_BATTERY {
+        ShmHost.rect(h,x,y+3,18,2,fg);ShmHost.rect(h,x,y+13,18,2,fg)
+        ShmHost.rect(h,x,y+3,2,12,fg);ShmHost.rect(h,x+16,y+3,2,12,fg)
+        ShmHost.rect(h,x+18,y+6,2,6,fg)
+        if active {ShmHost.rect(h,x+4,y+6,10,6,fg)}
+    } else if kind==CC_AUDIO {
+        ShmHost.rect(h,x,y+7,4,6,fg);ShmHost.rect(h,x+4,y+5,3,10,fg)
+        ShmHost.rect(h,x+7,y+3,3,14,fg);ShmHost.rect(h,x+12,y+6,2,8,fg)
+        ShmHost.rect(h,x+16,y+3,2,14,fg)
+    } else if kind==CC_BRIGHTNESS {
+        ShmHost.rect(h,x+6,y+6,8,8,fg)
+        ShmHost.rect(h,x+9,y,2,4,fg);ShmHost.rect(h,x+9,y+16,2,4,fg)
+        ShmHost.rect(h,x,y+9,4,2,fg);ShmHost.rect(h,x+16,y+9,4,2,fg)
+    } else if kind==CC_WIFI {
+        ShmHost.rect(h,x,y+3,20,2,fg);ShmHost.rect(h,x+4,y+7,12,2,fg)
+        ShmHost.rect(h,x+7,y+11,6,2,fg);ShmHost.rect(h,x+9,y+15,2,2,fg)
+    } else if kind==CC_BLUETOOTH {
+        ShmHost.rect(h,x+9,y+1,2,18,fg)
+        let i=0i32
+        while i<6 {
+            ShmHost.rect(h,x+10+i,y+1+i,2,2,fg)
+            ShmHost.rect(h,x+15-i,y+6+i,2,2,fg)
+            ShmHost.rect(h,x+10+i,y+11+i,2,2,fg)
+            ShmHost.rect(h,x+15-i,y+16+i/2,2,2,fg)
+            ShmHost.rect(h,x+3+i,y+5+i,2,2,fg)
+            ShmHost.rect(h,x+3+i,y+15-i,2,2,fg)
+            i=i+1
+        }
+    } else {
+        ShmHost.rect(h,x+2,y+5,13,2,fg);ShmHost.rect(h,x+2,y+7,2,9,fg)
+        ShmHost.rect(h,x+13,y+7,2,9,fg);ShmHost.rect(h,x+3,y+15,12,2,fg)
+        ShmHost.rect(h,x+15,y+8,4,2,fg);ShmHost.rect(h,x+17,y+9,2,5,fg)
+        ShmHost.rect(h,x,y+19,19,1,fg)
+    }
+}
+priv fn cc_draw_bar(h:u64,s:[i32;12],kind:i32,x:i32,w:i32) needs {ShmHost} {
+    if kind<0||kind>11 {return}
+    let active=s[kind.to_u64()]>0
+    cc_icon(h,kind,x+5,10,active)
+    if w>=56 {cc_label(h,if s[kind.to_u64()]<0 {"N/A"} else {cc_status(s,kind)},x+29,0,40,11,1,ShmHost.color(4))}
+}
+priv fn cc_draw(h:u64,s:[i32;12],kind:i32,failed:bool)->i32 needs {ShmHost} {
+    if kind<0||kind>11 {return -1}
+    let ready=ShmHost.begin(h)
+    if ready<=0 {return ready}
+    ShmHost.fill(h,ShmHost.color(1))
+    let fg=ShmHost.color(4)
+    let muted=ShmHost.color(5)
+    let accent=ShmHost.color(3)
+    let edge=ShmHost.color(6)
+    let n=s[kind.to_u64()]
+    cc_icon(h,kind,16,15,n>0)
+    cc_label(h,cc_title(kind),44,8,36,19,1,fg)
+    ShmHost.rect(h,16,48,268,1,edge)
+    if failed {cc_label(h,"Denied",242,12,26,10,0,muted)}
+    if kind==CC_BATTERY {
+        cc_label(h,cc_status(s,kind),16,53,30,22,1,fg)
+        cc_label(h,cc_charge(s[CC_CHARGING.to_u64()]),104,53,30,12,0,muted)
+        cc_label(h,"Power profile",16,87,26,12,1,muted)
+        let names:[str;3]=["Saver","Balanced","Performance"]
+        let i=0i32
+        while i<3 {
+            let enabled=s[CC_PROFILES.to_u64()]>0&&(s[CC_PROFILES.to_u64()]&(1<<i))!=0
+            cc_button(h,names[i.to_u64()],16+i*90,116,88,s[CC_PROFILE.to_u64()]==i,enabled)
+            i=i+1
+        }
+    } else if kind==CC_AUDIO||kind==CC_BRIGHTNESS {
+        cc_label(h,cc_status(s,kind),16,51,28,16,1,fg)
+        ShmHost.rect(h,16,85,268,5,edge)
+        if n>=0 {
+            ShmHost.rect(h,16,85,268*n/100,5,accent)
+            ShmHost.rect(h,16+std.num.min(263,268*n/100),81,5,13,accent)
+            ShmHost.cursor_region(h,16,57,268,38,CURSOR_HAND)
+        }
+        if kind==CC_AUDIO {cc_button(h,if s[CC_MUTE.to_u64()]==1 {"Unmute"} else {"Mute"},16,108,268,s[CC_MUTE.to_u64()]==1,s[CC_MUTE.to_u64()]>=0)}
+    } else if kind==CC_CAFFEINE||kind==CC_WIFI||kind==CC_BLUETOOTH {
+        cc_button(h,if n<0 {"Unavailable"} else if n==1 {"Turn off"} else {"Turn on"},16,57,268,n==1,n>=0)
+    } else {
+        cc_label(h,"No supported backend detected",16,57,38,12,0,muted)
+    }
+    if ShmHost.present(h)<0 {return -1}
+    1
+}
+priv fn cc_preview(path:str,kind:i32)->u8 needs {ShmHost} {
+    let h=ShmHost.preview(CC_WIDTH,cc_height(kind))
+    if h==0 {return 2u8}
+    defer ShmHost.close(h)
+    if cc_draw(h,cc_fixture(),kind,false)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
+    0u8
+}
+
+priv fn cc_draw_osd(h:u64,osd:CcOsd)->i32 needs {ShmHost} {
+    if osd.kind<0||osd.value<0 {return -1}
+    let ready=ShmHost.begin(h)
+    if ready<=0 {return ready}
+    ShmHost.fill(h,ShmHost.color(1))
+    cc_icon(h,osd.kind,16,13,!osd.muted)
+    cc_label(h,if osd.muted {"Muted"} else {"${osd.value}%"},45,4,36,14,1,ShmHost.color(4))
+    ShmHost.rect(h,16,48,268,5,ShmHost.color(6))
+    ShmHost.rect(h,16,48,268*osd.value/100,5,if osd.muted {ShmHost.color(5)} else {ShmHost.color(3)})
+    if ShmHost.present(h)<0 {return -1}
+    1
+}

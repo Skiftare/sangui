@@ -119,6 +119,13 @@ priv extern service ShmHost {
     fn group_cards()->i32 = "sangui_shm_group_cards"
     fn group_title(i:i32,mut out:[u8])->i32 = "sangui_shm_group_title"
     fn group_image(i:i32)->u64 = "sangui_shm_group_image"
+    fn group_flags(i:i32)->i32 = "sangui_shm_group_flags"
+    fn group_card(h:u64,x:i32,y:i32,w:i32,ht:i32,state:i32,flags:i32) = "sangui_shm_group_card"
+    fn group_close_mark(h:u64,x:i32,y:i32,w:i32,ht:i32,state:i32) = "sangui_shm_group_close_mark"
+    fn group_window_mark(h:u64,x:i32,y:i32,size:i32,color:u32) = "sangui_shm_group_window_mark"
+    fn group_thumbnail(h:u64,image:u64,x:i32,y:i32,w:i32,ht:i32) = "sangui_shm_group_thumbnail"
+    fn group_title_tip(h:u64,text:[u8],x:i32,y:i32,w:i32,max_h:i32) = "sangui_shm_group_title_tip"
+    fn group_fixture_image(kind:i32)->u64 = "sangui_shm_group_fixture_image"
     fn group_pointer(h:u64)->u64 = "sangui_shm_group_pointer"
     fn group_event(h:u64)->u64 = "sangui_shm_group_event"
     fn group_action(h:u64,kind:i32,index:i32)->i32 = "sangui_shm_group_action"
@@ -521,7 +528,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     }
     if args.len()==3&&args[0]=="--preview-group-live" {return group_live_fixture(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))}
     if args.len()==4&&args[0]=="--preview-window-group" {
-        return group_preview_fixture(args[3],args[1]=="cards",ShmHost.parse_int(std.bytes.of_str(args[2])))
+        return group_preview_fixture(args[3],args[1]!="list",args[1]=="tip",ShmHost.parse_int(std.bytes.of_str(args[2])))
     }
     if args.len()==3&&args[0]=="--preview-widget" {
         return widget_preview(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))
@@ -1261,6 +1268,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                 let changed=ShmHost.group_step(h,tooltip,group_preview_capture_count(group_n,group_layout.cards),if group.phase==2&&group_visible {1} else {0})
                 if changed!=0 {
                     if group_layout.cards&&ShmHost.group_cards()==0 {
+                        group.pressed=group_preview_none()
                         group_layout=group_preview_layout(ShmHost.width(h),ShmHost.group_output_height(h),BAR_HEIGHT,ShmHost.group_center(h),group_n,0,false)
                         if group_layout.capacity==0 {group_preview_cancel(mut group)}
                         else {ShmHost.resize_popup(tooltip,group_layout.w,group_layout.h,group_layout.x)}
@@ -1268,7 +1276,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                     tooltip_dirty=true
                 }
                 if tooltip_dirty&&group.phase!=0 {
-                    let drawn=group_draw_live(tooltip,group_layout,group_n)
+                    let drawn=group_draw_live(tooltip,group_layout,group_n,group.pressed)
                     if drawn<0 {group_preview_cancel(mut group)}
                     else if drawn==1&&!group_visible {group_visible=true;let _capture=ShmHost.group_step(h,tooltip,group_preview_capture_count(group_n,group_layout.cards),if group.phase==2 {1} else {0})}
                     tooltip_dirty=false

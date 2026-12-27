@@ -1,6 +1,6 @@
 namespace sangui
 
-priv struct GroupPreviewCard {title:str, image:u64}
+priv struct GroupPreviewCard {title:str, image:u64, flags:i32}
 priv fn group_preview_fit_text(h:u64,t:str,width:i32)->str needs {ShmHost} {
     let n=0u64
     while n<t.len()&&n<240 {
@@ -23,22 +23,7 @@ priv fn group_preview_fit_text(h:u64,t:str,width:i32)->str needs {ShmHost} {
     short.push("…")
     if ShmHost.text_width(h,std.bytes.of_str(short),12,1)<=width {short} else {""}
 }
-priv fn group_preview_window_icon(h:u64,x:i32,y:i32,size:i32,color:u32) needs {ShmHost} {
-    ShmHost.rect(h,x,y,size,2,color)
-    ShmHost.rect(h,x,y+size-2,size,2,color)
-    ShmHost.rect(h,x,y+2,2,size-4,color)
-    ShmHost.rect(h,x+size-2,y+2,2,size-4,color)
-    ShmHost.rect(h,x+2,y+4,size-4,2,color)
-}
-priv fn group_preview_close_icon(h:u64,r:Rect,foreground:u32) needs {ShmHost} {
-    let i=0i32
-    while i<10 {
-        ShmHost.rect(h,r.x+8+i,r.y+8+i,2,2,foreground)
-        ShmHost.rect(h,r.x+17-i,r.y+8+i,2,2,foreground)
-        i=i+1
-    }
-}
-priv fn group_preview_draw(h:u64,l:GroupPreviewLayout,windows:[GroupPreviewCard],hot:GroupPreviewHit)->i32 needs {ShmHost} {
+priv fn group_preview_draw(h:u64,l:GroupPreviewLayout,windows:[GroupPreviewCard],hot:GroupPreviewHit,pressed:GroupPreviewHit,pointer:u64)->i32 needs {ShmHost} {
     if l.capacity==0||l.count==0 {return -1}
     let ready=ShmHost.begin(h)
     if ready<=0 {return ready}
@@ -51,29 +36,17 @@ priv fn group_preview_draw(h:u64,l:GroupPreviewLayout,windows:[GroupPreviewCard]
         let r=group_preview_cell(l,i)
         let close=group_preview_close_rect(r)
         let active=hot.kind!=0&&hot.kind<=2&&hot.index==index
-        ShmHost.rect(h,r.x,r.y,r.w,r.h,if active {ShmHost.color(7)} else {ShmHost.color(2)})
-        if active {ShmHost.rect(h,r.x,r.y+r.h-2,r.w,2,ShmHost.color(3))}
-        group_preview_window_icon(h,r.x+8,r.y+9,16,ShmHost.color(5))
+        let down=pressed==hot&&active
+        let close_hot=active&&hot.kind==2
+        ShmHost.group_card(h,r.x,r.y,r.w,r.h,if down&&!close_hot {2} else if active {1} else {0},c.flags)
+        ShmHost.group_window_mark(h,r.x+8,r.y+9,16,ShmHost.color(5))
         let title=group_preview_fit_text(h,if c.title.len()==0 {"Untitled"} else {c.title},r.w-65)
         ShmHost.text(h,std.bytes.of_str(title),r.x+32,r.y+1,32,12,1,ShmHost.color(4))
-        if hot.kind==2&&hot.index==index {ShmHost.rect(h,close.x,close.y,close.w,close.h,ShmHost.color(8))}
-        group_preview_close_icon(h,close,ShmHost.color(4))
+        ShmHost.group_close_mark(h,close.x,close.y,close.w,close.h,if close_hot&&down {2} else if close_hot {1} else {0})
         ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)
         if l.cards {
             let frame=group_preview_image_rect(r)
-            ShmHost.rect(h,frame.x,frame.y,frame.w,frame.h,ShmHost.color(0))
-            if c.image!=0 {
-                let iw=ShmHost.editor_w(c.image);let ih=ShmHost.editor_h(c.image)
-                if iw>0&&ih>0 {
-                    let scaled_w=std.num.min(frame.w,frame.h*iw/ih)
-                    let scaled_h=std.num.min(frame.h,frame.w*ih/iw)
-                    if scaled_w>0&&scaled_h>0 {
-                        ShmHost.editor_image(h,c.image,frame.x+(frame.w-scaled_w)/2,frame.y+(frame.h-scaled_h)/2,scaled_w,scaled_h)
-                    }
-                }
-            } else {
-                group_preview_window_icon(h,frame.x+(frame.w-24)/2,frame.y+(frame.h-24)/2,24,ShmHost.color(5))
-            }
+            ShmHost.group_thumbnail(h,c.image,frame.x,frame.y,frame.w,frame.h)
         }
         i=i+1
     }
@@ -91,20 +64,39 @@ priv fn group_preview_draw(h:u64,l:GroupPreviewLayout,windows:[GroupPreviewCard]
         if prev {ShmHost.cursor_region(h,0,y,half,30,CURSOR_HAND)}
         if next {ShmHost.cursor_region(h,half,y,l.w-half,30,CURSOR_HAND)}
     }
+    if hot.kind==1&&pointer!=0 {
+        let local=hot.index-l.first
+        if local>=0&&local<l.count&&hot.index.to_u64()<windows.len() {
+            let r=group_preview_cell(l,local)
+            let x=((pointer>>16)&65535).to_i32();let y=(pointer&65535).to_i32()
+            let c=windows[hot.index.to_u64()]
+            if hit(Rect{x:r.x+32,y:r.y+2,w:r.w-65,h:30},x,y)&&group_preview_fit_text(h,c.title,r.w-65)!=c.title {
+                ShmHost.group_title_tip(h,std.bytes.of_str(c.title),6,r.y+34,l.w-12,l.h-12)
+            }
+        }
+    }
     if ShmHost.present(h)<0 {return -1}
     1
 }
-priv fn group_preview_fixture(path:str,cards:bool,scale:i32)->u8 needs {ShmHost} {
+priv fn group_preview_fixture(path:str,cards:bool,tip:bool,scale:i32)->u8 needs {ShmHost} {
+    let a=if cards {ShmHost.group_fixture_image(0)} else {0u64}
+    let b=if cards {ShmHost.group_fixture_image(1)} else {0u64}
+    let c=if cards {ShmHost.group_fixture_image(2)} else {0u64}
+    defer {if a!=0 {ShmHost.editor_free(a)};if b!=0 {ShmHost.editor_free(b)};if c!=0 {ShmHost.editor_free(c)}}
     let rows:[GroupPreviewCard;3]=[
-        GroupPreviewCard{title:"Sangui – src/main.blood",image:0},
-        GroupPreviewCard{title:"Documentation | Sangui",image:0},
-        GroupPreviewCard{title:"Тестовое окно с длинным названием",image:0}
+        GroupPreviewCard{title:"Sangui – src/main.blood",image:a,flags:1},
+        GroupPreviewCard{title:"Documentation | Sangui",image:b,flags:0},
+        GroupPreviewCard{title:"Тестовое окно с длинным названием",image:c,flags:0}
     ]
-    let l=group_preview_layout(1280,720,40,640,3,0,cards)
+    let l=group_preview_layout(if cards {1280} else {320},720,40,640,3,0,cards)
     let h=ShmHost.preview_scaled(l.w,l.h,scale)
     if h==0 {return 2u8}
     defer ShmHost.close(h)
-    if group_preview_draw(h,l,rows,GroupPreviewHit{kind:2,index:1})!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
+    ShmHost.mode(h,82)
+    let r=group_preview_cell(l,2)
+    let target=if tip {GroupPreviewHit{kind:1,index:2}} else {GroupPreviewHit{kind:2,index:1}}
+    let pointer=if tip {(1u64<<32)|((r.x+35).to_u64()<<16)|(r.y+10).to_u64()} else {0u64}
+    if group_preview_draw(h,l,rows,target,if tip {group_preview_none()} else {target},pointer)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
     0u8
 }
 
@@ -112,16 +104,17 @@ priv fn group_event_hit(l:GroupPreviewLayout,event:u64)->GroupPreviewHit {
     if event==0 {return group_preview_none()}
     group_preview_hit(l,((event>>16)&65535).to_i32(),(event&65535).to_i32())
 }
-priv fn group_draw_live(h:u64,l:GroupPreviewLayout,n:i32)->i32 needs {ShmHost} {
+priv fn group_draw_live(h:u64,l:GroupPreviewLayout,n:i32,pressed:GroupPreviewHit)->i32 needs {ShmHost} {
     let cards:Vec<GroupPreviewCard>=[]
     let buf=Vec.filled<u8>(512,0)
     let i=0i32
     while i<n {
         let size=std.num.max(0,std.num.min(512,ShmHost.group_title(i,mut buf.view_of_mut())))
-        cards.push(GroupPreviewCard{title:std.text.from_utf8_lossy(buf.view_of()[0..size.to_u64()]),image:ShmHost.group_image(i)})
+        cards.push(GroupPreviewCard{title:std.text.from_utf8_lossy(buf.view_of()[0..size.to_u64()]),image:ShmHost.group_image(i),flags:ShmHost.group_flags(i)})
         i=i+1
     }
-    group_preview_draw(h,l,cards.view_of(),group_event_hit(l,ShmHost.group_pointer(h)))
+    let p=ShmHost.group_pointer(h)
+    group_preview_draw(h,l,cards.view_of(),group_event_hit(l,p),pressed,p)
 }
 
 // Explicit headless fixture: real pointer callbacks and group snapshot, no compositor requests.
@@ -152,7 +145,7 @@ priv fn group_live_fixture(path:str,scale:i32)->u8 needs {ShmHost} {
     ShmHost.group_fixture_pointer(popup,4,r.x+10,r.y+10)
     if ShmHost.group_inside(popup)==0 {return 2u8}
     group_preview_popup(mut s,600u64)
-    if s.phase!=2||group_draw_live(popup,l,n)!=1||ShmHost.save(popup,std.bytes.of_str(path))!=0 {return 2u8}
+    if s.phase!=2||group_draw_live(popup,l,n,s.pressed)!=1||ShmHost.save(popup,std.bytes.of_str(path))!=0 {return 2u8}
     ShmHost.group_fixture_pointer(popup,1,r.x+10,r.y+10)
     ShmHost.group_fixture_pointer(popup,2,r.x+10,r.y+10)
     let press=ShmHost.group_event(popup)

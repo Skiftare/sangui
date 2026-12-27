@@ -3047,6 +3047,73 @@ int32_t sangui_shm_group_title(int32_t i,uint8_t*out,uint64_t cap){
  size_t n=MIN(strlen(group_preview.titles[i]),cap);memcpy(out,group_preview.titles[i],n);return (int32_t)n;
 }
 uint64_t sangui_shm_group_image(int32_t i){return i>=0&&i<GROUP_CAPTURE_LIMIT?(uint64_t)(uintptr_t)group_preview.images[i]:0;}
+/* Grouped preview paint primitives: logical-pixel vector geometry, no capture or input side effects. */
+int32_t sangui_shm_group_flags(int32_t i){
+ if(i<0||i>=group_preview.count)return 0;int index=ipc_task_index(group_preview.addresses[i]);
+ return index<0?0:(ipc_task_active(index)?1:0)|(ipc_task_urgent(index)?2:0);
+}
+void sangui_shm_group_card(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t ht,int32_t state,int32_t flags){
+ struct host*s=host(h);if(!s||!s->cr)return;
+ uint32_t card=cfg_color(C_CARD),text=cfg_color(C_TEXT);
+ uint32_t bg=state==2?blend(card,text,.15):state==1?cfg_color(C_HOVER):card;
+ ui_fill(s->cr,x,y,w,ht,8,bg);
+ uint32_t edge=(flags&2)?cfg_color(C_ACCENT):(flags&1)?cfg_color(C_FOCUS):state?blend(cfg_color(C_LINE),text,.16):cfg_color(C_LINE);
+ ui_outline(s->cr,x,y,w,ht,7.5,1,edge);
+}
+void sangui_shm_group_close_mark(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t ht,int32_t state){
+ struct host*s=host(h);if(!s||!s->cr)return;cairo_t*cr=s->cr;
+ if(state)ui_fill(cr,x,y,w,ht,6,blend(cfg_color(C_CARD),cfg_color(C_TEXT),state==2?.25:.14));
+ double cx=x+w/2.0,cy=y+ht/2.0; cairo_save(cr);color(cr,cfg_color(state?C_TEXT:C_MUTED));
+ cairo_set_line_width(cr,1.55);cairo_set_line_cap(cr,CAIRO_LINE_CAP_ROUND);
+ cairo_move_to(cr,cx-3.8,cy-3.8);cairo_line_to(cr,cx+3.8,cy+3.8);cairo_move_to(cr,cx+3.8,cy-3.8);cairo_line_to(cr,cx-3.8,cy+3.8);cairo_stroke(cr);cairo_restore(cr);
+}
+void sangui_shm_group_window_mark(uint64_t h,int32_t x,int32_t y,int32_t size,uint32_t fg){
+ struct host*s=host(h);if(!s||!s->cr||size<8)return;cairo_t*cr=s->cr;
+ ui_outline(cr,x+.5,y+1,size-1,size-2,2.5,1.35,fg);
+ cairo_save(cr);color(cr,fg);cairo_set_line_width(cr,1.25);cairo_move_to(cr,x+2,y+5);cairo_line_to(cr,x+size-2,y+5);cairo_stroke(cr);cairo_restore(cr);
+}
+void sangui_shm_group_thumbnail(uint64_t h,uint64_t image,int32_t x,int32_t y,int32_t w,int32_t ht){
+ struct host*s=host(h);if(!s||!s->cr||w<=0||ht<=0)return;cairo_t*cr=s->cr;
+ ui_fill(cr,x,y,w,ht,6,cfg_color(C_BG));
+ cairo_surface_t*img=(cairo_surface_t*)(uintptr_t)image;
+ if(img&&cairo_surface_status(img)==CAIRO_STATUS_SUCCESS&&cairo_surface_get_type(img)==CAIRO_SURFACE_TYPE_IMAGE){
+   int iw=cairo_image_surface_get_width(img),ih=cairo_image_surface_get_height(img);
+   if(iw>0&&ih>0){double ratio=MIN(w/(double)iw,ht/(double)ih);
+     int dw=MAX(1,MIN(w,(int)floor(iw*ratio+.5))),dh=MAX(1,MIN(ht,(int)floor(ih*ratio+.5)));
+     int px=x+(w-dw)/2,py=y+(ht-dh)/2;
+     cairo_save(cr);cairo_new_path(cr);material_shape(cr,px,py,dw,dh,6);cairo_clip(cr);
+     editor_image(cr,img,px,py,dw,dh);cairo_restore(cr);return;
+   }
+ }
+ sangui_shm_group_window_mark(h,x+(w-24)/2,y+(ht-24)/2,24,cfg_color(C_MUTED));
+}
+void sangui_shm_group_title_tip(uint64_t h,const uint8_t*text,uint64_t n,int32_t x,int32_t y,int32_t w,int32_t max_h){
+ struct host*s=host(h);if(!s||!s->cr||!text||!n||w<60||max_h<28)return;
+ cairo_t*cr=s->cr;char*value=g_utf8_make_valid((const char*)text,MIN(n,512));if(!value)return;
+ for(char*p=value;*p;p++)if((unsigned char)*p<32)*p=' ';
+ int line_h=15,limit=MAX(1,MIN(8,(max_h-12)/line_h)),lines=0;char*parts[8]={0};const char*p=value;
+ while(*p&&lines<limit){
+   const char*q=p,*end=p,*space=NULL;
+   while(*q){const char*next=g_utf8_next_char(q);char*piece=g_strndup(p,next-p);double tw=ui_width(cr,piece,11,0);g_free(piece);if(tw>w-16)break;end=next;if(g_unichar_isspace(g_utf8_get_char(q)))space=q;q=next;}
+   if(end==p)end=g_utf8_next_char(p);
+   if(*end&&space&&space>p+(end-p)/2)end=space;
+   if(lines==limit-1&&*end){parts[lines++]=g_strdup(p);break;}
+   parts[lines++]=g_strndup(p,end-p);p=end;while(*p==' ')p++;
+ }
+ int ht=lines*line_h+12;int top=CLAMP(y,4,MAX(4,s->height-ht-4));
+ ui_fill(cr,x,top,w,ht,7,cfg_color(C_BG));ui_outline(cr,x,top,w,ht,6.5,1,cfg_color(C_LINE));
+ for(int j=0;j<lines;j++){ui_text_fit(cr,parts[j],x+8,top+6+j*line_h,w-16,line_h,11,0,cfg_color(C_TEXT));g_free(parts[j]);}g_free(value);
+}
+uint64_t sangui_shm_group_fixture_image(int32_t kind){
+ if(kind<0||kind>2)return 0;cairo_surface_t*img=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,376,216);
+ if(cairo_surface_status(img)!=CAIRO_STATUS_SUCCESS){cairo_surface_destroy(img);return 0;}
+ cairo_t*cr=cairo_create(img);color(cr,kind==0?0x286a52:kind==1?0x486076:0x5b4b73);cairo_paint(cr);
+ ui_fill(cr,25,25,326,166,7,0x151820);ui_fill(cr,25,25,326,26,7,0x343b47);
+ ui_fill(cr,37,35,7,7,3,0xa9b8c5);ui_fill(cr,50,35,7,7,3,0xa9b8c5);ui_fill(cr,63,35,7,7,3,0xa9b8c5);
+ ui_fill(cr,37,62,70,114,4,0x232934);
+ for(int j=0;j<6;j++){uint32_t tone=j%3==0?0x8dbdad:0x7a899c;ui_fill(cr,120,67+j*17,110+(j%3)*34,5,2,tone);}
+ cairo_destroy(cr);return (uint64_t)(uintptr_t)img;
+}
 uint64_t sangui_shm_group_pointer(uint64_t h){struct host*s=host(h);if(!s||!s->inside)return 0;return (1ULL<<32)|((uint64_t)(uint16_t)s->px<<16)|(uint16_t)s->py;}
 uint64_t sangui_shm_group_event(uint64_t h){struct host*s=host(h);if(s->editor_head==s->editor_tail)return 0;uint64_t e=s->editor_events[s->editor_head];s->editor_head=(s->editor_head+1)%1024;return e;}
 int32_t sangui_shm_group_action(uint64_t h,int32_t kind,int32_t i){

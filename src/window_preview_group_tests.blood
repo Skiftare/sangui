@@ -86,3 +86,24 @@ test "pagination exposes windows beyond the capture budget as actions" {
     let page=group_preview_hit(a,a.w-1,a.h-1)
     assert page.kind==3&&page.index==3
 }
+
+test "disabled pages and pointer motion never dispatch a preview action or restart dwell" {
+    let l=group_preview_layout(440,480,40,220,3,0,true)
+    assert l.pages>1
+    let disabled=group_preview_hit(l,1,l.h-1)
+    assert disabled.kind==0
+    let s=group_preview_state()
+    group_preview_enter(mut s,2u64,5u64,1u64,0u64)
+    assert group_preview_tick(mut s,1u64)
+    let serial=s.serial
+    group_preview_press(mut s,disabled)
+    assert group_preview_release(mut s,disabled).kind==0
+    let a=group_preview_cell(l,0)
+    let close=group_preview_close_rect(a)
+    group_preview_press(mut s,group_preview_hit(l,a.x+5,a.y+5))
+    assert group_preview_release(mut s,group_preview_hit(l,close.x+5,close.y+5)).kind==0
+    assert s.serial==serial&&s.phase==2
+    group_preview_popup(mut s,20u64)
+    group_preview_enter(mut s,2u64,5u64,30u64,0u64)
+    assert !group_preview_tick(mut s,1000u64)&&s.serial==serial
+}

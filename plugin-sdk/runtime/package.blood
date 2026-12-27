@@ -7,7 +7,7 @@ Package {
     ffi: .Some { value: Ffi {
         symbols: ["sangui_plugin_*"]
         linux: Link {
-            c_sources: ["native/sandbox.c"]
+            c_sources: ["native/sandbox.c","native/manager_fs.c"]
             c_flags: ["-std=c17"]
         }
     } }

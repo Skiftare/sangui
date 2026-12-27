@@ -1,0 +1,16 @@
+namespace plugin_host
+test "manager defaults off and requires real gate and explicit grants" {
+    let w=fixture_manifest()
+    let .Some(m)=parse_manifest(w) else {assert false;return}
+    let d="a".repeat(64)
+    assert approval_for(m,w,d,["panel.widget"],false,true) is .None
+    assert approval_for(m,w,d,["panel.widget"],true,false) is .None
+    assert approval_for(m,w,d,[],true,true) is .None
+    assert approval_for(m,w,d,["network"],true,true) is .None
+    let .Some(a)=approval_for(m,w,d,["panel.widget"],true,true) else {assert false;return}
+    assert approval_matches(a,m,w,d,true)
+    assert !approval_matches(a,m,w,d,false)
+    assert !approval_matches(a,m,w,"b".repeat(64),true)
+    assert !approval_matches(a,m,w.replace("Hello","New"),d,true)
+    assert approval_decode(approval_encode(a)) is .Some
+}

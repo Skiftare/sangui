@@ -62,6 +62,9 @@ void cfg_load(void){
  if(!root){root=g_build_filename(g_get_user_config_dir(),"sangui",NULL);file=g_build_filename(root,"config.ini",NULL);theme_dir=g_build_filename(root,"themes",NULL);bg_dir=g_build_filename(root,"backgrounds",NULL);}
  if(key)g_key_file_unref(key);key=g_key_file_new();free_strings();
  g_key_file_load_from_file(key,file,G_KEY_FILE_KEEP_COMMENTS,NULL);
+ char*old_effect=g_key_file_get_string(key,"effects","preset",NULL);
+ if(old_effect&&!g_ascii_strcasecmp(old_effect,"Glass"))g_key_file_set_string(key,"effects","preset","Soft");
+ g_free(old_effect);
  tray_lists[0]=g_key_file_get_string_list(key,"tray","visible",NULL,NULL);tray_lists[1]=g_key_file_get_string_list(key,"tray","hidden",NULL,NULL);
  theme=g_key_file_get_string(key,"appearance","theme",NULL);if(!safe_name(theme)){g_free(theme);theme=g_strdup("Sangui");}
  icons=g_key_file_get_string(key,"appearance","icons",NULL);if(!safe_name(icons)){g_free(icons);icons=g_strdup("hicolor");}
@@ -212,21 +215,21 @@ int cfg_swap_zones(int from,int to){
  return cfg_save();
 }
 
-static const char*effect_names[]={"Soft","Opaque","Glass"};
+static const char*effect_names[]={"Soft","Opaque"};
 static const char*opacity_keys[]={"panel","start","runner","settings","tray"};
 static int opacity_group(int mode){return mode>=0&&mode<=3?mode:4;}
 int cfg_effect_preset(void){
- char*p=g_key_file_get_string(key,"effects","preset",NULL);int n=0;if(p){for(int i=0;i<3;i++)if(!g_ascii_strcasecmp(p,effect_names[i]))n=i;g_free(p);}return n;
+ char*p=g_key_file_get_string(key,"effects","preset",NULL);int n=0;if(p){for(int i=0;i<2;i++)if(!g_ascii_strcasecmp(p,effect_names[i]))n=i;g_free(p);}return n;
 }
 int cfg_surface_opacity(int mode){
  if(mode==7)return 100;
- int preset=cfg_effect_preset(),fallback=preset==1?100:preset==2?82:96;
+ int preset=cfg_effect_preset(),fallback=preset==1?100:96;
  const char*n=opacity_keys[opacity_group(mode)];
  if(!g_key_file_has_key(key,"effects",n,NULL))return fallback;
  int value=g_key_file_get_integer(key,"effects",n,NULL);return value>=65&&value<=100?value:fallback;
 }
 void cfg_cycle_effect_preset(void){
- g_key_file_set_string(key,"effects","preset",effect_names[(cfg_effect_preset()+1)%3]);
+ g_key_file_set_string(key,"effects","preset",effect_names[(cfg_effect_preset()+1)%2]);
  for(int i=0;i<5;i++)g_key_file_remove_key(key,"effects",opacity_keys[i],NULL);cfg_save();
 }
 void cfg_change_opacity(int mode,int delta){

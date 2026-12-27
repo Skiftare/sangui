@@ -16,15 +16,14 @@ with tempfile.TemporaryDirectory() as d:
     assert default.getpixel((300,25))[3] in (244,245)
     assert default.getpixel((0,0))[3]==255
     opaque=render("Opaque","panel");assert opaque.getchannel("A").getextrema()==(255,255)
-    glass=render("Glass","panel");assert glass.getpixel((300,25))[3]>=208
-    assert glass.getpixel((0,0))[3]==0
-    assert glass.getpixel((300,4))[3]>glass.getpixel((300,25))[3]
+    legacy=render("Glass","panel");assert legacy.getpixel((300,25))[3] in (244,245)
+    assert render("Glass","panel","panel=80\n").getpixel((300,25))[3] in (203,204,205)
     custom=render("Soft","start","start=73\n");assert custom.getpixel((5,500))[3] in (185,186,187)
     runner=render("Soft","runner","runner=100\n");assert runner.getpixel((0,0))[3]==0 and runner.getpixel((5,200))[3]==255
-    (root/"config.ini").write_text("[effects]\npreset=Glass\n")
+    (root/"config.ini").write_text("[effects]\npreset=Soft\n")
     for scale in (1,2):
         out=Path(d)/"scaled.png";subprocess.run([binary,"--preview-surface","start",str(scale),out],env=env,check=True)
         im=Image.open(out).convert("RGBA");assert im.getpixel((0,0))[3]==0
         assert im.getpixel((10*scale,10*scale))[3]<im.getpixel((80*scale,80*scale))[3]
         assert im.getpixel((100*scale,300*scale))[3]>200
-print("PASS: real per-surface alpha, opaque preset, Glass highlight and override")
+print("PASS: real per-surface alpha, opaque preset, legacy preset migration, rounded alpha and overrides")

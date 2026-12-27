@@ -36,6 +36,11 @@ int main(void){
  s->mode=3;s->pending=0;key_leave(s,NULL,0,NULL);assert(!(s->pending&CLOSED));
  s->width=900;s->height=680;assert(settings_origin(s)==240&&settings_rows(s)==11);
  s->next_width=900;s->next_height=680;top_configure(s,NULL,1000,700,NULL);assert(s->next_width==1000&&s->next_height==700);top_configure(s,NULL,0,0,NULL);assert(s->next_width==1000);
+ s->width=620;s->height=620;s->mode=1;s->animating=false;
+ assert(sangui_shm_begin(h)==1);sangui_shm_fill(h,0x204060);struct buffer*alpha=s->drawing;assert(sangui_shm_present(h)==0);
+ uint32_t px=((uint32_t*)alpha->pixels)[60];assert((px>>24)>=244&&(px>>24)<=245);assert((px>>16&255)>=30&&(px>>16&255)<=31);
+ cfg_cycle_effect_preset();assert(cfg_surface_opacity(1)==100);
+ assert(sangui_shm_begin(h)==1);sangui_shm_fill(h,0x204060);alpha=s->drawing;assert(sangui_shm_present(h)==0);assert(((uint32_t*)alpha->pixels)[60]==0xff204060);
  sangui_shm_close(h);cfg_close();
  char*dir=g_build_filename(root,"sangui",NULL),*path=g_build_filename(dir,"config.ini",NULL);g_remove(path);g_rmdir(dir);g_rmdir(root);g_free(path);g_free(dir);g_free(root);
  puts("PASS: actual hover selects without click, stable-region motion stays idle, settings entry, bounded animation/reduced-motion");

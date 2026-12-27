@@ -91,6 +91,14 @@ class Server:
                 self.send(new, 3, words(self.scale)); self.send(new, 2)
         elif kind == "wl_compositor" and opcode == 0:
             self.surface = vals[0]; self.objects[self.surface] = "wl_surface"
+        elif kind == "wl_compositor" and opcode == 1:
+            self.objects[vals[0]]="region"
+        elif kind == "region" and opcode == 0:
+            self.delete(oid)
+        elif kind == "region" and opcode in (1,2):
+            pass
+        elif kind == "wl_surface" and opcode == 4:
+            pass
         elif kind == "wl_seat" and opcode == 0:
             self.pointer = vals[0]; self.objects[self.pointer] = "wl_pointer"
         elif kind == "zwlr_layer_shell_v1" and opcode == 0:
@@ -133,7 +141,7 @@ class Server:
             self.mappings.append(m); self.pools[ident] = m; self.objects[ident] = "pool"
         elif kind == "pool" and opcode == 0:
             ident, offset, w, h, stride, fmt = vals
-            assert fmt == 1 and stride >= w * 4 and len(self.pools[oid]) >= offset + stride*h
+            assert fmt in (0,1) and stride >= w * 4 and len(self.pools[oid]) >= offset + stride*h
             self.buffers[ident] = (self.pools[oid], offset, w, h, stride)
             self.objects[ident] = "buffer"
         elif kind == "pool" and opcode == 1:
@@ -186,13 +194,13 @@ class Server:
 def validate(frame, logical_width):
     ident, w, h, stride, pixels, scale = frame
     assert (w, h) == (logical_width * scale, 40 * scale)
-    bg = bytes((0x1b,0x13,0x11))  # BGRA on little-endian Linux, ignore X byte
+    bg = bytes(round(v*0.96) for v in (0x1b,0x13,0x11))  # BGRA on little-endian Linux, ignore X byte
     accent = bytes((0xa4,0x8f,0xf4))
     quitbg = bytes((0x2d, 0x25, 0x29))
     def sample(x, y):
         off = (y*scale)*stride + x*scale*4
         return pixels[off:off+3]
-    assert sample(0, 0)==bytes((0x52,0x40,0x3c)) and sample(logical_width//4,18)==bg
+    assert sample(0, 0)==bytes((0x52,0x40,0x3c)) and all(abs(a-b)<=1 for a,b in zip(sample(logical_width//4,18),bg))
     assert any(pixels[i:i+3]==accent for i in range(0,stride*h,4)), "Start/settings accent not painted"
     assert sum(sample(x,y)!=bg for y in range(8,28) for x in range(logical_width-130,logical_width-5))>15
     return ident

@@ -71,6 +71,7 @@ priv fn editor_output(image: u64, marks: [Mark], labels: [str], at: u64, path: s
     let out=ShmHost.preview(w,h)
     if out==0 { return 2 }
     defer ShmHost.close(out)
+    ShmHost.mode(out,7)
     if ShmHost.begin(out)!=1 { return 2 }
     editor_paint(out,image,Rect { x:0,y:0,w:w,h:h },marks,labels,at)
     if ShmHost.present(out)!=0 { return 2 }
@@ -196,6 +197,7 @@ priv fn editor_fixture(image: u64, path: str, preview: bool) -> u8 needs { ShmHo
     let h=ShmHost.preview(960,720)
     if h==0 { return 2u8 }
     defer ShmHost.close(h)
+    ShmHost.mode(h,7)
     if ShmHost.begin(h)!=1 { return 2u8 }
     ShmHost.fill(h,ShmHost.color(0))
     editor_paint(h,image,image_area(h,image,100),marks.view_of(),labels.view_of(),marks.len())

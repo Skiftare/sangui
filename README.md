@@ -93,6 +93,14 @@ background=
 [runner]
 bottom=false
 
+[effects]
+preset=Soft
+panel=96
+start=96
+runner=96
+settings=96
+tray=96
+
 [taskbar]
 pins=org.telegram.desktop.desktop;firefox.desktop;
 
@@ -235,3 +243,15 @@ python3 tests/editor.py ./sangui
 The two fixture commands operate on an existing input PNG and add deterministic sample marks; neither captures a display.
 
 Start, Quick Run and tray/context popups use Hyprland's [focus-grab protocol](https://github.com/hyprwm/hyprland-protocols/blob/main/protocols/hyprland-focus-grab-v1.xml) if advertised. The compositor clears the grab on outside input and Sangui dismisses the popup. Pointer leave alone never dismisses it. Without the extension, layer-shell v4 on-demand keyboard focus closes a popup when focus is lost; older compositors may require Escape or the toggle hotkey. No full-screen pointer-intercepting overlay is installed. Actual Hyprland focus-grab and xdg settings behavior still need live verification.
+
+### Surface effects
+
+The default **Soft** material uses a 96% opaque background. **Opaque** is fully solid, and optional **Glass** uses a more translucent background with a subtle light edge; foreground controls, text and icons retain their own opacity. Settings → Effects changes the preset or individual surface opacity (65–100%). Selecting a preset resets individual overrides to its defaults. The screenshots/editor export remains opaque. These are native premultiplied ARGB shared-memory surfaces, not a GLSL shader pipeline or a fake screen blur.
+
+If you want true backdrop blur, enable it in your compositor (optional, Sangui never changes compositor configuration). Current [Hyprland Lua layer rules](https://wiki.hypr.land/configuring/core/rules/layer-rules/) can match Sangui's layer namespace:
+
+```lua
+hl.layer_rule({ match = { namespace = "^sangui$" }, blur = true, ignore_alpha = 0.1 })
+```
+
+For legacy hyprland.conf: `layerrule = blur, ^sangui$` and `layerrule = ignorealpha 0.1, ^sangui$`. Window blur for the independent Settings toplevel follows Hyprland's normal window blur settings; its app ID is `sangui.settings`. Glass does not claim optical refraction or Apple Liquid Glass. No screenshots of the desktop are taken for effects.

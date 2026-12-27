@@ -42,7 +42,7 @@ struct buffer {
     void *pixels;
     size_t bytes;
     int w, h, stride;
-    bool busy;
+    bool busy,alpha;
 };
 struct output {
     struct host *owner;
@@ -96,7 +96,7 @@ struct host {
     struct buffer buffers[BUFFER_COUNT];
     struct buffer *drawing, *shown;
     cairo_t *cr;
-    int width, height, scale, shown_scale, bar_height;
+    int width, height, scale, shown_scale, bar_height, opacity,opaque_w,opaque_h;
     int px, py, click_x, click_y, click_button, hover_zone, press_x, press_y, popup_x;
     bool filter_valid,query_selected;unsigned filter_revision;
     int last_selected;uint64_t animation_start;
@@ -178,7 +178,7 @@ static int task_hit_at(struct host*s,int x){
 static int settings_origin(struct host*s){return s->width>=780?180+(s->width-780)/2:(s->width-600)/2;}
 static int settings_rows(struct host*s){int n=(s->height-164-56)/40;return n<1?1:n>16?16:n;}
 static int settings_total(struct host*s){
- return s->settings_tab==0?10+cfg_plugin_count():s->settings_tab==1?cfg_theme_count():s->settings_tab==2?7:s->settings_tab==3?3:s->settings_tab==4?1:cfg_plugin_count();
+ return s->settings_tab==0?10+cfg_plugin_count():s->settings_tab==1?cfg_theme_count():s->settings_tab==2?7:s->settings_tab==3?3:s->settings_tab==4?1:s->settings_tab==5?cfg_plugin_count():6;
 }
 static int zone(struct host*s,int x,int y){
  if(!s->inside)return -1;
@@ -190,10 +190,10 @@ static int zone(struct host*s,int x,int y){
  }else if(s->mode==2){
    if(x>=16&&x<424&&y>=146&&y<461)return 200+(y-146)/35;
  }else if(s->mode==3){
-   if(s->width>=780&&x>=12&&x<172&&y>=84&&y<348)return 300+(y-84)/44;
+   if(s->width>=780&&x>=12&&x<172&&y>=84&&y<392)return 300+(y-84)/44;
    if(x>=s->width-44&&y>=8&&y<44)return 310;
    x-=settings_origin(s);
-   if(s->width<780&&y>=70&&y<106&&x>=20&&x<584)return 300+(x-20)/94;
+   if(s->width<780&&y>=70&&y<106&&x>=20&&x<584)return 300+(x-20)/80;
    if(y>=164&&y<164+settings_rows(s)*40)return 320+(y-164)/40*4+(x<85?0:x>=510?3:x>=440?2:1);
  }else if(s->mode==4){
    if(y>=68&&y<398&&x>=10&&x<350)return 400+(y-68)/33;
@@ -406,7 +406,8 @@ static void free_buffer(struct buffer *b) {
     memset(b, 0, sizeof(*b));
 }
 static bool new_buffer(struct host *s, struct buffer *b, int w, int h) {
-    const int stride = cairo_format_stride_for_width(CAIRO_FORMAT_RGB24, w);
+    bool alpha=s->mode!=7;cairo_format_t format=alpha?CAIRO_FORMAT_ARGB32:CAIRO_FORMAT_RGB24;
+    const int stride = cairo_format_stride_for_width(format, w);
     if (stride <= 0 || h <= 0 || (uint64_t)stride * (uint64_t)h > 64u * 1024u * 1024u) return false;
     const size_t bytes = (size_t)stride * (size_t)h;
     int fd = memfd_create("sangui-panel", MFD_CLOEXEC);
@@ -418,16 +419,16 @@ static bool new_buffer(struct host *s, struct buffer *b, int w, int h) {
     if (s->display) {
         struct wl_shm_pool *pool = wl_shm_create_pool(s->shm, fd, (int)bytes);
         if (!pool) { close(fd); munmap(pixels, bytes); return false; }
-        wl = wl_shm_pool_create_buffer(pool, 0, w, h, stride, WL_SHM_FORMAT_XRGB8888);
+        wl = wl_shm_pool_create_buffer(pool, 0, w, h, stride, alpha?WL_SHM_FORMAT_ARGB8888:WL_SHM_FORMAT_XRGB8888);
         wl_shm_pool_destroy(pool);
         if (!wl) { close(fd); munmap(pixels, bytes); return false; }
     }
     close(fd);
-    cairo_surface_t *image = cairo_image_surface_create_for_data(pixels, CAIRO_FORMAT_RGB24, w, h, stride);
+    cairo_surface_t *image = cairo_image_surface_create_for_data(pixels, format, w, h, stride);
     if (cairo_surface_status(image) != CAIRO_STATUS_SUCCESS) {
         cairo_surface_destroy(image); if (wl) wl_buffer_destroy(wl); munmap(pixels, bytes); return false;
     }
-    *b = (struct buffer){ .owner = s, .wl = wl, .image = image, .pixels = pixels, .bytes = bytes, .w = w, .h = h, .stride = stride };
+    *b = (struct buffer){ .owner = s, .wl = wl, .image = image, .pixels = pixels, .bytes = bytes, .w = w, .h = h, .stride = stride, .alpha=alpha };
     if (wl) wl_buffer_add_listener(wl, &buffer_listener, b);
     return true;
 }
@@ -544,11 +545,11 @@ int32_t sangui_shm_begin(uint64_t h) {
     for (int i = 0; i < BUFFER_COUNT; ++i) if (!s->buffers[i].busy) {
         struct buffer *candidate=&s->buffers[i];
         if(!b||(!s->menu&&s->display&&b==s->shown))b=candidate;
-        if(candidate->w==w&&candidate->h==height&&candidate->image&&
+        if(candidate->w==w&&candidate->h==height&&candidate->alpha==(s->mode!=7)&&candidate->image&&
            (s->menu||!s->display||candidate!=s->shown)){b=candidate;break;}
     }
     if (!b) { s->waiting = true; return 0; }
-    if (b->w != w || b->h != height || !b->image) {
+    if (b->w != w || b->h != height || b->alpha!=(s->mode!=7) || !b->image) {
         if(b==s->shown)s->shown=NULL;
         free_buffer(b);
         if (!new_buffer(s, b, w, height)) return -1;
@@ -560,7 +561,16 @@ int32_t sangui_shm_begin(uint64_t h) {
     return 1;
 }
 static void color(cairo_t *cr, uint32_t rgb) { cairo_set_source_rgb(cr, ((rgb >> 16) & 255) / 255.0, ((rgb >> 8) & 255) / 255.0, (rgb & 255) / 255.0); }
-void sangui_shm_fill(uint64_t h, uint32_t rgb) { cairo_t *cr = host(h)->cr; color(cr, rgb); cairo_paint(cr); }
+void sangui_shm_fill(uint64_t h,uint32_t rgb){
+    struct host*s=host(h);cairo_t*cr=s->cr;s->opacity=cfg_surface_opacity(s->mode);
+    cairo_save(cr);cairo_set_operator(cr,CAIRO_OPERATOR_SOURCE);
+    cairo_set_source_rgba(cr,(rgb>>16&255)/255.,(rgb>>8&255)/255.,(rgb&255)/255.,s->opacity/100.);cairo_paint(cr);cairo_restore(cr);
+    if(s->mode!=7&&cfg_effect_preset()==2){
+      cairo_pattern_t*p=cairo_pattern_create_linear(0,0,0,12);cairo_pattern_add_color_stop_rgba(p,0,1,1,1,.12);cairo_pattern_add_color_stop_rgba(p,1,1,1,1,0);
+      cairo_set_source(cr,p);cairo_rectangle(cr,0,0,s->width,12);cairo_fill(cr);cairo_pattern_destroy(p);
+      cairo_set_source_rgba(cr,1,1,1,.16);cairo_rectangle(cr,.5,.5,s->width-1,s->height-1);cairo_set_line_width(cr,1);cairo_stroke(cr);
+    }
+}
 void sangui_shm_rect(uint64_t h, int32_t x, int32_t y, int32_t w, int32_t height, uint32_t rgb) {
     cairo_t *cr = host(h)->cr;
     color(cr, rgb); cairo_rectangle(cr, x, y, w, height); cairo_fill(cr);
@@ -596,7 +606,7 @@ static struct damage frame_damage(const struct buffer *before,const struct buffe
         const uint32_t*a=(const uint32_t*)((const char*)before->pixels+y*before->stride);
         const uint32_t*b=(const uint32_t*)((const char*)after->pixels+y*after->stride);
         if(!memcmp(a,b,(size_t)after->w*4))continue;
-        for(int x=0;x<after->w;x++)if((a[x]^b[x])&0xffffff){
+        for(int x=0;x<after->w;x++)if(a[x]!=b[x]){
             if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
         }
     }
@@ -615,6 +625,9 @@ int32_t sangui_shm_present(uint64_t h) {
     bool animate=s->animating&&cfg_motion()&&!s->frame_callback;
     if(!d.w&&!animate)return 0;
     wl_surface_set_buffer_scale(s->surface,s->scale);
+    if(s->opacity==100&&(s->opaque_w!=s->width||s->opaque_h!=s->height)){
+      struct wl_region*r=wl_compositor_create_region(s->compositor);if(r){wl_region_add(r,0,0,s->width,s->height);wl_surface_set_opaque_region(s->surface,r);wl_region_destroy(r);s->opaque_w=s->width;s->opaque_h=s->height;}
+    }else if(s->opacity!=100&&s->opaque_w){wl_surface_set_opaque_region(s->surface,NULL);s->opaque_w=s->opaque_h=0;}
     if(d.w){
         wl_surface_attach(s->surface,b->wl,0,0);
         if(wl_proxy_get_version((struct wl_proxy*)s->surface)>=4)wl_surface_damage_buffer(s->surface,d.x,d.y,d.w,d.h);
@@ -1058,6 +1071,7 @@ int32_t sangui_shm_panel_click(uint64_t h){
 }
 int32_t sangui_shm_popup_center(uint64_t h,int32_t mode){
  struct host*s=host(h);
+ if(mode==1)return s->width/2;
  if((mode==4||mode==8)&&s->popup_x>=0)return s->popup_x;
  int want=mode==1?M_START:mode==2?M_RUNNER:mode==3?M_SETTINGS:mode==4||mode==6?M_TRAY:0;
  if(mode==6)s->popup_x=-1;
@@ -1105,17 +1119,17 @@ static void toggle_pill(struct host*s,int x,int y,bool on){
 void sangui_shm_settings(uint64_t h){
  struct host*s=host(h);int actual_width=s->width,original_x=s->px,origin=settings_origin(s);bool wide=actual_width>=780;
  uint32_t fg=cfg_color(C_TEXT),accent=cfg_color(C_ACCENT),card=cfg_color(C_CARD),muted=cfg_color(C_MUTED);
- const char*tabs[]={"Panel","Themes","Appearance","Language","Tray","Plugins"};
+ const char*tabs[]={"Panel","Themes","Appearance","Language","Tray","Plugins","Effects"};
  if(wide){
    ui_fill(s->cr,0,0,180,s->height,0,cfg_color(C_PANEL));ui_fill(s->cr,179,0,1,s->height,0,cfg_color(C_LINE));
    ui_mark(s->cr,18,18,28,accent);ui_text(s->cr,"Settings",54,14,38,19,1,fg);
-   for(int i=0;i<6;i++){int yy=84+i*44;if(i==s->settings_tab||hover(s,12,yy,160,40))ui_fill(s->cr,12,yy,160,40,9,i==s->settings_tab?cfg_color(C_SELECTED):cfg_color(C_HOVER));if(i==s->settings_tab)ui_fill(s->cr,12,yy+8,3,24,1,accent);ui_text(s->cr,tabs[i],28,yy,40,14,i==s->settings_tab,fg);}
+   for(int i=0;i<7;i++){int yy=84+i*44;if(i==s->settings_tab||hover(s,12,yy,160,40))ui_fill(s->cr,12,yy,160,40,9,i==s->settings_tab?cfg_color(C_SELECTED):cfg_color(C_HOVER));if(i==s->settings_tab)ui_fill(s->cr,12,yy+8,3,24,1,accent);ui_text(s->cr,tabs[i],28,yy,40,14,i==s->settings_tab,fg);}
  }
  cairo_save(s->cr);cairo_translate(s->cr,origin,0);s->width=600;s->px-=origin;
  section_header(s,"Panel designer","Arrange your panel");
- if(!wide)for(int i=0;i<6;i++){int x=20+i*94;ui_fill(s->cr,x,70,90,36,9,s->settings_tab==i?cfg_color(C_SELECTED):card);
-   if(s->settings_tab==i)ui_outline(s->cr,x,70,90,36,9,1.3,accent);
-   ui_center(s->cr,tabs[i],x,70,90,36,12,s->settings_tab==i,fg);}
+ if(!wide)for(int i=0;i<7;i++){int x=20+i*80;ui_fill(s->cr,x,70,76,36,9,s->settings_tab==i?cfg_color(C_SELECTED):card);
+   if(s->settings_tab==i)ui_outline(s->cr,x,70,76,36,9,1.3,accent);
+   ui_center(s->cr,tabs[i],x,70,76,36,12,s->settings_tab==i,fg);}
  if(s->settings_tab==0){
    panel_strip(s);int total=settings_count();
    for(int row=0;row<settings_rows(s)&&row+s->settings_scroll<total;row++){
@@ -1164,10 +1178,19 @@ void sangui_shm_settings(uint64_t h){
    char a[80],b[80];snprintf(a,sizeof a,"%d visible icons",tray_group_count(0));snprintf(b,sizeof b,"%d hidden icons",tray_group_count(1));
    ui_fill(s->cr,20,134,272,74,14,card);ui_fill(s->cr,308,134,272,74,14,card);ui_text(s->cr,a,36,134,74,18,1,fg);ui_text(s->cr,b,324,134,74,18,1,fg);
    ui_fill(s->cr,20,232,560,48,12,accent);ui_center(s->cr,"Manage tray icons",20,232,560,48,15,1,cfg_color(C_ON_ACCENT));ui_text(s->cr,"Drag icons between visible and hidden groups or reorder.",20,296,30,13,0,muted);
- }else{
+ }else if(s->settings_tab==5){
    ui_text(s->cr,"Local plugin modules",20,124,32,18,1,fg);
    for(int i=0;i<settings_rows(s)&&i+s->settings_scroll<cfg_plugin_count();i++){int id=M_PLUGIN+i+s->settings_scroll,y=164+i*40;ui_fill(s->cr,20,y,560,36,9,card);toggle_pill(s,30,y+7,module_pos(id)>=0);ui_text(s->cr,cfg_module_name(id),90,y,36,14,0,fg);}
    if(!cfg_plugin_count())ui_text(s->cr,"No local plugins installed. See the plugin API in the README.",20,176,32,14,0,muted);
+ }else{
+   const char*presets[]={"Soft","Opaque","Glass"};
+   ui_text(s->cr,"Surface effects",20,116,32,18,1,fg);
+   ui_fill(s->cr,20,156,560,44,10,card);ui_text(s->cr,"Preset",36,156,44,14,1,fg);ui_text(s->cr,presets[cfg_effect_preset()],360,156,44,14,0,fg);ui_center(s->cr,"›",534,156,34,44,20,0,muted);
+   const char*names[]={"Panel","Start","Quick run","Settings","Tray & menus"};
+   for(int i=0;i<5;i++){int y=212+i*56;char value[16];snprintf(value,sizeof value,"%d%%",cfg_surface_opacity(i));ui_fill(s->cr,20,y,560,48,9,card);if(s->selected==i+1)ui_outline(s->cr,20,y,560,48,9,1,accent);
+     ui_text(s->cr,names[i],36,y,48,14,1,fg);ui_fill(s->cr,336,y+15,100,18,8,cfg_color(C_BG));ui_fill(s->cr,336,y+15,cfg_surface_opacity(i),18,8,accent);ui_center(s->cr,"−",448,y,32,48,17,1,fg);ui_center(s->cr,value,480,y,48,48,13,1,fg);ui_center(s->cr,"+",528,y,36,48,17,1,fg);
+   }
+   ui_text(s->cr,"Glass uses translucent surfaces; enable compositor blur separately.",20,s->height-55,22,12,0,muted);
  }
  footer(s,"Tab View  ·  Enter Select  ·  ↑ ↓ Move  ·  Esc close");
  s->width=actual_width;s->px=original_x;cairo_restore(s->cr);
@@ -1184,19 +1207,20 @@ static void appearance_change(int i){if(i==0)cfg_next_bg();else if(i==1)cfg_togg
 int32_t sangui_shm_settings_event(uint64_t h,int32_t event){
  struct host*s=host(h);
  if(event&KEY){
-   if(s->keycode==6){s->settings_tab=(s->settings_tab+1)%6;s->settings_scroll=s->selected=0;transition(s);return 1;}
+   if(s->keycode==6){s->settings_tab=(s->settings_tab+1)%7;s->settings_scroll=s->selected=0;transition(s);return 1;}
    if(s->keycode==2||s->keycode==3){s->selected+=s->keycode==2?-1:1;settings_scroll_to(s);transition(s);return 1;}
+   if(s->settings_tab==6&&(s->keycode==4||s->keycode==5)&&s->selected>0){cfg_change_opacity(s->selected-1,s->keycode==4?-5:5);return 1;}
    if(s->settings_tab==0){int id=settings_id_at(s->selected);
       if(s->keycode==1){cfg_toggle(id);settings_scroll_to(s);return 1;}
       if(s->keycode==4||s->keycode==5){int pos=module_pos(id),change=s->keycode==4?-1:1;if(pos>=0){cfg_move(id,change);s->selected=module_pos(id);settings_scroll_to(s);return 1;}}
-   }else if(s->keycode==1){if(s->settings_tab==1){cfg_set_theme(s->selected);icons_clear();}else if(s->settings_tab==2)appearance_change(s->selected);else if(s->settings_tab==3)cfg_set_lang(s->selected);else if(s->settings_tab==4)return 2;else cfg_toggle(M_PLUGIN+s->selected);return 1;}
+   }else if(s->keycode==1){if(s->settings_tab==1){cfg_set_theme(s->selected);icons_clear();}else if(s->settings_tab==2)appearance_change(s->selected);else if(s->settings_tab==3)cfg_set_lang(s->selected);else if(s->settings_tab==4)return 2;else if(s->settings_tab==5)cfg_toggle(M_PLUGIN+s->selected);else if(s->selected==0)cfg_cycle_effect_preset();else cfg_change_opacity(s->selected-1,5);return 1;}
  }
  if(!(event&CLICK)||s->click_button!=0x110)return 0;
  int x=s->click_x,y=s->click_y,origin=settings_origin(s),press_x=s->press_x-origin;
  if((s->toplevel||s->width>=780)&&x>=s->width-44&&y>=8&&y<44){s->pending|=CLOSED;return 0;}
- if(s->width>=780&&x>=12&&x<172&&y>=84&&y<348){s->settings_tab=(y-84)/44;s->settings_scroll=s->selected=0;return 1;}
+ if(s->width>=780&&x>=12&&x<172&&y>=84&&y<392){s->settings_tab=(y-84)/44;s->settings_scroll=s->selected=0;return 1;}
  x-=origin;
- if(s->width<780&&y>=70&&y<106&&x>=20&&x<584){s->settings_tab=(x-20)/94;s->settings_scroll=s->selected=0;transition(s);return 1;}
+ if(s->width<780&&y>=70&&y<106&&x>=20&&x<584){s->settings_tab=(x-20)/80;s->settings_scroll=s->selected=0;transition(s);return 1;}
  if(s->settings_tab==0&&s->press_y>=116&&s->press_y<152&&y>=116&&y<152&&press_x>=20&&press_x<580&&x>=20&&x<580&&abs(press_x-x)>8){cfg_swap_zones((press_x-20)/187,(x-20)/187);return 1;}
  if(s->settings_tab==0&&s->press_y>=164&&s->press_y<164+settings_rows(s)*40&&press_x>=534&&y>=116&&y<152&&x>=20&&x<580){
    int from=(s->press_y-164)/40+s->settings_scroll,id=settings_id_at(from);cfg_set_zone(id,(x-20)/187);return 1;
@@ -1214,6 +1238,8 @@ int32_t sangui_shm_settings_event(uint64_t h,int32_t event){
  if(s->settings_tab==2&&y>=128&&y<520){int i=(y-128)/56;if(i>=0&&i<7){appearance_change(i);s->selected=i;return 1;}}
  if(s->settings_tab==3&&y>=168&&y<372){int i=(y-168)/68;if(i<3){cfg_set_lang(i);s->selected=i;return 1;}}
  if(s->settings_tab==4&&y>=232&&y<280)return 2;
+ if(s->settings_tab==6&&y>=156&&y<200){cfg_cycle_effect_preset();s->selected=0;return 1;}
+ if(s->settings_tab==6&&y>=212&&y<492){int row=(y-212)/56;s->selected=row+1;if(x>=448)cfg_change_opacity(row,x<480?-5:x>=528?5:0);return 1;}
  if(s->settings_tab==5&&x<85&&y>=164&&y<164+settings_rows(s)*40){int i=(y-164)/40+s->settings_scroll;if(i<cfg_plugin_count()){cfg_toggle(M_PLUGIN+i);return 1;}}
  return 0;
 }

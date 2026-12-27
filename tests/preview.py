@@ -22,16 +22,16 @@ def load_png(path):
         content = data[offset+8:offset+8+n]
         if kind == b'IHDR':
             w, h, depth, typ, c, f, interlace = struct.unpack('>IIBBBBB', content)
-            assert (depth, typ, c, f, interlace) == (8, 2, 0, 0, 0)
+            assert depth==8 and typ in (2,6) and (c,f,interlace)==(0,0,0)
         if kind == b'IDAT': compressed.extend(content)
         offset += n+12
     stream = zlib.decompress(compressed)
-    stride = w*3; prev = bytearray(stride); rows = []
+    channels=4 if typ==6 else 3; stride=w*channels; prev=bytearray(stride); rows=[]
     for y in range(h):
         start = y*(stride+1); mode = stream[start]
         row = bytearray(stream[start+1:start+1+stride])
         for x in range(stride):
-            a = row[x-3] if x >= 3 else 0; b = prev[x]; c = prev[x-3] if x >= 3 else 0
+            a = row[x-channels] if x >= channels else 0; b = prev[x]; c = prev[x-channels] if x >= channels else 0
             if mode == 0: diff = 0
             elif mode == 1: diff = a
             elif mode == 2: diff = b
@@ -41,7 +41,7 @@ def load_png(path):
                 diff = a if pa <= pb and pa <= pc else b if pb <= pc else c
             else: raise AssertionError(f'unknown PNG filter {mode}')
             row[x] = (row[x]+diff)&255
-        rows.append(row); prev = row
+        rows.append(bytearray(v for i,v in enumerate(row) if channels==3 or i%4!=3)); prev = row
     return w, h, rows
 
 

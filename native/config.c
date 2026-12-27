@@ -211,3 +211,25 @@ int cfg_swap_zones(int from,int to){
  for(int i=0;i<nm;i++){int z=cfg_zone(modules[i]);if(z==from||z==to)g_key_file_set_integer(key,"zones",cfg_module_name(modules[i]),z==from?to:from);}
  return cfg_save();
 }
+
+static const char*effect_names[]={"Soft","Opaque","Glass"};
+static const char*opacity_keys[]={"panel","start","runner","settings","tray"};
+static int opacity_group(int mode){return mode>=0&&mode<=3?mode:4;}
+int cfg_effect_preset(void){
+ char*p=g_key_file_get_string(key,"effects","preset",NULL);int n=0;if(p){for(int i=0;i<3;i++)if(!g_ascii_strcasecmp(p,effect_names[i]))n=i;g_free(p);}return n;
+}
+int cfg_surface_opacity(int mode){
+ if(mode==7)return 100;
+ int preset=cfg_effect_preset(),fallback=preset==1?100:preset==2?82:96;
+ const char*n=opacity_keys[opacity_group(mode)];
+ if(!g_key_file_has_key(key,"effects",n,NULL))return fallback;
+ int value=g_key_file_get_integer(key,"effects",n,NULL);return value>=65&&value<=100?value:fallback;
+}
+void cfg_cycle_effect_preset(void){
+ g_key_file_set_string(key,"effects","preset",effect_names[(cfg_effect_preset()+1)%3]);
+ for(int i=0;i<5;i++)g_key_file_remove_key(key,"effects",opacity_keys[i],NULL);cfg_save();
+}
+void cfg_change_opacity(int mode,int delta){
+ int value=cfg_surface_opacity(mode)+delta;if(value<65)value=65;if(value>100)value=100;
+ g_key_file_set_integer(key,"effects",opacity_keys[opacity_group(mode)],value);cfg_save();
+}

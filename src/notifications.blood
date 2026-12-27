@@ -1,0 +1,137 @@
+namespace sangui
+
+priv const NOTICE_LIMIT:u64=32
+priv const NOTICE_ACTION_LIMIT:u64=4
+priv struct NoticeAction {key:str,label:str}
+priv struct NoticeRequest {sender:str,replace:u32,app:str,summary:str,body:str,actions:Vec<NoticeAction>,urgency:i32,timeout:i32,resident:bool,transient:bool}
+priv struct Notice {id:u32,sender:str,app:str,summary:str,body:str,actions:Vec<NoticeAction>,urgency:i32,resident:bool,transient:bool,active:bool,unread:bool,toast:bool,deadline:u64}
+priv struct NoticeEvent {id:u32,sender:str,reason:i32,key:str}
+priv struct NoticeState {items:Vec<Notice>,events:Vec<NoticeEvent>,next:u32,dnd:bool,locked:bool,revision:u64}
+priv fn notice_state()->NoticeState {NoticeState{items:[],events:[],next:1,dnd:false,locked:true,revision:0}}
+priv fn notice_fixture(sender:str,replace:u32,summary:str,timeout:i32)->NoticeRequest {
+    NoticeRequest{sender:sender.clone(),replace:replace,app:"Sangui",summary:summary.clone(),body:"",actions:[],urgency:1,timeout:timeout,resident:false,transient:false}
+}
+priv fn notice_find(s:NoticeState,id:u32)->i32 {
+    let i=0u64
+    while i<s.items.len() {if s.items[i].id==id {return i.to_i32()};i=i+1}
+    -1
+}
+priv fn notice_deadline(now:u64,timeout:i32,urgency:i32)->u64 {
+    let ms=if timeout<0 {if urgency==2 {0} else {5000}} else {timeout}
+    if ms==0 {return 0}
+    now+ms.to_u64()
+}
+priv fn notice_hide_toasts(mut s:NoticeState) {
+    for item in mut s.items {item.toast=false}
+}
+priv fn notice_dnd(mut s:NoticeState,on:bool) {
+    if s.dnd!=on {s.dnd=on;if on {notice_hide_toasts(mut s)};s.revision=s.revision+1}
+}
+priv fn notice_lock(mut s:NoticeState,on:bool) {
+    if s.locked!=on {s.locked=on;if on {notice_hide_toasts(mut s)};s.revision=s.revision+1}
+}
+priv fn notice_remove_at(mut s:NoticeState,i:u64)->bool {
+    try {let _=s.items.remove(i)?;true} catch {std.NotFound {}=>false}
+}
+priv fn notice_close_at(mut s:NoticeState,i:u64,reason:i32) {
+    if !s.items[i].active {return}
+    s.events.push(NoticeEvent{id:s.items[i].id,sender:s.items[i].sender.clone(),reason:reason,key:""})
+    s.items[i].active=false
+    s.items[i].toast=false
+    s.items[i].actions.clear()
+    s.revision=s.revision+1
+    if s.items[i].transient {let _=notice_remove_at(mut s,i)}
+}
+priv fn notice_close(mut s:NoticeState,sender:str,id:u32,reason:i32)->bool {
+    let found=notice_find(s,id)
+    if found<0 {return false}
+    let i=found.to_u64()
+    if !s.items[i].active||sender!=s.items[i].sender {return false}
+    let n=s.items.len()
+    notice_close_at(mut s,i,reason)
+    if reason==3&&s.items.len()==n {return notice_remove_at(mut s,i)}
+    true
+}
+priv fn notice_add(mut s:NoticeState,move request:NoticeRequest,now:u64)->u32 {
+    let found=notice_find(s,request.replace)
+    let id=0u32
+    if found>=0 {
+        let i=found.to_u64()
+        if s.items[i].active&&s.items[i].sender==request.sender {
+            id=request.replace
+            if !notice_remove_at(mut s,i) {return 0}
+        }
+    }
+    if id==0 {
+        while s.next==0||notice_find(s,s.next)>=0 {s.next=if s.next==4294967295u32 {1} else {s.next+1}}
+        id=s.next
+        s.next=if id==4294967295u32 {1} else {id+1}
+    }
+    if s.items.len()>=NOTICE_LIMIT {
+        // Closing a transient entry removes it itself; otherwise remove now.
+        let n=s.items.len()
+        notice_close_at(mut s,0,4)
+        if s.items.len()==n&&!notice_remove_at(mut s,0) {return 0}
+    }
+    let actions:Vec<NoticeAction>=[]
+    let i=0u64
+    while i<request.actions.len()&&i<NOTICE_ACTION_LIMIT {
+        actions.push(NoticeAction{key:request.actions[i].key.clone(),label:request.actions[i].label.clone()});i=i+1
+    }
+    s.items.push(Notice{id:id,sender:request.sender.clone(),app:request.app.clone(),summary:request.summary.clone(),body:request.body.clone(),actions:actions,
+        urgency:request.urgency,resident:request.resident,transient:request.transient,active:true,unread:true,toast:!s.dnd&&!s.locked,deadline:notice_deadline(now,request.timeout,request.urgency)})
+    s.revision=s.revision+1
+    id
+}
+priv fn notice_tick(mut s:NoticeState,now:u64) {
+    let i=s.items.len()
+    while i>0 {i=i-1;if s.items[i].active&&s.items[i].deadline!=0&&s.items[i].deadline<=now {notice_close_at(mut s,i,1)}}
+}
+priv fn notice_wait(s:NoticeState,now:u64,max_ms:i32)->i32 {
+    let ms=max_ms
+    for n in s.items {if n.active&&n.deadline!=0 {let delta=if n.deadline<=now {0u64} else {n.deadline-now};if ms<0||delta<ms.to_u64() {ms=std.num.min(delta,2147483647u64).to_i32()}}}
+    ms
+}
+priv fn notice_toast(s:NoticeState)->u32 {
+    if s.dnd||s.locked {return 0}
+    let i=s.items.len()
+    while i>0 {i=i-1;if s.items[i].active&&s.items[i].toast {return s.items[i].id}}
+    0
+}
+priv fn notice_unread(s:NoticeState)->u64 {
+    let n=0u64
+    for item in s.items {if item.unread {n=n+1}}
+    n
+}
+priv fn notice_read(mut s:NoticeState) {
+    if s.locked {return}
+    for item in mut s.items {item.unread=false;item.toast=false}
+    s.revision=s.revision+1
+}
+priv fn notice_dismiss(mut s:NoticeState,id:u32) {
+    if s.locked {return}
+    let found=notice_find(s,id)
+    if found<0 {return}
+    let i=found.to_u64()
+    let n=s.items.len()
+    notice_close_at(mut s,i,2)
+    if s.items.len()==n&&!notice_remove_at(mut s,i) {return}
+    s.revision=s.revision+1
+}
+priv fn notice_clear(mut s:NoticeState) {
+    if s.locked {return}
+    while s.items.len()>0 {let n=s.items.len();notice_dismiss(mut s,s.items[n-1].id);if s.items.len()==n {break}}
+}
+priv fn notice_action(mut s:NoticeState,id:u32,action:u64)->bool {
+    if s.locked {return false}
+    let found=notice_find(s,id)
+    if found<0 {return false}
+    let i=found.to_u64()
+    if !s.items[i].active||action>=s.items[i].actions.len() {return false}
+    s.events.push(NoticeEvent{id:id,sender:s.items[i].sender.clone(),reason:0,key:s.items[i].actions[action].key.clone()})
+    s.items[i].unread=false
+    s.items[i].toast=false
+    s.revision=s.revision+1
+    if !s.items[i].resident {notice_close_at(mut s,i,2)}
+    true
+}

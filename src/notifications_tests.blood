@@ -1,0 +1,142 @@
+namespace sangui
+
+priv fn notice_test_unlocked()->NoticeState {let s=notice_state();notice_lock(mut s,false);s}
+
+test "notification replacement stays in one history slot and respects sender" {
+    let state=notice_test_unlocked()
+    let id=notice_add(mut state,notice_fixture(":1.10",0,"First",1000),100u64)
+    let replaced=notice_add(mut state,notice_fixture(":1.10",id,"Updated",1000),200u64)
+    assert replaced==id
+    assert state.items.len()==1
+    assert state.items[0].summary=="Updated"
+    let other=notice_add(mut state,notice_fixture(":1.11",id,"Other",1000),300u64)
+    assert other!=id
+    assert state.items.len()==2
+    assert !notice_close(mut state,":1.11",id,3)
+}
+
+test "expiration leaves read history, closes exactly once and prevents stale actions" {
+    let s=notice_test_unlocked()
+    let id=notice_add(mut s,notice_fixture(":1.10",0,"First",500),100u64)
+    assert notice_toast(s)==id
+    notice_tick(mut s,599u64)
+    assert s.events.len()==0
+    notice_tick(mut s,600u64)
+    assert s.events.len()==1
+    assert s.events[0].reason==1
+    assert s.items.len()==1&&!s.items[0].active
+    assert notice_toast(s)==0
+    notice_tick(mut s,700u64)
+    assert s.events.len()==1
+    assert !notice_action(mut s,id,0)
+    notice_read(mut s)
+    assert notice_unread(s)==0
+}
+
+test "DND and lock do not replay suppressed notifications" {
+    let s=notice_test_unlocked()
+    notice_dnd(mut s,true)
+    let a=notice_add(mut s,notice_fixture(":1.10",0,"First",0),100u64)
+    assert notice_unread(s)==1&&notice_toast(s)==0
+    notice_dnd(mut s,false)
+    assert notice_toast(s)==0
+    let b=notice_add(mut s,notice_fixture(":1.10",0,"Later",0),200u64)
+    assert b!=a&&notice_toast(s)==b
+    notice_lock(mut s,true)
+    assert notice_toast(s)==0
+    assert !notice_action(mut s,b,0)
+    notice_lock(mut s,false)
+    assert notice_toast(s)==0
+}
+
+test "bounded history evicts oldest and clears explicit active notifications" {
+    let s=notice_test_unlocked()
+    let i=0u32
+    while i<NOTICE_LIMIT.to_u32()+2 {
+        let _=notice_add(mut s,notice_fixture(":1.10",0,"Item",0),i.to_u64())
+        i=i+1
+    }
+    assert s.items.len()==NOTICE_LIMIT
+    assert s.items[0].id==3
+    assert s.events.len()==2&&s.events[0].reason==4
+    notice_clear(mut s)
+    assert s.items.len()==0
+    assert s.events.len()==NOTICE_LIMIT+2
+    assert s.events[2].reason==2
+}
+
+test "action closes nonresident and preserves resident only on explicit action" {
+    let s=notice_test_unlocked()
+    let r=notice_fixture(":1.10",0,"Actionable",0)
+    r.actions.push(NoticeAction{key:"default",label:"Open"})
+    let id=notice_add(mut s,r,100u64)
+    assert s.events.len()==0
+    assert notice_action(mut s,id,0)
+    assert s.events.len()==2&&s.events[0].key=="default"&&s.events[1].reason==2
+    assert !notice_action(mut s,id,0)
+    let q=notice_fixture(":1.10",0,"Resident",-1)
+    q.resident=true
+    q.urgency=2
+    q.actions.push(NoticeAction{key:"ack",label:"Acknowledge"})
+    let rid=notice_add(mut s,q,200u64)
+    assert notice_action(mut s,rid,0)
+    notice_tick(mut s,100000u64)
+    assert s.items[1].active
+}
+
+test "transient notifications skip history and recall removes sender-owned record" {
+    let s=notice_test_unlocked()
+    let req=notice_fixture(":1.10",0,"Transient",5)
+    req.transient=true
+    let _=notice_add(mut s,req,100u64)
+    notice_tick(mut s,105u64)
+    assert s.items.len()==0&&s.events[0].reason==1
+    let id=notice_add(mut s,notice_fixture(":1.10",0,"Recall",0),110u64)
+    assert notice_close(mut s,":1.10",id,3)
+    assert s.items.len()==0&&s.events[1].reason==3
+}
+
+test "notification card click zones separate actions from dismissal" {
+    assert notice_card_hit(400,0,372,12)==1
+    assert notice_card_hit(400,0,25,88)==2
+    assert notice_card_hit(400,0,220,88)==3
+    assert notice_card_hit(400,0,25,117)==4
+    assert notice_card_hit(400,0,220,117)==5
+    assert notice_card_hit(400,0,70,42)==6
+    assert notice_card_hit(400,0,-1,42)==0
+}
+
+test "notification pages clamp after history mutation" {
+    assert notice_page(0,8)==0
+    assert notice_page(32,99)==10
+    assert notice_page(7,2)==2
+    assert notice_page(7,-1)==0
+}
+
+
+test "unknown lock state suppresses notification contents and interactions" {
+    let s=notice_state()
+    let req=notice_fixture(":1.10",0,"Private",-1)
+    req.actions.push(NoticeAction{key:"default",label:"Open"})
+    let id=notice_add(mut s,req,0u64)
+    assert s.locked&&notice_toast(s)==0
+    assert !notice_action(mut s,id,0)
+    notice_read(mut s)
+    notice_clear(mut s)
+    assert s.items.len()==1&&notice_unread(s)==1
+}
+
+test "stale toast frame cannot invoke a replacement's action" {
+    let s=notice_test_unlocked()
+    let a=notice_fixture(":1.10",0,"First",0)
+    a.actions.push(NoticeAction{key:"default",label:"Open"})
+    let id=notice_add(mut s,a,100u64)
+    let rev=s.revision
+    let b=notice_fixture(":1.10",id,"Replaced",0)
+    b.actions.push(NoticeAction{key:"default",label:"Delete"})
+    assert notice_add(mut s,b,200u64)==id
+    notice_toast_click(mut s,id,400,40,90,rev)
+    assert s.events.len()==0
+    notice_toast_click(mut s,id,400,40,90,s.revision)
+    assert s.events.len()==2&&s.events[0].reason==0
+}

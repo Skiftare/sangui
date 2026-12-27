@@ -1,0 +1,195 @@
+namespace sangui
+
+priv const NOTICE_WIDTH:i32=400
+priv const NOTICE_CENTER_HEIGHT:i32=526
+priv const NOTICE_TOAST_HEIGHT:i32=142
+priv const NOTICE_ROWS:i32=3
+priv const NOTICE_ROW_HEIGHT:i32=144
+priv fn notice_page(count:u64,page:i32)->i32 {
+    let last=if count==0 {0} else {(count.to_i32()-1)/NOTICE_ROWS}
+    std.num.max(0,std.num.min(last,page))
+}
+priv fn notice_action_rect(w:i32,y:i32,i:i32)->Rect {
+    let bw=(w-48)/2
+    Rect{x:20+(i%2)*(bw+8),y:y+82+(i/2)*26,w:bw,h:22}
+}
+priv fn notice_dismiss_rect(w:i32,y:i32)->Rect {Rect{x:w-43,y:y+4,w:30,h:26}}
+priv fn notice_card_hit(w:i32,y:i32,x:i32,py:i32)->i32 {
+    if hit(notice_dismiss_rect(w,y),x,py) {return 1}
+    let i=0i32
+    while i<4 {if hit(notice_action_rect(w,y,i),x,py) {return 2+i};i=i+1}
+    if hit(Rect{x:14,y:y+29,w:w-28,h:50},x,py) {return 6}
+    0
+}
+priv fn notice_card_index(s:NoticeState,page:i32,row:i32)->i32 {
+    s.items.len().to_i32()-1-notice_page(s.items.len(),page)*NOTICE_ROWS-row
+}
+priv fn notice_fit(h:u64,value:str,width:i32,size:i32,bold:i32)->str needs {ShmHost} {
+    let end=value.floor_char_boundary(std.num.min(value.len(),200u64))
+    let short=value[0..end].clone()
+    if end==value.len()&&ShmHost.text_width(h,std.bytes.of_str(short),size,bold)<=width {return short}
+    while end>0 {
+        let t="${value[0..end]}..."
+        if ShmHost.text_width(h,std.bytes.of_str(t),size,bold)<=width {return t}
+        end=utf_prev(value,end)
+    }
+    ""
+}
+priv fn notice_text(h:u64,t:str,x:i32,y:i32,w:i32,height:i32,size:i32,bold:i32,color:u32) needs {ShmHost} {
+    let fitted=notice_fit(h,t,w,size,bold)
+    ShmHost.text(h,std.bytes.of_str(fitted),x,y,height,size,bold,color)
+}
+priv fn notice_body(h:u64,body:str,w:i32,y:i32,lines:i32,color:u32) needs {ShmHost} {
+    let at=0u64
+    let line=0i32
+    while at<body.len()&&line<lines {
+        let remain=body[at..body.len()].clone()
+        if line==lines-1 {notice_text(h,remain,20,y+line*15,w,15,12,0,color);break}
+        let end=remain.floor_char_boundary(std.num.min(remain.len(),200u64))
+        while end>0&&ShmHost.text_width(h,std.bytes.of_str(remain[0..end].clone()),12,0)>w {end=utf_prev(remain,end)}
+        if end==0 {break}
+        if end<remain.len() {
+            let word=end
+            while word>0&&remain.byte(word-1)!=32 {word=utf_prev(remain,word)}
+            if word>0&&word>end/2 {end=word}
+        }
+        ShmHost.text(h,std.bytes.of_str(remain[0..end].clone()),20,y+line*15,15,12,0,color)
+        at=at+end
+        while at<body.len()&&body.byte(at)==32 {at=at+1}
+        line=line+1
+    }
+}
+priv fn notice_button(h:u64,r:Rect,label:str,selected:bool) needs {ShmHost} {
+    ShmHost.rect(h,r.x,r.y,r.w,r.h,ShmHost.color(if selected {3} else {1}))
+    let t=notice_fit(h,label,r.w-12,11,1)
+    let tw=ShmHost.text_width(h,std.bytes.of_str(t),11,1)
+    ShmHost.text(h,std.bytes.of_str(t),r.x+(r.w-tw)/2,r.y,r.h,11,1,ShmHost.color(if selected {9} else {4}))
+    ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)
+}
+// Simple native pixel bell avoids font-dependent symbols and transparent icon loads.
+priv fn notice_bell(h:u64,x:i32,y:i32,c:u32) needs {ShmHost} {
+    ShmHost.rect(h,x+7,y,4,3,c)
+    ShmHost.rect(h,x+4,y+3,10,3,c)
+    ShmHost.rect(h,x+3,y+6,3,7,c)
+    ShmHost.rect(h,x+12,y+6,3,7,c)
+    ShmHost.rect(h,x+1,y+13,16,2,c)
+    ShmHost.rect(h,x+7,y+16,4,2,c)
+}
+priv fn notice_panel_button(h:u64,s:NoticeState,x:i32,y:i32) needs {ShmHost} {
+    notice_bell(h,x+7,y+9,ShmHost.color(if s.dnd {5} else {4}))
+    if notice_unread(s)>0 {ShmHost.rect(h,x+23,y+7,6,6,ShmHost.color(3))}
+    ShmHost.cursor_region(h,x,y,36,36,CURSOR_HAND)
+}
+priv fn notice_card(h:u64,n:Notice,w:i32,y:i32) needs {ShmHost} {
+    let fg=ShmHost.color(4)
+    let muted=ShmHost.color(5)
+    let accent=ShmHost.color(3)
+    ShmHost.rect(h,12,y,w-24,136,ShmHost.color(2))
+    if n.urgency==2||n.unread {ShmHost.rect(h,12,y,2,136,accent)}
+    notice_bell(h,20,y+8,if n.urgency==2 {accent} else {muted})
+    let app=if n.active {n.app.clone()} else {"${n.app}  /  History"}
+    notice_text(h,app,45,y+3,w-94,26,12,1,if n.urgency==2 {accent} else {muted})
+    let close=notice_dismiss_rect(w,y)
+    notice_text(h,"×",close.x+8,close.y,close.w-8,close.h,20,0,muted)
+    ShmHost.cursor_region(h,close.x,close.y,close.w,close.h,CURSOR_HAND)
+    notice_text(h,n.summary,20,y+27,w-40,25,15,1,fg)
+    if n.body!="" {notice_body(h,n.body,w-40,y+51,if n.active&&n.actions.len()>0 {2} else {4},muted)}
+    let i=0u64
+    while n.active&&i<n.actions.len()&&i<NOTICE_ACTION_LIMIT {
+        notice_button(h,notice_action_rect(w,y,i.to_i32()),n.actions[i].label,n.actions[i].key=="default")
+        i=i+1
+    }
+    let j=0u64
+    while n.active&&j<n.actions.len() {if n.actions[j].key=="default" {ShmHost.cursor_region(h,14,y+29,w-28,50,CURSOR_HAND);break};j=j+1}
+    if !n.active {notice_text(h,"No longer active",20,y+111,w-40,24,11,0,muted)}
+}
+priv fn notice_center_draw(h:u64,s:NoticeState,page:i32)->i32 needs {ShmHost} {
+    let ready=ShmHost.begin(h)
+    if ready<=0 {return ready}
+    let w=ShmHost.width(h)
+    let ht=ShmHost.height(h)
+    ShmHost.fill(h,ShmHost.color(0))
+    let fg=ShmHost.color(4)
+    let muted=ShmHost.color(5)
+    if s.locked {notice_text(h,"Notifications hidden",18,12,w-36,40,17,1,fg);return if ShmHost.present(h)<0 {-1} else {1}}
+    notice_text(h,"Notifications",16,7,w-100,29,20,1,fg)
+    notice_text(h,"${notice_unread(s)} unread · ${s.items.len()} in history",16,35,w-100,20,11,0,muted)
+    notice_button(h,Rect{x:w-96,y:12,w:82,h:24},if s.dnd {"DND on"} else {"DND off"},s.dnd)
+    notice_button(h,Rect{x:w-96,y:39,w:82,h:20},"Clear all",false)
+    ShmHost.rect(h,12,62,w-24,1,ShmHost.color(6))
+    if s.items.len()==0 {notice_bell(h,w/2-9,ht/2-32,muted);notice_text(h,"No notifications",w/2-67,ht/2,w/2,24,14,1,fg)}
+    else {
+        let row=0i32
+        while row<NOTICE_ROWS {
+            let index=notice_card_index(s,page,row)
+            if index>=0 {notice_card(h,s.items[index.to_u64()],w,68+row*NOTICE_ROW_HEIGHT)}
+            row=row+1
+        }
+        let p=notice_page(s.items.len(),page)
+        let last=notice_page(s.items.len(),100)
+        if p>0 {notice_button(h,Rect{x:12,y:ht-25,w:70,h:20},"Previous",false)}
+        notice_text(h,"${p+1} / ${last+1}",w/2-19,ht-27,70,24,11,0,muted)
+        if p<last {notice_button(h,Rect{x:w-82,y:ht-25,w:70,h:20},"Next",false)}
+    }
+    if ShmHost.present(h)<0 {-1} else {1}
+}
+priv fn notice_card_click(mut s:NoticeState,id:u32,target:i32) {
+    let idx=notice_find(s,id)
+    if idx<0||s.locked {return}
+    if target==1 {notice_dismiss(mut s,id)}
+    else if target>=2&&target<=5 {let _=notice_action(mut s,id,(target-2).to_u64())}
+    else if target==6 {
+        let i=0u64
+        while i<s.items[idx.to_u64()].actions.len() {
+            if s.items[idx.to_u64()].actions[i].key=="default" {let _=notice_action(mut s,id,i);break}
+            i=i+1
+        }
+    }
+}
+priv fn notice_center_click(mut s:NoticeState,page:i32,w:i32,ht:i32,x:i32,y:i32,revision:u64)->i32 {
+    if s.locked||s.revision!=revision {return notice_page(s.items.len(),page)}
+    if hit(Rect{x:w-96,y:12,w:82,h:24},x,y) {notice_dnd(mut s,!s.dnd)}
+    else if hit(Rect{x:w-96,y:39,w:82,h:20},x,y) {notice_clear(mut s)}
+    else if hit(Rect{x:12,y:ht-25,w:70,h:20},x,y) {return notice_page(s.items.len(),page-1)}
+    else if hit(Rect{x:w-82,y:ht-25,w:70,h:20},x,y) {return notice_page(s.items.len(),page+1)}
+    else if y>=68&&y<68+NOTICE_ROWS*NOTICE_ROW_HEIGHT {
+        let row=(y-68)/NOTICE_ROW_HEIGHT
+        let index=notice_card_index(s,page,row)
+        if index>=0 {notice_card_click(mut s,s.items[index.to_u64()].id,notice_card_hit(w,68+row*NOTICE_ROW_HEIGHT,x,y))}
+    }
+    notice_page(s.items.len(),page)
+}
+priv fn notice_toast_draw(h:u64,s:NoticeState,id:u32)->i32 needs {ShmHost} {
+    let ready=ShmHost.begin(h)
+    if ready<=0 {return ready}
+    ShmHost.fill(h,ShmHost.color(0))
+    let i=notice_find(s,id)
+    if !s.locked&&!s.dnd&&i>=0&&notice_toast(s)==id {notice_card(h,s.items[i.to_u64()],ShmHost.width(h),3)}
+    if ShmHost.present(h)<0 {-1} else {1}
+}
+priv fn notice_toast_click(mut s:NoticeState,id:u32,w:i32,x:i32,y:i32,revision:u64) {
+    if s.locked||s.dnd||s.revision!=revision||id!=notice_toast(s) {return}
+    notice_card_click(mut s,id,notice_card_hit(w,3,x,y))
+}
+priv fn notice_preview(path:str,toast:bool)->u8 needs {ShmHost} {
+    let s=notice_state()
+    notice_lock(mut s,false)
+    let a=notice_fixture(":1.10",0,"Build completed",-1)
+    a.app="Developer tools";a.body="Sangui compiled successfully. All tests passed."
+    let _=notice_add(mut s,a,100u64)
+    notice_tick(mut s,5100u64)
+    let b=notice_fixture(":1.11",0,"Update available",0)
+    b.app="System";b.body="A package update is ready to install."
+    b.actions.push(NoticeAction{key:"default",label:"Review"});b.actions.push(NoticeAction{key:"later",label:"Remind later"})
+    let _=notice_add(mut s,b,5300u64)
+    let c=notice_fixture(":1.12",0,"Download finished",0)
+    c.app="Files";c.body="Project archive is ready in Downloads."
+    c.actions.push(NoticeAction{key:"default",label:"Open"});c.actions.push(NoticeAction{key:"folder",label:"Show folder"})
+    let id=notice_add(mut s,c,5400u64)
+    let h=ShmHost.preview(NOTICE_WIDTH,if toast {NOTICE_TOAST_HEIGHT} else {NOTICE_CENTER_HEIGHT})
+    if h==0 {return 2u8}
+    defer ShmHost.close(h)
+    let result=if toast {notice_toast_draw(h,s,id)} else {notice_center_draw(h,s,0)}
+    if result!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
+    0u8
+}

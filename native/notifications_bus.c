@@ -1,0 +1,132 @@
+#include "notifications_bus.h"
+#include <string.h>
+#define SERVICE "org.freedesktop.Notifications"
+#define OBJ "/org/freedesktop/Notifications"
+#define DBUS "org.freedesktop.DBus"
+#define DBUS_PATH "/org/freedesktop/DBus"
+#define MAX_MSG (256u*1024u)
+#define QUEUE 16u
+
+static const char xml[]="<node><interface name='" SERVICE "'>"
+ "<method name='GetCapabilities'><arg type='as' direction='out'/></method>"
+ "<method name='GetServerInformation'><arg type='s' direction='out'/><arg type='s' direction='out'/><arg type='s' direction='out'/><arg type='s' direction='out'/></method>"
+ "<method name='Notify'><arg type='s' direction='in'/><arg type='u' direction='in'/><arg type='s' direction='in'/><arg type='s' direction='in'/><arg type='s' direction='in'/><arg type='as' direction='in'/><arg type='a{sv}' direction='in'/><arg type='i' direction='in'/><arg type='u' direction='out'/></method>"
+ "<method name='CloseNotification'><arg type='u' direction='in'/></method>"
+ "<signal name='NotificationClosed'><arg type='u'/><arg type='u'/></signal>"
+ "<signal name='ActionInvoked'><arg type='u'/><arg type='s'/></signal>"
+ "</interface></node>";
+
+static bool forbidden(gunichar c){return g_unichar_iscntrl(c)||c==0x061c||c==0x200e||c==0x200f||(c>=0x202a&&c<=0x202e)||(c>=0x2066&&c<=0x2069)||c==0x2028||c==0x2029;}
+static void clean(const char *s,char *out,size_t cap){
+    size_t i=0;
+    while(*s&&i<cap-1){const char *next=g_utf8_next_char(s);gunichar c=g_utf8_get_char(s);size_t n=(size_t)(next-s);
+        if(forbidden(c)){out[i++]=' ';}else{if(n>=cap-i)break;memcpy(out+i,s,n);i+=n;}s=next;
+    }out[i]=0;
+}
+static bool valid_key(const char *s){if(!*s||strlen(s)>=sizeof(((NoticeWire*)0)->keys[0]))return false;for(;*s;s=g_utf8_next_char(s))if(forbidden(g_utf8_get_char(s)))return false;return true;}
+static bool sender_ok(const char *s){return s&&strlen(s)<sizeof(((NoticeWire*)0)->sender)&&g_dbus_is_unique_name(s);}
+bool notice_wire_decode(GVariant *payload,const char *sender,NoticeWire *out){
+    if(!out||!payload||!sender_ok(sender)||!g_variant_is_of_type(payload,G_VARIANT_TYPE("(susssasa{sv}i)"))||g_variant_get_size(payload)>MAX_MSG)return false;
+    memset(out,0,sizeof *out);g_strlcpy(out->sender,sender,sizeof out->sender);
+    const char *app,*icon,*summary,*body;GVariant *actions,*hints;
+    g_variant_get(payload,"(&su&s&s&s@as@a{sv}i)",&app,&out->replace,&icon,&summary,&body,&actions,&hints,&out->timeout);
+    (void)icon; /* Treat arbitrary image data and image paths as unsupported, not as file/URL input. */
+    clean(app,out->app,sizeof out->app);clean(summary,out->summary,sizeof out->summary);clean(body,out->body,sizeof out->body);
+    if(!*out->app)g_strlcpy(out->app,"Application",sizeof out->app);
+    if(!*out->summary)g_strlcpy(out->summary,"Notification",sizeof out->summary);
+    if(out->timeout<0)out->timeout=-1;
+    guint8 urgency=1;if(g_variant_lookup(hints,"urgency","y",&urgency)&&urgency<=2)out->urgency=urgency;else out->urgency=1;
+    gboolean b=FALSE;if(g_variant_lookup(hints,"resident","b",&b))out->resident=b;b=FALSE;if(g_variant_lookup(hints,"transient","b",&b))out->transient=b;
+    GVariantIter iter;g_variant_iter_init(&iter,actions);const char *key,*label;
+    while(out->action_count<NOTICE_WIRE_ACTIONS&&g_variant_iter_next(&iter,"&s",&key)&&g_variant_iter_next(&iter,"&s",&label)){
+        if(!valid_key(key))continue;bool duplicate=false;
+        for(int i=0;i<out->action_count;i++)if(!strcmp(out->keys[i],key))duplicate=true;
+        if(duplicate)continue;int i=out->action_count++;g_strlcpy(out->keys[i],key,sizeof out->keys[i]);clean(label,out->labels[i],sizeof out->labels[i]);
+        if(!*out->labels[i])g_strlcpy(out->labels[i],!strcmp(key,"default")?"Open":"Action",sizeof out->labels[i]);
+    }
+    g_variant_unref(actions);g_variant_unref(hints);return true;
+}
+
+typedef struct {int kind;NoticeWire data;GDBusMethodInvocation *call;} Pending;
+static Pending pending[QUEUE];static unsigned front,count;
+static GDBusConnection *bus;static GDBusNodeInfo *info;static guint object_id;static bool owned;static int status;
+static void error(GDBusMethodInvocation *call,const char *name,const char *message){g_dbus_method_invocation_return_dbus_error(call,name,message);}
+static void request(GDBusConnection *conn,const gchar *sender,const gchar *path,const gchar *iface,const gchar *method,GVariant *params,GDBusMethodInvocation *call,gpointer user){
+    (void)conn;(void)path;(void)iface;(void)user;
+    if(!owned){error(call,DBUS ".Error.Failed","Notifications unavailable");return;}
+    if(!strcmp(method,"GetCapabilities")){
+        const char *caps[]={"body","actions",NULL};
+        g_dbus_method_invocation_return_value(call,g_variant_new("(^as)",caps));return;
+    }
+    if(!strcmp(method,"GetServerInformation")){
+        g_dbus_method_invocation_return_value(call,g_variant_new("(ssss)","Sangui","Sangui","0.1.0","1.2"));return;
+    }
+    if(count==QUEUE){error(call,DBUS ".Error.LimitsExceeded","Notification queue full");return;}
+    Pending *p=&pending[(front+count)%QUEUE];memset(p,0,sizeof *p);
+    if(!strcmp(method,"Notify")){
+        if(!notice_wire_decode(params,sender,&p->data)){error(call,DBUS ".Error.InvalidArgs","Invalid or oversized notification");return;}
+        p->kind=1;
+    }else if(!strcmp(method,"CloseNotification")&&sender_ok(sender)){
+        p->kind=2;g_variant_get(params,"(u)",&p->data.replace);g_strlcpy(p->data.sender,sender,sizeof p->data.sender);
+    }else{error(call,DBUS ".Error.UnknownMethod","Unsupported notification method");return;}
+    p->call=g_object_ref(call);count++;
+}
+static const GDBusInterfaceVTable vt={.method_call=request};
+static GVariant *name_call(const char *method,GVariant *args,const GVariantType *reply){
+    return g_dbus_connection_call_sync(bus,DBUS,DBUS_PATH,DBUS,method,args,reply,G_DBUS_CALL_FLAGS_NO_AUTO_START,1000,NULL,NULL);
+}
+static void stop(void){
+    if(object_id&&bus){g_dbus_connection_unregister_object(bus,object_id);object_id=0;}
+    while(count){Pending *p=&pending[front];error(p->call,DBUS ".Error.Failed","Notifications stopped");g_object_unref(p->call);memset(p,0,sizeof *p);front=(front+1)%QUEUE;count--;}
+    if(owned&&bus&&!g_dbus_connection_is_closed(bus)){GVariant *r=name_call("ReleaseName",g_variant_new("(s)",SERVICE),G_VARIANT_TYPE("(u)"));if(r)g_variant_unref(r);}
+    owned=false;g_clear_pointer(&info,g_dbus_node_info_unref);g_clear_object(&bus);front=0;status=0;
+}
+int32_t sangui_shm_notice_enable(int32_t enabled){
+    if(!enabled){stop();return 0;}
+    if(owned&&!g_dbus_connection_is_closed(bus))return 1;
+    stop();
+    /* Explicitly enabled only; never cause a session bus autolaunch. */
+    if(!g_getenv("DBUS_SESSION_BUS_ADDRESS"))return status=-1;
+    bus=g_bus_get_sync(G_BUS_TYPE_SESSION,NULL,NULL);if(!bus)return status=-1;
+    GVariant *r=name_call("NameHasOwner",g_variant_new("(s)",SERVICE),G_VARIANT_TYPE("(b)"));gboolean present=TRUE;
+    if(!r){stop();return status=-1;}g_variant_get(r,"(b)",&present);g_variant_unref(r);
+    if(present){stop();return status=-2;}
+    info=g_dbus_node_info_new_for_xml(xml,NULL);if(!info){stop();return status=-1;}
+    object_id=g_dbus_connection_register_object(bus,OBJ,info->interfaces[0],&vt,NULL,NULL,NULL);
+    if(!object_id){stop();return status=-1;}
+    /* DO_NOT_QUEUE=4, no ALLOW_REPLACEMENT or REPLACE_EXISTING. */
+    r=name_call("RequestName",g_variant_new("(su)",SERVICE,4u),G_VARIANT_TYPE("(u)"));guint32 code=0;
+    if(r){g_variant_get(r,"(u)",&code);g_variant_unref(r);}
+    if(code!=1){stop();return status=code?-2:-1;}
+    owned=true;return status=1;
+}
+int32_t sangui_shm_notice_status(void){if(owned&&g_dbus_connection_is_closed(bus)){stop();status=-1;}return status;}
+int32_t sangui_shm_notice_next(void){return sangui_shm_notice_status()==1&&count?pending[front].kind:0;}
+int32_t sangui_shm_notice_field(int32_t field,uint8_t *out,uint64_t cap){
+    if(!count||!out||!cap)return 0;const NoticeWire *w=&pending[front].data;const char *s="";
+    switch(field){case 0:s=w->sender;break;case 1:s=w->app;break;case 2:s=w->summary;break;case 3:s=w->body;break;default:
+        if(field>=4&&field<4+2*w->action_count){int i=(field-4)/2;s=field%2?w->labels[i]:w->keys[i];}break;}
+    size_t n=strlen(s);if(n>cap){n=(size_t)cap;while(n&&((unsigned char)s[n]&0xc0)==0x80)n--;}
+    memcpy(out,s,n);return (int32_t)n;
+}
+uint32_t sangui_shm_notice_replace(void){return count?pending[front].data.replace:0;}
+int32_t sangui_shm_notice_number(int32_t field){
+    if(!count)return 0;NoticeWire *w=&pending[front].data;
+    switch(field){case 0:return w->urgency;case 1:return w->timeout;case 2:return w->resident;case 3:return w->transient;case 4:return w->action_count;default:return 0;}
+}
+void sangui_shm_notice_finish(uint32_t id,int32_t accepted){
+    if(!count)return;Pending *p=&pending[front];
+    if(p->kind==1&&id&&accepted)g_dbus_method_invocation_return_value(p->call,g_variant_new("(u)",id));
+    else if(p->kind==2&&accepted)g_dbus_method_invocation_return_value(p->call,NULL);
+    else error(p->call,DBUS ".Error.InvalidArgs","Notification unavailable");
+    g_object_unref(p->call);memset(p,0,sizeof *p);front=(front+1)%QUEUE;count--;
+}
+void sangui_shm_notice_signal(uint32_t id,int32_t reason,const uint8_t *sender,uint64_t sender_len,const uint8_t *key,uint64_t key_len){
+    if(sangui_shm_notice_status()!=1||!id||!sender||sender_len>=256||!sender_len)return;
+    char dest[256];memcpy(dest,sender,sender_len);dest[sender_len]=0;if(!sender_ok(dest)||strlen(dest)!=sender_len)return;
+    if(reason>=1&&reason<=4){g_dbus_connection_emit_signal(bus,dest,OBJ,SERVICE,"NotificationClosed",g_variant_new("(uu)",id,(guint32)reason),NULL);}
+    else if(!reason&&key&&key_len>0&&key_len<128){char action[128];memcpy(action,key,key_len);action[key_len]=0;
+        if(strlen(action)!=key_len||!g_utf8_validate(action,-1,NULL)||!valid_key(action))return;
+        g_dbus_connection_emit_signal(bus,dest,OBJ,SERVICE,"ActionInvoked",g_variant_new("(us)",id,action),NULL);
+    }
+}

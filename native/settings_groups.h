@@ -119,21 +119,4 @@ static const struct sg_item sg_items[]={
 };
 static inline int settings_search_page(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].page:-1;}
 static inline int settings_search_row(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].row:-1;}
-static inline int settings_search(const char *query,int *out,int cap){
- if(!query||!*query||!out||cap<=0||!g_utf8_validate(query,-1,NULL))return 0;
- char *q=g_utf8_casefold(query,-1);g_strstrip(q);char **tokens=g_strsplit_set(q," \t\r\n",-1);
- int n=0,scores[G_N_ELEMENTS(sg_items)];
- for(unsigned i=0;i<G_N_ELEMENTS(sg_items);i++){
-   const struct sg_item *e=&sg_items[i];int group=settings_group_for_page(e->page);
-   char*all=g_strdup_printf("%s %s %s %s",e->label,e->keywords,sg_pages[e->page].title,sg_groups[group].name);
-   char*fold=g_utf8_casefold(all,-1),*label=g_utf8_casefold(e->label,-1);g_free(all);bool matched=true,token=false;int score=0;
-   for(int j=0;tokens[j];j++)if(*tokens[j]){token=true;if(!strstr(fold,tokens[j])){matched=false;break;}if(strstr(label,tokens[j]))score+=10;}
-   if(!strcmp(label,q))score+=100;else if(g_str_has_prefix(label,q))score+=30;
-   g_free(fold);g_free(label);if(!matched||!token)continue;
-   int pos=n;while(pos>0&&scores[pos-1]<score)pos--;
-   if(pos>=cap)continue;int end=MIN(n,cap-1);for(int j=end;j>pos;j--){out[j]=out[j-1];scores[j]=scores[j-1];}
-   out[pos]=(int)i;scores[pos]=score;if(n<cap)n++;
- }
- g_strfreev(tokens);g_free(q);return n;
-}
 #endif

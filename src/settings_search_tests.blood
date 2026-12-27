@@ -1,0 +1,31 @@
+namespace sangui
+
+test "settings rank preserves exact label, prefix and stable ties" {
+    let rows:[SettingsSearchRecord;5]=[
+        SettingsSearchRecord{id:1,label:"clipboard history",all:"clipboard history ram privacy tools services"},
+        SettingsSearchRecord{id:2,label:"clipboard",all:"clipboard tools services"},
+        SettingsSearchRecord{id:3,label:"copies",all:"copies clipboard tools services"},
+        SettingsSearchRecord{id:4,label:"other",all:"other clipboard tools services"},
+        SettingsSearchRecord{id:5,label:"wallpaper",all:"wallpaper video appearance"}
+    ]
+    let hit=settings_search_rank("clipboard",rows,96)
+    assert hit.len()==4&&hit[0]==2&&hit[1]==1&&hit[2]==3&&hit[3]==4
+    let small=settings_search_rank("clipboard",rows,2)
+    assert small.len()==2&&small[0]==2&&small[1]==1
+    assert settings_search_rank("wallpaper video",rows,96)[0]==5
+    assert settings_search_rank("absolutely no such setting",rows,96).len()==0
+    assert settings_search_rank("",rows,96).len()==0
+    assert settings_search_rank(" \t\r\n ",rows,96).len()==0
+    assert settings_search_rank("clipboard",rows,0).len()==0
+}
+test "settings search applies every token without dropping stable duplicates" {
+    let rows:[SettingsSearchRecord;3]=[
+        SettingsSearchRecord{id:4,label:"profile name",all:"profile name local"},
+        SettingsSearchRecord{id:7,label:"name",all:"name profile"},
+        SettingsSearchRecord{id:9,label:"profile",all:"profile image"}
+    ]
+    let hit=settings_search_rank("profile\tname",rows,96)
+    assert hit.len()==2&&hit[0]==4&&hit[1]==7
+    let repeated=settings_search_rank("profile profile",rows,96)
+    assert repeated.len()==3&&repeated[0]==4&&repeated[1]==9&&repeated[2]==7
+}

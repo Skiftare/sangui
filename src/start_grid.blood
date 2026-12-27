@@ -1,0 +1,149 @@
+namespace sangui
+
+// Start layout is expressed once in logical pixels. The C ABI exports let
+// Wayland input consume exactly the same geometry as the Blood painter.
+@derive(Copy)
+priv struct StartGrid {width:i32,height:i32,top:i32,viewport:i32,cols:i32,cell_w:i32,cell_h:i32,count:i32,rows:i32,content:i32,max_scroll:i32,gutter:i32}
+@derive(Copy)
+priv struct StartThumb {y:i32,height:i32}
+
+priv fn sg_clamp(n:i32,lo:i32,hi:i32)->i32 {std.num.max(lo,std.num.min(n,hi))}
+priv fn start_grid(w:i32,h:i32,n:i32,query:bool)->StartGrid {
+    let count=std.num.max(0,n);let cols=if query {1} else {sg_clamp((w-24)/90,1,5)}
+    let rh=if query {48} else {76};let viewport=std.num.max(1,h-72)
+    let rows=(count+cols-1)/cols;let content=rows*rh;let max_scroll=std.num.max(0,content-viewport)
+    let gutter=if max_scroll>0 {10} else {0}
+    StartGrid{width:w,height:h,top:62,viewport:viewport,cols:cols,cell_w:std.num.max(1,(w-24-gutter)/cols),cell_h:rh,count:count,rows:rows,content:content,max_scroll:max_scroll,gutter:gutter}
+}
+priv fn start_index(g:StartGrid,x:i32,y:i32,scroll:i32)->i32 {
+    if x<12||x>=12+g.cols*g.cell_w||y<g.top||y>=g.top+g.viewport {return -1}
+    let xx=x-12;let yy=y-g.top+sg_clamp(scroll,0,g.max_scroll)
+    if xx%g.cell_w>=g.cell_w-3||yy%g.cell_h>=g.cell_h-3 {return -1}
+    let i=(yy/g.cell_h)*g.cols+xx/g.cell_w
+    if i<g.count {i} else {-1}
+}
+priv fn start_first(g:StartGrid,scroll:i32)->i32 {std.num.min(g.count,sg_clamp(scroll,0,g.max_scroll)/g.cell_h*g.cols)}
+priv fn start_last(g:StartGrid,scroll:i32)->i32 {std.num.min(g.count,(sg_clamp(scroll,0,g.max_scroll)+g.viewport+g.cell_h-1)/g.cell_h*g.cols)}
+priv fn start_ensure(g:StartGrid,scroll:i32,i:i32)->i32 {
+    if i<0||i>=g.count {return sg_clamp(scroll,0,g.max_scroll)}
+    let y=i/g.cols*g.cell_h;let bottom=y+g.cell_h
+    sg_clamp(if y<scroll {y} else if bottom>scroll+g.viewport {bottom-g.viewport} else {scroll},0,g.max_scroll)
+}
+priv fn start_thumb(g:StartGrid,scroll:i32)->StartThumb {
+    if g.max_scroll==0 {return StartThumb{y:g.top,height:g.viewport}}
+    let ht=sg_clamp(g.viewport*g.viewport/std.num.max(1,g.content),std.num.min(18,g.viewport),g.viewport)
+    StartThumb{y:g.top+(g.viewport-ht)*sg_clamp(scroll,0,g.max_scroll)/g.max_scroll,height:ht}
+}
+priv fn start_thumb_offset(g:StartGrid,y:i32,anchor:i32)->i32 {
+    let range=g.viewport-start_thumb(g,0).height
+    if range<=0 {0} else {sg_clamp((y-anchor-g.top)*g.max_scroll/range,0,g.max_scroll)}
+}
+priv fn start_selection(g:StartGrid,selected:i32,key:i32)->i32 {
+    if key==2&&selected>=g.cols {return selected-g.cols}
+    if key==3&&selected<g.count-1 {return std.num.min(g.count-1,selected+g.cols)}
+    if key==4&&selected>0 {return selected-1}
+    if key==5&&selected+1<g.count {return selected+1}
+    if key>=8&&key<=11&&g.count>0 {
+        let page=std.num.max(1,g.viewport/g.cell_h)*g.cols
+        return if key==8 {std.num.max(0,selected-page)} else if key==9 {std.num.min(g.count-1,selected+page)} else if key==10 {0} else {g.count-1}
+    }
+    selected
+}
+
+@c_fn("sangui_shm_start_blood_layout")
+priv fn start_layout_abi(w:i32,h:i32,count:i32,query:i32,mut out:[i32]) {
+    if out.len()<12 {return}
+    let g=start_grid(w,h,count,query!=0)
+    out[0]=g.width;out[1]=g.height;out[2]=g.top;out[3]=g.viewport;out[4]=g.cols;out[5]=g.cell_w;out[6]=g.cell_h;out[7]=g.count;out[8]=g.rows;out[9]=g.content;out[10]=g.max_scroll;out[11]=g.gutter
+}
+@c_fn("sangui_shm_start_blood_op")
+priv fn start_op_abi(w:i32,h:i32,count:i32,query:i32,op:i32,a:i32,b:i32,c:i32)->i32 {
+    let g=start_grid(w,h,count,query!=0)
+    if op==0 {start_index(g,a,b,c)} else if op==1 {start_first(g,a)} else if op==2 {start_last(g,a)} else if op==3 {start_ensure(g,a,b)} else if op==4 {start_thumb(g,a).y} else if op==5 {start_thumb(g,a).height} else if op==6 {start_thumb_offset(g,a,b)} else if op==7 {start_selection(g,a,b)} else if op==8 {if g.max_scroll>0&&a>=w-14&&a<w-3&&b>=g.top&&b<g.top+g.viewport {1} else {0}} else {-1}
+}
+@c_fn("sangui_shm_start_blood_content_height")
+priv fn start_content_height(base:i32,query:i32,count:i32)->i32 {
+    if query!=0 {std.num.min(base,std.num.max(160,84+std.num.max(1,count)*48))} else {base}
+}
+@c_fn("sangui_shm_start_blood_easing")
+priv fn start_easing(from:f64,target:f64,elapsed:f64)->f64 {
+    if elapsed>=1.0 {return target}
+    let v=1.0-elapsed
+    from+(target-from)*(1.0-v*v*v)
+}
+@c_fn("sangui_shm_start_blood_catalog_order")
+priv fn start_catalog_order(ranks:[i32],mut out:[i32])->i32 {
+    if ranks.len()>out.len()||ranks.len()>1024 {return -1}
+    let n=0u64
+    for rank in 0..1024 {
+        for j in 0..ranks.len() {if ranks[j]==rank.to_i32() {out[n]=j.to_i32();n=n+1}}
+    }
+    for j in 0..ranks.len() {if ranks[j]<0||ranks[j]>=1024 {out[n]=j.to_i32();n=n+1}}
+    n.to_i32()
+}
+@c_fn("sangui_shm_start_blood_drag_mode")
+priv fn start_drag_mode(source:i32,target:i32,source_item:i32,target_item:i32,dx:i32,dy:i32,w:i32,h:i32)->i32 {
+    let ax=if dx<0 {-dx} else {dx};let ay=if dy<0 {-dy} else {dy}
+    if target>=0&&target!=source&&source_item<1000&&ax<w/4&&ay<h/4 {if target_item>=1000 {1} else {2}} else {0}
+}
+@c_fn("sangui_shm_start_blood_drag_slot")
+priv fn start_drag_slot(i:i32,source:i32,target:i32,mode:i32)->i32 {
+    if mode==0&&target>=0 {
+        if source<target&&i>source&&i<=target {return i-1}
+        if source>target&&i>=target&&i<source {return i+1}
+    }
+    i
+}
+// Returns the new permutation of existing indices. -1 denotes a new folder;
+// all persisted strings/identity validation remain in the native store.
+@c_fn("sangui_shm_start_blood_order")
+priv fn start_order(count:i32,source:i32,target:i32,mode:i32,mut out:[i32])->i32 {
+    if count<2||count.to_u64()>out.len()||source<0||source>=count||target<0||target>=count||source==target||mode<0||mode>2 {return -1}
+    let n=0i32
+    if mode==0 {
+        for i in 0..count {
+            let item=if i==target {source} else if source<target&&i>=source&&i<target {i+1} else if source>target&&i>target&&i<=source {i-1} else {i}
+            out[n.to_u64()]=item;n=n+1
+        }
+    } else {
+        for i in 0..count {
+            if i==source {continue}
+            out[n.to_u64()]=if mode==2&&i==target {-1} else {i};n=n+1
+        }
+    }
+    n
+}
+
+test "Start logical scroll layout and pointer clipping" {
+    let g=start_grid(480,368,40,false)
+    assert g.cols==5&&g.viewport==296&&g.max_scroll>0
+    assert start_index(g,16,62,19)==0&&start_index(g,16,119,19)==5
+    assert start_index(g,16,61,19)==-1&&start_index(g,16,358,19)==-1
+    assert start_first(g,19)==0&&start_last(g,19)>15
+    let target=start_ensure(g,0,39)
+    assert target==g.max_scroll&&start_index(g,16,62,target)>0
+    let t=start_thumb(g,target)
+    assert t.y+t.height==g.top+g.viewport&&start_thumb_offset(g,t.y+t.height/2,t.height/2)==g.max_scroll
+    let narrow=start_grid(280,300,30,false)
+    assert narrow.cols==2&&narrow.max_scroll>0
+    let search=start_grid(480,160,1,true)
+    assert search.max_scroll==0&&start_index(search,16,62,0)==0&&start_index(search,16,110,0)==-1
+    assert start_selection(g,0,11)==39&&start_selection(g,5,2)==0
+    assert start_content_height(420,1,1)==160&&start_content_height(420,1,10)==420
+    assert start_easing(0.0,80.0,0.5)==70.0
+}
+test "Start drag reorder and grouping permutation" {
+    assert start_drag_mode(0,1,1,1000,0,0,80,72)==1
+    assert start_drag_mode(0,1,1,2,0,0,80,72)==2
+    assert start_drag_mode(0,1,1000,2,0,0,80,72)==0
+    assert start_drag_mode(0,1,1,2,30,0,80,72)==0
+    assert start_drag_slot(2,0,3,0)==1&&start_drag_slot(1,3,0,0)==2
+    let values:[i32;5]=[0;5]
+    assert start_order(5,1,3,0,mut values)==5
+    assert values[0]==0&&values[1]==2&&values[2]==3&&values[3]==1&&values[4]==4
+    assert start_order(5,1,3,2,mut values)==4
+    assert values[0]==0&&values[1]==2&&values[2]==-1&&values[3]==4
+    let ranks:[i32;5]=[2,-1,0,2,-1]
+    assert start_catalog_order(ranks,mut values)==5
+    assert values[0]==2&&values[1]==0&&values[2]==3&&values[3]==1&&values[4]==4
+}

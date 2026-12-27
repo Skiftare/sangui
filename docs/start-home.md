@@ -48,3 +48,21 @@ creates a folder or moves an app into a folder, Escape cancels. Start's
 newly discovered apps append after that order. Existing `[folders]` membership
 is retained, and taskbar pins remain separate. Only a deliberate accepted drop
 writes config.
+
+### Blood layout ABI
+
+Start's All Apps/search legacy renderer and geometry, keyboard navigation,
+scrollbar calculations and drag/order permutation are owned by Blood in
+`src/start_grid.blood` and `src/start_grid_live.blood`. C consumes the same
+geometry through a scalar/slice ABI for Wayland pointer events and retains
+native Cairo text/icon primitives, GIO catalogue/launch and atomic
+configuration persistence. Standalone native transport fixtures can link this
+same Blood policy rather than duplicate it:
+
+```sh
+sh tests/build_blood_test_abi.sh /tmp/libsangui-blood-abi.a
+cc tests/start_scroll_test.c /tmp/libsangui-blood-abi.a -lm -pthread -ldl -o /tmp/start-scroll-test
+/tmp/start-scroll-test
+```
+
+Append that library and `-lm -pthread -ldl` to native host fixture links.

@@ -1,0 +1,21 @@
+namespace sangui
+
+test "runner surface placement parity at known and unknown output sizes" {
+    assert runner_placement(0,1080)==RunnerPlacement{anchor:1,top:510,bottom:0,exclusive:-1}
+    assert runner_placement(0,721)==RunnerPlacement{anchor:1,top:330,bottom:0,exclusive:-1}
+    assert runner_placement(0,40)==RunnerPlacement{anchor:1,top:0,bottom:0,exclusive:-1}
+    assert runner_placement(0,0)==RunnerPlacement{anchor:0,top:0,bottom:0,exclusive:-1}
+    assert runner_placement(1,0)==RunnerPlacement{anchor:2,top:0,bottom:6,exclusive:0}
+    assert runner_placement(2,0)==RunnerPlacement{anchor:1,top:12,bottom:0,exclusive:0}
+    assert runner_placement(9,1080)==runner_placement(0,1080)
+}
+test "runner envelope limits preserve existing host and output arithmetic" {
+    assert runner_limit_for(2,362,0,0)==362
+    assert runner_limit_for(2,24,0,0)==60
+    assert runner_limit_for(0,40,1080,0)==558
+    assert runner_limit_for(0,40,721,0)==379
+    assert runner_limit_for(0,40,39,0)==60
+    assert runner_limit_for(0,40,1080,1)==1022
+    assert runner_limit_for(0,40,1080,2)==1022
+    assert runner_limit_for(0,40,0,0)==600
+}

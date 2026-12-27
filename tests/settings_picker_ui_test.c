@@ -16,7 +16,7 @@ int main(void){
  char*root=g_dir_make_tmp("sangui-picker-ui-XXXXXX",NULL);assert(root);g_setenv("XDG_CONFIG_HOME",root,1);cfg_load();
  char*file=g_build_filename(root,"image.png",NULL);gsize len=0;guchar*data=g_base64_decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRKoAAAAASUVORK5CYII=",&len);assert(g_file_set_contents(file,(char*)data,len,NULL));g_free(data);
  uint64_t h=sangui_shm_preview(900,680);assert(h);struct host*s=host(h);sangui_shm_mode(h,3);settings_navigate(s,SG_PROFILE,1);s->inside=true;
- assert(sangui_shm_begin(h)==1);sangui_shm_settings(h);sangui_shm_setting_begin(h);sangui_shm_setting_draw(h,SET_PROFILE_AVATAR,SETTING_TEXT,1,544,288,260,32);
+ assert(sangui_shm_begin(h)==1);sangui_shm_settings(h);sangui_shm_setting_begin(h);sangui_shm_setting_register(h,SET_PROFILE_AVATAR,SETTING_TEXT,1,544,288,260,32);
  assert(s->setting_hit_count==2&&s->setting_hits[1].kind==SETTING_BROWSE);assert(sangui_shm_present(h)==0);
  s->click_x=790;s->click_y=300;s->click_button=0x110;assert(sangui_shm_settings_event(h,CLICK)==1&&last&&last->kind==FILE_CHOOSE_AVATAR);
  g_strlcpy(last->path,file,sizeof last->path);last->state=2;assert(sangui_shm_settings_event(h,0)==1&&!last);

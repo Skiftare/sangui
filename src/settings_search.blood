@@ -1,0 +1,96 @@
+namespace sangui
+
+priv struct SettingsSearchRecord {id:i32,label:str,all:str}
+@derive(Copy, Eq)
+priv struct SettingsSearchHit {id:i32,score:i32}
+priv fn settings_search_tokens(query:str)->Vec<str> {
+    let v:Vec<str>=[]
+    let start=0u64
+    let i=0u64
+    while i<=query.len() {
+        let sep=i==query.len()||query.byte(i)==32||query.byte(i)==9||query.byte(i)==10||query.byte(i)==13
+        if sep {
+            if i>start {v.push(query[start..i].clone())}
+            start=i+1
+        }
+        i=i+1
+    }
+    v
+}
+// Input is already GLib-casefolded and stripped at the Unicode ABI boundary.
+priv fn settings_search_rank(query:str,records:[SettingsSearchRecord],capacity:i32)->Vec<i32> {
+    let tokens=settings_search_tokens(query)
+    if tokens.len()==0||capacity<=0 {return []}
+    let sorted:Vec<SettingsSearchHit>=[]
+    for r in records {
+        let score=0i32
+        let matched=true
+        for t in tokens {
+            if !r.all.contains(t) {matched=false;break}
+            if r.label.contains(t) {score=score+10}
+        }
+        if !matched {continue}
+        if r.label==query {score=score+100}
+        else if r.label.starts_with(query) {score=score+30}
+        let pos=sorted.len()
+        while pos>0&&sorted[pos-1].score<score {pos=pos-1}
+        if pos<capacity.to_u64() {
+            if sorted.len()<capacity.to_u64() {sorted.push(SettingsSearchHit{id:r.id,score:score})}
+            let i=sorted.len()-1
+            while i>pos {sorted[i]=sorted[i-1];i=i-1}
+            sorted[pos]=SettingsSearchHit{id:r.id,score:score}
+        }
+    }
+    let ids:Vec<i32>=[]
+    for item in sorted {ids.push(item.id)}
+    ids
+}
+priv fn settings_search_records()->Vec<SettingsSearchRecord> needs {ShmHost} {
+    let rows:Vec<SettingsSearchRecord>=[]
+    let buf=Vec.filled<u8>(1024,0)
+    let i=0i32
+    let count=ShmHost.settings_search_record_count()
+    while i<count&&i<96 {
+        let n=ShmHost.settings_search_record(i,mut buf.view_of_mut())
+        if n>0&&n<=1024 {
+            let at=0u64
+            while at<n.to_u64()&&buf[at]!=0 {at=at+1}
+            if at<n.to_u64() {
+                rows.push(SettingsSearchRecord{id:i,label:std.text.from_utf8_lossy(buf.view_of()[0..at]),all:std.text.from_utf8_lossy(buf.view_of()[at+1..n.to_u64()])})
+            }
+        }
+        i=i+1
+    }
+    rows
+}
+priv fn settings_search_prepare(h:u64) needs {ShmHost} {
+    let buf=Vec.filled<u8>(1024,0)
+    let size=ShmHost.settings_search_query(h,mut buf.view_of_mut())
+    if size<0 {return}
+    let ids:Vec<i32>=if size==0 {[]} else {
+        let query=std.text.from_utf8_lossy(buf.view_of()[0..std.num.min(1024,size).to_u64()])
+        let records=settings_search_records()
+        settings_search_rank(query,records.view_of(),96)
+    }
+    let _committed=ShmHost.settings_search_commit(h,ids.view_of())
+}
+priv fn settings_search_fixture(query:str)->u8 needs {ShmHost,std.sys.Stdio} {
+    let h=ShmHost.preview(900,680)
+    if h==0 {return 2u8}
+    defer ShmHost.close(h)
+    ShmHost.mode(h,3)
+    ShmHost.preview_settings_search(h,std.bytes.of_str(query))
+    settings_search_prepare(h)
+    let out:[i32;96]=[0;96]
+    let n=ShmHost.settings_search_result(h,mut out)
+    let line=""
+    let i=0i32
+    while i<n {
+        if i>0 {line.push(",")}
+        line.push("${out[i.to_u64()]}")
+        i=i+1
+    }
+    line.push("\n")
+    try {std.sys.Stdio.write_out(std.bytes.of_str(line))?} catch {std.sys.IoError {..}=>return 2u8}
+    0u8
+}

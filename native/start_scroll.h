@@ -1,35 +1,28 @@
 #ifndef SANGUI_START_SCROLL_H
 #define SANGUI_START_SCROLL_H
-/* Integer logical-pixel geometry shared by renderer, pointer and tests. */
+#include <stdint.h>
+/* Thin C ABI adapters: implementation is src/start_grid.blood. */
 typedef struct {int width,height,top,viewport,cols,cell_w,cell_h,count,rows,content,max_scroll,gutter;} StartGrid;
 typedef struct {int y,height;} StartThumb;
-static inline int sg_min(int a,int b){return a<b?a:b;}
-static inline int sg_max(int a,int b){return a>b?a:b;}
-static inline int sg_clamp(int n,int lo,int hi){return sg_max(lo,sg_min(n,hi));}
+void sangui_shm_start_blood_layout(int32_t w,int32_t h,int32_t count,int32_t query,int32_t*out,uint64_t len);
+int32_t sangui_shm_start_blood_op(int32_t w,int32_t h,int32_t count,int32_t query,int32_t op,int32_t a,int32_t b,int32_t c);
+int32_t sangui_shm_start_blood_content_height(int32_t base,int32_t query,int32_t count);
+double sangui_shm_start_blood_easing(double from,double target,double elapsed);
+int32_t sangui_shm_start_blood_catalog_order(const int32_t*ranks,uint64_t len,int32_t*out,uint64_t out_len);
+int32_t sangui_shm_start_blood_drag_mode(int32_t source,int32_t target,int32_t source_item,int32_t target_item,int32_t dx,int32_t dy,int32_t w,int32_t h);
+int32_t sangui_shm_start_blood_drag_slot(int32_t i,int32_t source,int32_t target,int32_t mode);
+int32_t sangui_shm_start_blood_order(int32_t count,int32_t source,int32_t target,int32_t mode,int32_t*out,uint64_t len);
 static inline StartGrid start_grid_layout(int w,int h,int count,int query){
- StartGrid g={.width=w,.height=h,.top=62,.viewport=sg_max(1,h-72),.cols=query?1:sg_clamp((w-24)/90,1,5),.cell_h=query?48:76,.count=sg_max(0,count)};
- g.rows=(g.count+g.cols-1)/g.cols;g.content=g.rows*g.cell_h;g.max_scroll=sg_max(0,g.content-g.viewport);g.gutter=g.max_scroll?10:0;g.cell_w=sg_max(1,(w-24-g.gutter)/g.cols);return g;
+ int32_t a[12]={0};sangui_shm_start_blood_layout(w,h,count,query,a,12);
+ return (StartGrid){a[0],a[1],a[2],a[3],a[4],a[5],a[6],a[7],a[8],a[9],a[10],a[11]};
 }
-static inline int start_grid_index(StartGrid g,int x,int y,int scroll){
- if(x<12||x>=12+g.cols*g.cell_w||y<g.top||y>=g.top+g.viewport)return -1;
- int xx=x-12,yy=y-g.top+sg_clamp(scroll,0,g.max_scroll);if(xx%g.cell_w>=g.cell_w-3||yy%g.cell_h>=g.cell_h-3)return -1;
- int i=(yy/g.cell_h)*g.cols+xx/g.cell_w;return i<g.count?i:-1;
-}
-static inline int start_grid_first(StartGrid g,int scroll){return sg_min(g.count,sg_clamp(scroll,0,g.max_scroll)/g.cell_h*g.cols);}
-static inline int start_grid_last(StartGrid g,int scroll){return sg_min(g.count,((sg_clamp(scroll,0,g.max_scroll)+g.viewport+g.cell_h-1)/g.cell_h)*g.cols);}
-static inline int start_grid_ensure(StartGrid g,int scroll,int i){
- if(i<0||i>=g.count)return sg_clamp(scroll,0,g.max_scroll);
- int top=(i/g.cols)*g.cell_h,bottom=top+g.cell_h;
- if(top<scroll)scroll=top;else if(bottom>scroll+g.viewport)scroll=bottom-g.viewport;
- return sg_clamp(scroll,0,g.max_scroll);
-}
-static inline StartThumb start_grid_thumb(StartGrid g,int scroll){
- if(!g.max_scroll)return (StartThumb){g.top,g.viewport};
- int ht=sg_clamp(g.viewport*g.viewport/sg_max(1,g.content),sg_min(18,g.viewport),g.viewport);
- int y=g.top+(g.viewport-ht)*sg_clamp(scroll,0,g.max_scroll)/g.max_scroll;return (StartThumb){y,ht};
-}
-static inline int start_grid_thumb_offset(StartGrid g,int pointer_y,int anchor){
- StartThumb t=start_grid_thumb(g,0);int range=g.viewport-t.height;if(range<=0)return 0;
- return sg_clamp((pointer_y-anchor-g.top)*g.max_scroll/range,0,g.max_scroll);
-}
+static inline int start_grid_op(StartGrid g,int op,int a,int b,int c){return sangui_shm_start_blood_op(g.width,g.height,g.count,g.cell_h==48,op,a,b,c);}
+static inline int start_grid_index(StartGrid g,int x,int y,int scroll){return start_grid_op(g,0,x,y,scroll);}
+static inline int start_grid_first(StartGrid g,int scroll){return start_grid_op(g,1,scroll,0,0);}
+static inline int start_grid_last(StartGrid g,int scroll){return start_grid_op(g,2,scroll,0,0);}
+static inline int start_grid_ensure(StartGrid g,int scroll,int i){return start_grid_op(g,3,scroll,i,0);}
+static inline StartThumb start_grid_thumb(StartGrid g,int scroll){return (StartThumb){start_grid_op(g,4,scroll,0,0),start_grid_op(g,5,scroll,0,0)};}
+static inline int start_grid_thumb_offset(StartGrid g,int y,int anchor){return start_grid_op(g,6,y,anchor,0);}
+static inline int start_grid_selection(StartGrid g,int selected,int key){return start_grid_op(g,7,selected,key,0);}
+static inline int start_grid_scrollbar_hit(StartGrid g,int x,int y){return start_grid_op(g,8,x,y,0);}
 #endif

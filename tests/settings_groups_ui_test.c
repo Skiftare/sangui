@@ -14,19 +14,25 @@ int main(int argc,char**argv){
  assert(settings_nav_hit(s,20,90)==20100);assert(settings_nav_hit(s,20,135)==20101);
  click(s,20,90);assert(s->settings_tab==SG_PROFILE);
  assert(sangui_shm_begin(handle)==1);sangui_shm_settings(handle);sangui_shm_setting_begin(handle);
- sangui_shm_setting_draw(handle,SET_PROFILE_NAME,SETTING_TEXT,0,544,232,260,32);
- sangui_shm_setting_draw(handle,SET_PROFILE_AVATAR,SETTING_TEXT,1,544,288,260,32);
- sangui_shm_setting_draw(handle,SET_PROFILE_GREETING,SETTING_TOGGLE,2,544,344,260,32);assert(sangui_shm_present(handle)==0);
+ sangui_shm_setting_register(handle,SET_PROFILE_NAME,SETTING_TEXT,0,544,232,260,32);
+ sangui_shm_setting_register(handle,SET_PROFILE_AVATAR,SETTING_TEXT,1,544,288,260,32);
+ sangui_shm_setting_register(handle,SET_PROFILE_GREETING,SETTING_TOGGLE,2,544,344,260,32);assert(sangui_shm_present(handle)==0);
  click(s,700,245);assert(s->setting_edit==SET_PROFILE_NAME);strcpy(s->edit_value,"Fixture");
  s->keycode=1;assert(sangui_shm_settings_event(handle,KEY)==1);char*name=cfg_profile_name();assert(!strcmp(name,"Fixture"));g_free(name);s->setting_visual=false;
  sangui_shm_preview_settings_search(handle,(const uint8_t*)"clipboard",9);assert(settings_content_hidden(s));
+ /* Explicit Blood result from the frozen fixture verifies native commit/routing only. */
+ uint8_t folded[1024];assert(sangui_shm_settings_search_query(handle,folded,sizeof folded)==9);
+ int32_t hits[]={48,54};assert(settings_search_page(hits[0])==SG_SERVICES&&settings_search_row(hits[0])==3);
+ strcpy(s->query,"other");assert(sangui_shm_settings_search_commit(handle,hits,2)==0&&settings_search_refresh(s)==0);
+ strcpy(s->query,"clipboard");assert(sangui_shm_settings_search_query(handle,folded,sizeof folded)==9);
+ assert(sangui_shm_settings_search_commit(handle,hits,2)==1);
  s->keycode=1;assert(sangui_shm_settings_event(handle,KEY)==1&&s->settings_tab==SG_SERVICES&&s->selected==3);
  settings_navigate(s,SG_PANEL_BEHAVIOR,0);assert(!s->settings_advanced);
  assert(sangui_shm_begin(handle)==1);sangui_shm_settings(handle);sangui_shm_setting_begin(handle);
- sangui_shm_setting_draw(handle,SET_DELAY,SETTING_NUMBER,4,658,408,146,32);assert(!s->setting_hit_count);assert(sangui_shm_present(handle)==0);
+ sangui_shm_setting_register(handle,SET_DELAY,SETTING_NUMBER,4,658,408,146,32);assert(!s->setting_hit_count);assert(sangui_shm_present(handle)==0);
  click(s,300,260);assert(s->settings_advanced);
  assert(sangui_shm_begin(handle)==1);sangui_shm_settings(handle);sangui_shm_setting_begin(handle);
- sangui_shm_setting_draw(handle,SET_DELAY,SETTING_NUMBER,4,658,408,146,32);assert(s->setting_hit_count==1);assert(sangui_shm_present(handle)==0);
+ sangui_shm_setting_register(handle,SET_DELAY,SETTING_NUMBER,4,658,408,146,32);assert(s->setting_hit_count==1);assert(sangui_shm_present(handle)==0);
  // A press on an advanced control must not activate an adjacent group.
  s->px=700;s->py=420;pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_PRESSED);
  s->px=20;s->py=90;s->pending=0;pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_RELEASED);

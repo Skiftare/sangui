@@ -12,12 +12,6 @@ int main(void){
     assert(settings_group_for_page(5)==5);
     assert(settings_group_for_page(9)==4);
     for(int i=0;i<6;i++)assert(settings_group_first_page(i)>=0);
-    int results[100]; int n=settings_search("clipboard",results,100);
-    assert(n>0&&settings_search_page(results[0])==15&&settings_search_row(results[0])==3);
-    n=settings_search("wallpaper video",results,100);
-    assert(n>0);int has_video=0;for(int i=0;i<n;i++)if(settings_search_page(results[i])==17)has_video=1;assert(has_video);
-    assert(settings_search("absolutely no such setting",results,100)==0);
-    assert(settings_search("PROFILE NAME",results,100)>0);
     char *dir=g_dir_make_tmp("sangui-profile-XXXXXX",NULL);assert(dir);g_setenv("XDG_CONFIG_HOME",dir,TRUE);
     cfg_load();char*name=cfg_profile_name();assert(name&&!*name);g_free(name);
     char*avatar=cfg_profile_avatar();assert(avatar&&!*avatar);g_free(avatar);assert(!cfg_profile_greeting());

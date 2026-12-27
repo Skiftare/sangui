@@ -4,7 +4,7 @@ Lightweight Windows-like panel and application launcher, written in Blood for Ni
 
 ## Features in this experimental desktop branch
 
-- Bottom layer-shell panel (36 logical pixels, exclusive zone) with centered Start, workspace buttons, focused window title, layout name, local clock and Quit.
+- Bottom layer-shell panel (36 logical pixels, exclusive zone) with centered Start, workspace buttons, focused window title, layout name, local clock.
 - Separate 440×500 launcher surface. Search installed XDG desktop entries; GIO handles visibility, desktop entry parsing and application launching. Search matches folded name/desktop ID and common Russian-to-Latin physical-key fallback (e.g. `еуд` → `tel`). Up/down, Enter, Escape, Backspace and click selection work through xkbcommon keyboard input. Nine visible results; refine search for additional applications.
 - Niri uses its JSON event stream; Hyprland uses socket2 and bounded event-triggered snapshots via socket1. The workspace buttons use native IPC, no shell command interpolation. Missing IPC is shown as no workspace state and a dash for the layout.
 - Native Wayland shared-memory buffers plus Cairo; no wgpu/Vulkan/Qt/GTK/WebView. GIO/GLib, xkbcommon and json-c are lightweight system dependencies (GIO is not GTK). Two lazily allocated bounded buffers per surface; launcher resources are released on close. Wait on Wayland/compositor sockets and 1-second clock timeout. No periodic IPC queries when idle.
@@ -25,7 +25,7 @@ blood build --release -o ./sangui
 ```
 
 The manifest uses Arch GLib include directories. Other distributions with different header locations may require a compiler wrapper with `pkg-config --cflags gio-unix-2.0`.
-Stop your previous bar before trying Sangui. You can close it via Quit, or Ctrl+C in the terminal. Start opens and closes the launcher; select an app and launch, or Escape to close.
+Stop your previous bar before trying Sangui. You can close it via `sangui stop` or Ctrl+C in the terminal. Start opens and closes the launcher; select an app and launch, or Escape to close.
 
 ## Preview and tests
 
@@ -52,3 +52,27 @@ The original GPU prototype is preserved at commit `851c4973`. Main uses the CPU 
 ### Verified development measurements
 
 Blood 0.0.25, Clang 19.1.7, Linux x86_64: release ELF 205,280 bytes (shared system libraries excluded). In headless preview runs, observed peak child RSS was about 9.75 MiB for the panel and 8.67 MiB for the launcher, including one render and PNG write. These are separate process runs, not simultaneous live panel+launcher measurements or comparable to RSHELL's live PSS. All three Blood tests, typecheck, lint, release build, real preview/search and fixture IPC parser tests passed. No wgpu or Vulkan in the binary's dynamic dependencies.
+
+## Runtime controls and Hyprland binds
+
+Run one daemon per Wayland display. The Quit button is removed; use `sangui stop`, Ctrl+C, or the service manager to stop it. `sangui toggle` opens/closes Start; `sangui runner` toggles a separate runner. Prefix a runner query with `>` for explicit command mode, then press Enter. Argument quoting is supported, shell expansion/pipelines are deliberately not; no execution takes place while typing.
+
+For current Lua-based Hyprland config:
+
+```lua
+hl.on("hyprland.start", function()
+    hl.exec_cmd("sangui")
+end)
+hl.bind("Super_L", hl.dsp.exec_cmd("sangui toggle"), { release = true })
+hl.bind("SUPER + Space", hl.dsp.exec_cmd("sangui runner"))
+```
+
+For legacy hyprland.conf use release bind as documented:
+
+```conf
+exec-once = sangui
+bindr = SUPER, SUPER_L, exec, sangui toggle
+bind = SUPER, SPACE, exec, sangui runner
+```
+
+Use a complete executable path if Sangui is not in PATH. See [Hyprland bind docs](https://wiki.hypr.land/configuring/core/binds/#binding-modkeys-only). The documented Super release pattern is intended not to trigger when part of an ordinary key combo; confirm on your Hyprland version. We have not modified your config or tested the live compositor keyboard binding.

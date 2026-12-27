@@ -191,11 +191,11 @@ def validate(frame, logical_width):
         off = (y*scale)*stride + x*scale*4
         return pixels[off:off+3]
     assert sample(0, 0) == bytes((0x42,0x38,0x40)) and sample(logical_width//4,18) == bg
-    assert sample(logical_width-54, 7) == quitbg
+    assert sample(logical_width-54, 7) == bg
     # Verify anti-aliased glyph coverage in all current text regions, not merely a flat buffer.
-    regions = [(logical_width//2-38,logical_width//2+38), (logical_width//2+50, logical_width//2+120), (logical_width-130, logical_width-60), (logical_width-52, logical_width-10)]
+    regions = [(logical_width//2-38,logical_width//2+38), (logical_width//2+50, logical_width//2+120), (logical_width-195, logical_width-70), (logical_width-55, logical_width-10)]
     for i, (start, end) in enumerate(regions):
-        color = quitbg if i == 3 else bg
+        color = bg
         non_bg = sum(sample(x, y) != color for y in range(10, 26) for x in range(start, end))
         assert non_bg > 15, f"blank text region {i}"
     assert any(pixels[i:i+3] == accent for i in range(0, stride*h, 4)), "accent glyph not rendered"
@@ -261,10 +261,10 @@ def main():
                     scaled = server.until_frames(4)
                     validate(scaled, 1600)
                     print("PASS: output scale 2, actual 3200x72 buffer")
-                    server.click_quit(1600)
+                    subprocess.run([str(binary),"stop"],env=env,check=True)
                     out, err = proc.communicate(timeout=5)
                     assert proc.returncode == 0, (out, err, proc.returncode)
-                    print("PASS: pointer Quit exits the actual Blood entry point")
+                    print("PASS: control socket stop exits the actual Blood entry point")
             finally:
                 if proc.poll() is None: proc.kill(); proc.wait()
                 if server: server.close()

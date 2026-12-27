@@ -7,6 +7,7 @@
 #include <gio/gio.h>
 #include <gio/gdesktopappinfo.h>
 #include "ipc.h"
+#include "control.h"
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <fcntl.h>
@@ -54,6 +55,7 @@ struct host {
     struct xkb_keymap *keymap;
     struct xkb_state *keys;
     bool menu;
+    int mode;
     int keycode;
     char query[256];
     GList *apps;
@@ -273,11 +275,12 @@ static void destroy(struct host *s) {
     if (s->display) wl_display_disconnect(s->display);
     free(s);
 }
-static uint64_t open_layer(int32_t height, bool menu) {
+static uint64_t open_layer(int32_t height, int mode) {
+    bool menu=mode!=0;
     if (height <= 0 || height > 1024) return 0;
     struct host *s = calloc(1, sizeof(*s));
     if (!s) return 0;
-    s->scale = 1; s->bar_height = height; s->menu=menu;
+    s->scale = 1; s->bar_height = height; s->menu=menu; s->mode=mode;
     s->display = wl_display_connect(NULL);
     if (!s->display) { destroy(s); return 0; }
     s->registry = wl_display_get_registry(s->display);
@@ -297,7 +300,7 @@ static uint64_t open_layer(int32_t height, bool menu) {
     return (uint64_t)(uintptr_t)s;
 }
 uint64_t sangui_shm_open(int32_t height){return open_layer(height,false);}
-uint64_t sangui_shm_menu(int32_t height){return open_layer(height,true);}
+uint64_t sangui_shm_menu(int32_t height,int32_t mode){return open_layer(height,mode);}
 void sangui_shm_close(uint64_t h) { destroy(host(h)); }
 int32_t sangui_shm_poll(uint64_t h, int32_t timeout) {
     struct host *s = host(h);
@@ -440,7 +443,14 @@ static void label(uint64_t h,const char*t,int x,int y,int height,int size,int bo
     sangui_shm_text(h,(const uint8_t*)t,strlen(t),x,y,height,size,bold,color);
 }
 void sangui_shm_apps(uint64_t h){
-    struct host*s=host(h);app_filter(s);
+    struct host*s=host(h);
+    if(s->mode==2 && s->query[0]=='>'){
+        label(h,s->query,28,64,42,16,0,0xf4eef3);
+        label(h,"COMMAND · Enter to run",26,134,34,14,1,0xed627a);
+        label(h,"Arguments and quoting supported; no shell expansion",26,168,34,12,0,0xb7a8b7);
+        return;
+    }
+    app_filter(s);
     cairo_save(s->cr);cairo_rectangle(s->cr,26,64,388,42);cairo_clip(s->cr);
     label(h,s->query[0]?s->query:"Search applications",28,64,42,16,0,s->query[0]?0xf4eef3:0x9b8e9e);cairo_restore(s->cr);
     for(int i=0;i<s->result_count;i++){int y=134+i*36;
@@ -452,7 +462,15 @@ void sangui_shm_apps(uint64_t h){
     if(!s->result_count)label(h,"No applications found",26,134,34,14,0,0xb7a8b7);
 }
 int32_t sangui_shm_menu_event(uint64_t h,int32_t event){
-    if(!(event&(KEY|CLICK)))return 0;struct host*s=host(h);app_filter(s);int pick=-1;
+    if(!(event&(KEY|CLICK)))return 0;struct host*s=host(h);
+    if(s->mode==2 && s->query[0]=='>'){
+        if(!((event&KEY)&&s->keycode==1))return 0;
+        GError*err=NULL;gchar**argv=NULL;gint argc=0;bool ok=false;
+        if(g_shell_parse_argv(s->query+1,&argc,&argv,&err)&&argc>0)
+          ok=g_spawn_async(NULL,argv,NULL,G_SPAWN_SEARCH_PATH,NULL,NULL,NULL,&err);
+        g_strfreev(argv);if(err){fprintf(stderr,"sangui: %s\n",err->message);g_error_free(err);}return ok?1:0;
+    }
+    app_filter(s);int pick=-1;
     if(event&KEY){if(s->keycode==1)pick=s->selected;else if(s->keycode==2 && s->selected>0)s->selected--;else if(s->keycode==3 && s->selected+1<s->result_count)s->selected++;}
     if((event&CLICK)&&s->click_x>=16&&s->click_x<424&&s->click_y>=134)pick=(s->click_y-134)/36;
     if(pick>=0 && pick<s->result_count){
@@ -488,7 +506,7 @@ void sangui_shm_query(uint64_t h,const uint8_t*q,uint64_t n){
 
 void sangui_shm_wait(uint64_t main_handle,uint64_t menu_handle,int32_t timeout){
     struct host*a=host(main_handle),*b=host(menu_handle);
-    struct host*hosts[]={a,b};struct pollfd fds[3];int n=0;
+    struct host*hosts[]={a,b};struct pollfd fds[4];int n=0;
     for(int i=0;i<2;i++){
       struct host*s=hosts[i];if(!s)continue;
       if(wl_display_dispatch_pending(s->display)<0){s->pending|=CLOSED;return;}
@@ -497,5 +515,12 @@ void sangui_shm_wait(uint64_t main_handle,uint64_t menu_handle,int32_t timeout){
       fds[n++]=(struct pollfd){.fd=wl_display_get_fd(s->display),.events=events};
     }
     int fd=ipc_fd();if(fd>=0)fds[n++]=(struct pollfd){.fd=fd,.events=POLLIN};
+    fd=ctl_fd();if(fd>=0)fds[n++]=(struct pollfd){.fd=fd,.events=POLLIN};
     if(poll(fds,n,timeout)<0&&errno!=EINTR)a->pending|=CLOSED;
 }
+
+int32_t sangui_shm_ctl_open(void){return ctl_open();}
+void sangui_shm_ctl_close(void){ctl_close();}
+int32_t sangui_shm_ctl_next(void){return ctl_next();}
+int32_t sangui_shm_ctl_send(const uint8_t*c,uint64_t n){char b[32];if(n>=sizeof b||memchr(c,0,n))return -1;memcpy(b,c,n);b[n]=0;return ctl_send(b);}
+void sangui_shm_mode(uint64_t h,int32_t mode){host(h)->mode=mode;}

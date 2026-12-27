@@ -62,7 +62,7 @@ def main():
         assert pixel(0,0) == (64,56,66) and pixel(600,18) == bg
         assert pixel(36+6,5) == (228,216,218)
         assert accent in collections.Counter(pixel(x,y) for y in range(h) for x in range(920,1000))
-        for start,end in [(6,110),(920,1000),(1650,1800),(1800,1860)]:
+        for start,end in [(6,110),(920,1000),(1750,1860),(1850,1919)]:
             assert sum(pixel(x,y)!=bg for y in range(8,28) for x in range(start,end))>15
         # A controlled XDG application directory: the actual GIO catalog, not production user data.
         data=Path(temp)/"data"; apps=data/"applications"; apps.mkdir(parents=True)
@@ -84,6 +84,10 @@ def main():
         # The visible list contains two, not three, applications (NoDisplay honored).
         assert all_apps[170:204]!=latin[170:204]
         assert all_apps[206:240]==latin[206:240]
+        # Explicit command preview must never execute commands.
+        marker=Path(temp)/"executed"
+        render(["--preview-runner",">touch "+str(marker)],"runner.png")
+        assert not marker.exists()
         print(f"PASS: actual CPU panel, XDG search, Russian-layout fallback and NoDisplay filtering; bar preview max RSS {peak} KiB")
 
 

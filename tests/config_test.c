@@ -15,6 +15,7 @@ int main(void){
   assert(cfg_toggle_pin("org.example.App.desktop")==0);
   cfg_close();cfg_load();
   assert(cfg_runner_bottom()&&cfg_padding()==6&&cfg_gap()==4);
+  cfg_toggle_runner_position();assert(cfg_runner_position()==RUNNER_TOP);cfg_toggle_runner_position();assert(cfg_runner_position()==RUNNER_CENTER);
   assert(cfg_module(2)==M_START && cfg_zone(M_START)==2 && cfg_nmodules()==7 && !strcmp(cfg_theme(),"Tundra") && cfg_lang_mode()==2 && !cfg_motion());
   char**pins=cfg_pins();assert(pins && !strcmp(pins[0],"org.example.App.desktop") && !pins[1]);g_strfreev(pins);
   assert(cfg_toggle_pin("org.example.App.desktop")==0);

@@ -165,8 +165,8 @@ test "runner starts input-only and expands with interruptible bounded motion" {
     assert runner_motion_height(middle,60,0,true)==middle
     assert runner_motion_height(middle,60,120,true)==60
     assert runner_motion_height(60,362,20,false)==362
-    assert runner_resize_target(60,362,60)==362
-    assert runner_resize_target(362,60,220)==0
-    assert runner_resize_target(362,60,60)==60
-    assert runner_resize_target(60,362,220)==362
+    assert runner_envelope(600)==362
+    assert runner_envelope(270)==270
+    assert runner_envelope(60)==60
+    assert runner_height(42,runner_envelope(360),0)<=runner_envelope(360)
 }

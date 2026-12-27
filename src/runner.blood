@@ -19,15 +19,13 @@ priv fn runner_motion_height(from:i32,target:i32,elapsed:u64,enabled:bool)->i32 
     let delta=(target-from).to_f64()*eased
     from+delta.to_i32()
 }
-priv fn runner_resize_target(requested:i32,target:i32,visible:i32)->i32 {
-    if requested<target||(requested>target&&visible==target) {target} else {0}
-}
+priv fn runner_envelope(limit:i32)->i32 {runner_height(RUNNER_ROWS,limit,278)}
 priv fn runner_desired(h:u64,limit:i32)->i32 needs {ShmHost} {
     runner_height(ShmHost.runner_count(h),limit,ShmHost.runner_context_height(h))
 }
 priv fn paint_runner(h:u64) needs {ShmHost} {
     let height=ShmHost.height(h)
-    let bottom=ShmHost.runner_bottom()!=0
+    let bottom=ShmHost.runner_bottom(h)!=0
     let field_y=if bottom {height-RUNNER_FIELD} else {0}
     let visual=ShmHost.runner_visible(h)
     ShmHost.runner_entry(h,field_y)

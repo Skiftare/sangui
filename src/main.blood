@@ -108,9 +108,8 @@ priv extern service ShmHost {
     fn runner_count(h:u64)->i32 = "sangui_shm_runner_count"
     fn runner_context_height(h:u64)->i32 = "sangui_shm_runner_context_height"
     fn runner_limit(h:u64)->i32 = "sangui_shm_runner_limit"
-    fn runner_bottom()->i32 = "sangui_shm_runner_bottom"
+    fn runner_bottom(h:u64)->i32 = "sangui_shm_runner_bottom"
     fn runner_motion()->i32 = "sangui_shm_runner_motion"
-    fn runner_requested(h:u64)->i32 = "sangui_shm_runner_requested"
     fn runner_visible(h:u64)->i32 = "sangui_shm_runner_visible"
     fn runner_frame(h:u64,height:i32,animate:i32) = "sangui_shm_runner_frame"
     fn runner_entry(h:u64,y:i32) = "sangui_shm_runner_entry"
@@ -261,7 +260,7 @@ priv fn draw_menu(h: u64, mode: i32) -> i32 needs { ShmHost } {
 priv fn open_popup(h: u64, mode: i32) -> u64 needs { ShmHost } {
     let grid=fit_tray(ShmHost.tray_hidden_count(),std.num.max(48,ShmHost.width(h)-12))
     let width: i32 = if mode==2 {RUNNER_WIDTH} else if mode == 6 {grid.width} else if mode == 1 { 620 } else if mode == 3 { 600 } else if mode == 4 {ShmHost.tray_menu_width()} else if mode == 5 { 360 } else if mode == 10 && ShmHost.hover_height()==42 {180} else if mode == 8 || mode == 10 { 300 } else { 440 }
-    let height: i32 = if mode == 2 { RUNNER_FIELD } else if mode == 4 { ShmHost.tray_menu_height() } else if mode == 5 { 240 } else if mode == 6 { grid.height } else if mode == 8 { 232 } else if mode == 10 { ShmHost.hover_height() } else { 620 }
+    let height: i32 = if mode == 2 { runner_envelope(ShmHost.runner_limit(h)) } else if mode == 4 { ShmHost.tray_menu_height() } else if mode == 5 { 240 } else if mode == 6 { grid.height } else if mode == 8 { 232 } else if mode == 10 { ShmHost.hover_height() } else { 620 }
     if ShmHost.width(h) <= 0 { return ShmHost.menu(height, mode) }
     let placement = fit_popup(ShmHost.width(h), width, ShmHost.popup_center(h, mode))
     ShmHost.menu_at(h, height, mode, placement.x, placement.width)
@@ -409,7 +408,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost }
         defer ShmHost.close(p)
         ShmHost.mode(p,2);ShmHost.query(p,std.bytes.of_str(args[3]));refresh_app_catalog(p)
         let desired=runner_desired(p,600)
-        ShmHost.preview_resize(p,RUNNER_WIDTH,desired)
+        ShmHost.preview_resize(p,RUNNER_WIDTH,runner_envelope(600))
         ShmHost.runner_set_capacity(p,runner_capacity(desired))
         ShmHost.runner_frame(p,runner_motion_height(RUNNER_FIELD,desired,ShmHost.parse_int(std.bytes.of_str(args[2])).to_u64(),true),0)
         if draw_menu(p,2)!=1||ShmHost.save(p,std.bytes.of_str(args[4]))!=0 {return 2u8}
@@ -579,11 +578,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost }
                     let visual=runner_motion_height(runner_from,runner_to,ShmHost.now_ms()-runner_started,ShmHost.runner_motion()!=0)
                     ShmHost.runner_set_capacity(menu,runner_capacity(runner_to))
                     ShmHost.runner_frame(menu,visual,if visual!=runner_to {1} else {0})
-                    let resize=runner_resize_target(ShmHost.runner_requested(menu),runner_to,visual)
-                    if resize>0 {
-                        let p=fit_popup(ShmHost.width(h),RUNNER_WIDTH,ShmHost.popup_center(h,2))
-                        ShmHost.resize_popup(menu,p.width,resize,p.x)
-                    }
+
                 }
                 if draw_menu(menu, mode) < 0 { ShmHost.close(menu); menu = 0u64 }
                 menu_dirty = false
@@ -622,7 +617,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost }
                     dirty = true
                 } else {
                     if mode==2 {
-                        let desired=runner_desired(menu,ShmHost.runner_limit(h))
+                        let desired=runner_desired(menu,ShmHost.runner_limit(menu))
                         if desired!=runner_to {
                             let now=ShmHost.now_ms()
                             runner_from=ShmHost.runner_visible(menu)

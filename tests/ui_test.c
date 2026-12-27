@@ -1,7 +1,26 @@
 #include "../native/host.c"
 #include <assert.h>
 #include <glib/gstdio.h>
-int main(void){
+static int runner_protocol_fixture(void){
+ cfg_load();struct host parent={.width=1920,.height=40};
+ parent.outputs[0]=(struct output){.wl=(struct wl_output*)1,.name=5,.entered=true,.scale=1,.logical_h=1080};
+ uint64_t h=open_layer(362,2,&parent,670,580);assert(h);struct host*s=host(h);
+ assert(wl_display_roundtrip(s->display)>=0&&s->configured&&s->height==362);
+ strcpy(s->query,"fixture");
+ const int extents[]={60,100,194,292,130,60,362,60};
+ for(unsigned i=0;i<sizeof(extents)/sizeof(*extents);i++){
+   sangui_shm_runner_frame(h,extents[i],0);
+   // A stray resize request must not change the runner's logical surface.
+   sangui_shm_resize_popup(h,580,extents[i],670);
+   assert(s->requested_h==362&&s->configured&&s->height==362);
+   assert(sangui_shm_begin(h)==1);sangui_shm_fill(h,cfg_color(C_BG));
+   sangui_shm_runner_entry(h,runner_bottom(s)?302:0);
+   assert(sangui_shm_present(h)==0&&wl_display_roundtrip(s->display)>=0);
+ }
+ sangui_shm_close(h);cfg_close();return 0;
+}
+int main(int argc,char**argv){
+ if(argc==2&&!strcmp(argv[1],"runner-protocol"))return runner_protocol_fixture();
  char*root=g_dir_make_tmp("sangui-ui-XXXXXX",NULL);assert(root);g_setenv("XDG_CONFIG_HOME",root,1);cfg_load();
  assert(cfg_lang_mode()==1&&!cfg_labels()&&cfg_motion());
  uint64_t h=sangui_shm_preview(620,620);assert(h);struct host*s=host(h);s->mode=1;s->result_count=12;s->inside=true;

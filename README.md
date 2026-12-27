@@ -103,7 +103,8 @@ icons=breeze
 background=
 
 [runner]
-bottom=false
+# center, bottom, top (legacy bottom boolean is still read)
+position=center
 
 [wallpaper]
 selected=Pulse

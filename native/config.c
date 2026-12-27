@@ -263,8 +263,15 @@ void cfg_lock_cycle(int i){
  else g_key_file_set_boolean(key,"lockscreen",n,!value);
  cfg_save();
 }
-int cfg_runner_bottom(void){return g_key_file_get_boolean(key,"runner","bottom",NULL);}
-void cfg_toggle_runner_position(void){g_key_file_set_boolean(key,"runner","bottom",!cfg_runner_bottom());cfg_save();}
+int cfg_runner_position(void){
+ char*p=g_key_file_get_string(key,"runner","position",NULL);
+ int result=p&&!strcmp(p,"top")?RUNNER_TOP:p&&!strcmp(p,"bottom")?RUNNER_BOTTOM:p&&!strcmp(p,"center")?RUNNER_CENTER:g_key_file_get_boolean(key,"runner","bottom",NULL)?RUNNER_BOTTOM:RUNNER_CENTER;
+ g_free(p);return result;
+}
+int cfg_runner_bottom(void){return cfg_runner_position()==RUNNER_BOTTOM;}
+void cfg_toggle_runner_position(void){
+ static const char*names[]={"center","bottom","top"};g_key_file_set_string(key,"runner","position",names[(cfg_runner_position()+1)%3]);g_key_file_remove_key(key,"runner","bottom",NULL);cfg_save();
+}
 void cfg_cycle_padding(void){g_key_file_set_integer(key,"panel","padding",(cfg_padding()+2)%26);cfg_save();}
 void cfg_cycle_gap(void){g_key_file_set_integer(key,"panel","gap",(cfg_gap()+2)%14);cfg_save();}
 

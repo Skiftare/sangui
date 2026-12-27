@@ -15,6 +15,8 @@ int cfg_dock_zone(void);
 void cfg_cycle_dock_zone(void);
 int cfg_swap_zones(int from,int to);
 int cfg_padding(void);
+enum {RUNNER_CENTER,RUNNER_BOTTOM,RUNNER_TOP};
+int cfg_runner_position(void);
 int cfg_runner_bottom(void);
 int cfg_lock_setting(int i);
 void cfg_lock_cycle(int i);

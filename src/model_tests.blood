@@ -101,3 +101,16 @@ test "hidden tray fits only its icons into a bounded compact grid" {
     assert fit_tray(32,1280).height==290
     assert fit_tray(7,112).cols==3
 }
+
+test "constructor's visual tiles fit inside actual drop zones" {
+    for z in [0i32,1,2] {
+        let area=designer_zone(z)
+        for i in [0i32,1,2,3,4,5] {
+            let r=designer_tile(z,i)
+            assert hit(area,r.x,r.y)
+            assert hit(area,r.x+r.w-1,r.y+r.h-1)
+        }
+    }
+    assert designer_library(0).x==20
+    assert designer_library(9).y==362
+}

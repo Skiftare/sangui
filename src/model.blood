@@ -68,3 +68,13 @@ pub fn fit_tray(count:i32, available:i32) -> TrayGrid {
     let width=if n==0 { std.num.min(available,128) } else { cols*TRAY_CELL+2*TRAY_PAD }
     TrayGrid { cols:cols, rows:rows, width:width, height:rows*TRAY_CELL+2*TRAY_PAD+if n>0 {18} else {0} }
 }
+
+pub fn designer_zone(zone:i32) -> Rect {
+    Rect {x:20+zone*188,y:140,w:184,h:124}
+}
+pub fn designer_tile(zone:i32,index:i32) -> Rect {
+    Rect {x:24+zone*188+(index%3)*59,y:164+(index/3)*46,w:55,h:42}
+}
+pub fn designer_library(index:i32) -> Rect {
+    Rect {x:20+(index%5)*113,y:306+(index/5)*56,w:109,h:52}
+}

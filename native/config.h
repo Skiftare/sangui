@@ -41,6 +41,13 @@ const char *cfg_module_name(int id);
 int cfg_toggle(int id);
 int cfg_move(int id,int delta);
 int cfg_move_to(int id,int pos);
+int cfg_place_widget(int id,int zone,int before);
+int cfg_remove_widget(int id);
+int cfg_panel_undo(void);
+int cfg_panel_undo_available(void);
+int cfg_widget_width(int id);
+void cfg_cycle_widget_width(int id);
+
 uint32_t cfg_theme_swatch(int index,int role);
 uint32_t cfg_color(int type);
 const char *cfg_theme(void);

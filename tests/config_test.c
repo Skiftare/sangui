@@ -24,8 +24,15 @@ int main(void){
   cfg_close();cfg_load();
   char*custom=cfg_shortcut_field("org.example.App.desktop",0);assert(custom&&!strcmp(custom,"Custom name"));g_free(custom);
   assert(cfg_shortcut_hidden("org.example.App.desktop"));assert(cfg_shortcut_hide("org.example.App.desktop",0)==0);
+  assert(cfg_place_widget(M_SETTINGS,1,M_START)==0&&cfg_zone(M_SETTINGS)==1&&cfg_panel_undo_available());assert(cfg_panel_undo()==0);
+  assert(cfg_place_widget(M_SPACER,1,0)==0&&cfg_zone(M_SPACER)==1);assert(cfg_remove_widget(M_SPACER)==0);assert(cfg_panel_undo()==0);
+  cfg_cycle_widget_width(M_START);assert(cfg_widget_width(M_START)==48);
   cfg_close();
   char*base=g_build_filename(dir,"sangui",NULL),*config=g_build_filename(base,"config.ini",NULL);
+  assert(g_file_set_contents(config,"[panel]\nmodules=workspaces;spacer;start;tasks;wm-layout;language;tray;clock;screenshot;settings;\n",-1,NULL));
+  cfg_load();assert(cfg_nmodules()==8);for(int i=0;i<cfg_nmodules();i++)assert(cfg_module(i)!=M_SETTINGS);cfg_close();
+  assert(g_file_set_contents(config,"[panel]\nmodules=start;settings;clock;\n",-1,NULL));
+  cfg_load();assert(cfg_nmodules()==3&&cfg_module(1)==M_SETTINGS);cfg_close();
   assert(g_file_set_contents(config,"[panel]\nmodules=start;screenshot;tray;clock;\n",-1,NULL));
   cfg_load();assert(cfg_nmodules()==3);assert(cfg_module(0)==M_START && cfg_module(1)==M_TRAY && cfg_module(2)==M_CLOCK);
   assert(cfg_toggle(M_SCREENSHOT)==-1);assert(cfg_save()==0);

@@ -66,6 +66,17 @@ priv extern service ShmHost {
     fn module_reset(h: u64) = "sangui_shm_module_reset"
     fn module_draw(h: u64, i: i32, x: i32, w: i32) = "sangui_shm_module"
     fn panel_click(h: u64) -> i32 = "sangui_shm_panel_click"
+    fn designer_active(h:u64) -> i32 = "sangui_shm_designer_active"
+    fn designer_begin(h:u64) = "sangui_shm_designer_begin"
+    fn designer_end(h:u64) = "sangui_shm_designer_end"
+    fn designer_zone(h:u64,z:i32,x:i32,y:i32,w:i32,height:i32) = "sangui_shm_designer_zone"
+    fn designer_module(h:u64,id:i32,z:i32,x:i32,y:i32,w:i32,height:i32) = "sangui_shm_designer_module"
+    fn designer_module_id(i:i32) -> i32 = "sangui_shm_designer_module_id"
+    fn designer_library_id(i:i32) -> i32 = "sangui_shm_designer_library_id"
+    fn designer_library_count() -> i32 = "sangui_shm_designer_library_count"
+    fn designer_zone_scroll(h:u64,z:i32) -> i32 = "sangui_shm_designer_zone_scroll"
+    fn designer_library_scroll(h:u64) -> i32 = "sangui_shm_designer_library_scroll"
+    fn designer_zone_count(h:u64,z:i32,n:i32) = "sangui_shm_designer_zone_count"
     fn settings(h: u64) = "sangui_shm_settings"
     fn settings_event(h: u64, event: i32) -> i32 = "sangui_shm_settings_event"
     fn tray_open() = "sangui_shm_tray_open"
@@ -163,13 +174,45 @@ priv fn draw(h: u64, _compositor: Compositor, clock: str) -> i32 needs { ShmHost
     1
 }
 
+priv fn draw_designer(h:u64) needs {ShmHost} {
+    ShmHost.designer_begin(h)
+    let z:i32=0
+    while z<3 {
+        let zone=designer_zone(z)
+        ShmHost.designer_zone(h,z,zone.x,zone.y,zone.w,zone.h)
+        let i:i32=0
+        let n:i32=0
+        let start=ShmHost.designer_zone_scroll(h,z)
+        while i<ShmHost.modules() {
+            if ShmHost.module_zone(i)==z {
+                if n>=start&&n<start+6 {
+                    let r=designer_tile(z,n-start)
+                    ShmHost.designer_module(h,ShmHost.designer_module_id(i),z,r.x,r.y,r.w,r.h)
+                }
+                n=n+1
+            }
+            i=i+1
+        }
+        ShmHost.designer_zone_count(h,z,n)
+        z=z+1
+    }
+    let off=ShmHost.designer_library_scroll(h)
+    let i:i32=0
+    while i<10&&i+off<ShmHost.designer_library_count() {
+        let r=designer_library(i)
+        ShmHost.designer_module(h,ShmHost.designer_library_id(i+off),-1,r.x,r.y,r.w,r.h)
+        i=i+1
+    }
+    ShmHost.designer_end(h)
+}
+
 priv fn draw_menu(h: u64, mode: i32) -> i32 needs { ShmHost } {
     let ready = ShmHost.begin(h)
     if ready <= 0 { return ready }
     ShmHost.fill(h, ShmHost.color(0))
     ShmHost.background(h)
     if mode!=6 { ShmHost.header_rule(h) }
-    if mode == 3 { ShmHost.settings(h) }
+    if mode == 3 { ShmHost.settings(h); if ShmHost.designer_active(h)!=0 {draw_designer(h)} }
     else if mode == 4 { ShmHost.tray_menu(h) }
     else if mode == 5 { ShmHost.screenshot_menu(h) }
     else if mode == 6 { ShmHost.tray_overflow(h) }

@@ -98,6 +98,10 @@ struct host {
     bool edit_selected;
     char edit_value[256];
     int settings_tab,settings_scroll,tray_scroll[2];
+    struct widget_hit {int id,z,x,y,w,h;} widget_hits[32];
+    int widget_hits_count,widget_selected,pressed_widget,widget_zone,widget_scroll[3],widget_library_scroll;
+    bool widget_dragged;
+
     bool screenshot_copy;
     int result_count, selected;
     uint32_t seat_name;
@@ -193,6 +197,10 @@ static int wallpaper_preview_height(struct host*s){int h=s->height-456;return h<
 static int settings_total(struct host*s){
  return s->settings_tab==0?10+cfg_plugin_count():s->settings_tab==1?cfg_theme_count():s->settings_tab==2?8:s->settings_tab==3?3:s->settings_tab==4?1:s->settings_tab==5?cfg_plugin_count():s->settings_tab==6?6:5;
 }
+static int widget_hit_at(struct host*s,int x,int y){
+ for(int i=0;i<s->widget_hits_count;i++){struct widget_hit*r=&s->widget_hits[i];if(x>=r->x&&x<r->x+r->w&&y>=r->y&&y<r->y+r->h)return i;}return -1;
+}
+static int widget_zone_at(struct host*s,int x,int y){x-=settings_origin(s);return y>=140&&y<264&&x>=20&&x<584?(x-20)/188:-1;}
 static int tray_panel_slot(struct host*s,int x,int y){
  if(y<0||y>=s->height)return -1;
  for(int i=0;i<s->module_count;i++)if(s->module_id[i]==M_TRAY&&x>=s->module_x[i]&&x<s->module_x[i]+s->module_w[i])
@@ -217,6 +225,7 @@ static int zone(struct host*s,int x,int y){
  }else if(s->mode==3){
    if(s->width>=780&&x>=12&&x<172&&y>=84&&y<436)return 300+(y-84)/44;
    if(x>=s->width-44&&y>=8&&y<44)return 310;
+   if(s->settings_tab==0){int i=widget_hit_at(s,x,y);if(i>=0)return 10000+i;}
    x-=settings_origin(s);
    if(s->width<780&&y>=70&&y<106&&x>=20&&x<584)return 300+(x-20)/70;
    if(y>=164&&y<164+settings_rows(s)*40)return 320+(y-164)/40*4+(x<85?0:x>=510?3:x>=440?2:1);
@@ -269,6 +278,7 @@ static void pointer_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t
     struct host *s = d;
     s->px = wl_fixed_to_int(x); s->py = wl_fixed_to_int(y);
     if(s->mode==7){if(s->editor_down)editor_event(s,2);return;}
+    if(s->mode==3&&s->settings_tab==0&&(s->pressed_widget||s->widget_zone>=0)&&(abs(s->px-s->press_x)>6||abs(s->py-s->press_y)>6)){s->widget_dragged=true;s->pending|=REDRAW;}
     if(s->pressed_task[0]&&(abs(s->px-s->press_x)>8||abs(s->py-s->press_y)>8)){s->task_dragged=true;s->pending|=REDRAW;}
     if(s->pressed_tray&&(abs(s->px-s->press_x)>6||abs(s->py-s->press_y)>6)){s->tray_dragged=true;s->pending|=REDRAW;}
     hover_update(s);
@@ -287,18 +297,25 @@ static void pointer_button(void *d, struct wl_pointer *p, uint32_t serial, uint3
         if(edge){xdg_toplevel_resize(s->toplevel,s->seat,serial,edge);return;}
         if(s->py<44&&s->px<s->width-44){xdg_toplevel_move(s->toplevel,s->seat,serial);return;}
       }
-      s->press_x=s->px;s->press_y=s->py;s->pressed_task[0]=0;s->task_dragged=false;s->pressed_tray=0;s->tray_dragged=false;
+      s->press_x=s->px;s->press_y=s->py;s->pressed_task[0]=0;s->task_dragged=false;s->pressed_tray=0;s->tray_dragged=false;s->pressed_widget=0;s->widget_dragged=false;s->widget_zone=-1;
+      if(s->mode==3&&s->settings_tab==0){int pick=widget_hit_at(s,s->px,s->py);if(pick>=0){s->pressed_widget=s->widget_hits[pick].id;s->widget_zone=s->widget_hits[pick].z;}else if(s->py>=140&&s->py<164)s->widget_zone=widget_zone_at(s,s->px,s->py);}
       if(s->mode==0){s->pressed_tray=tray_token(0,tray_panel_slot(s,s->px,s->py));s->hover_tray_block=s->pressed_tray;}
       else if(s->mode==6)s->pressed_tray=tray_token(1,overflow_slot(s,s->px,s->py));
       int i=task_hit_at(s,s->px);if(!s->menu&&i>=0)snprintf(s->pressed_task,sizeof s->pressed_task,"%s",s->task_hits[i].key);
     }
     if(!s->inside&&button==0x110&&state==WL_POINTER_BUTTON_STATE_RELEASED)s->pressed_task[0]=0;
-    if ((s->inside||(button==0x110&&s->pressed_tray)) && (button>=0x110&&button<=0x112) && state == WL_POINTER_BUTTON_STATE_RELEASED) {
+    if ((s->inside||(button==0x110&&(s->pressed_tray||s->pressed_widget||(s->mode==3&&s->widget_zone>=0)))) && (button>=0x110&&button<=0x112) && state == WL_POINTER_BUTTON_STATE_RELEASED) {
         s->click_x = s->px; s->click_y = s->py; s->click_button=button; s->pending |= CLICK;
     }
 }
 static void pointer_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t axis, wl_fixed_t value) {
  (void)p;(void)t;struct host*s=d;
+ if(s->mode==3&&s->settings_tab==0&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){
+   int z=widget_zone_at(s,s->px,s->py),delta=value>0?3:-3;
+   if(z>=0){int n=0;for(int i=0;i<cfg_nmodules();i++)if(cfg_zone(cfg_module(i))==z)n++;s->widget_scroll[z]=CLAMP(s->widget_scroll[z]+delta,0,MAX(0,((n+2)/3-2)*3));}
+   else if(s->py>=300&&s->py<418)s->widget_library_scroll=CLAMP(s->widget_library_scroll+(value>0?5:-5),0,MAX(0,((10+cfg_plugin_count()+4)/5-2)*5));
+   s->pending|=REDRAW;return;
+ }
  if(s->mode==3&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){
    int max=settings_total(s)-settings_rows(s);if(max<0)max=0;s->settings_scroll+=(value>0?1:-1);if(s->settings_scroll<0)s->settings_scroll=0;if(s->settings_scroll>max)s->settings_scroll=max;s->pending|=REDRAW;
  }
@@ -1006,7 +1023,7 @@ int32_t sangui_shm_module_kind(int32_t i){return cfg_module(i);}
 int32_t sangui_shm_module_zone(int32_t i){return cfg_zone(cfg_module(i));}
 int32_t sangui_shm_panel_padding(void){return cfg_padding();}
 int32_t sangui_shm_panel_gap(void){return cfg_gap();}
-int32_t sangui_shm_module_width(int32_t i){return mod_width(cfg_module(i));}
+int32_t sangui_shm_module_width(int32_t i){int id=cfg_module(i),w=mod_width(id);return w>0?MAX(w,cfg_widget_width(id)):0;}
 void sangui_shm_module(uint64_t h,int32_t i,int32_t x,int32_t w){
  struct host*s=host(h);if(i<0||i>=32||w<=0)return;int id=cfg_module(i);
  s->module_id[i]=id;s->module_x[i]=x;s->module_w[i]=w;if(i>=s->module_count)s->module_count=i+1;
@@ -1168,35 +1185,75 @@ int32_t sangui_shm_popup_center(uint64_t h,int32_t mode){
  return s->width/2;
 }
 static int module_pos(int id){for(int i=0;i<cfg_nmodules();i++)if(cfg_module(i)==id)return i;return -1;}
-static int settings_count(void){return 10+cfg_plugin_count();}
-static int settings_id_at(int row){
- if(row<0)return 0;int enabled=cfg_nmodules();if(row<enabled)return cfg_module(row);row-=enabled;
- for(int i=1;i<=M_RUNNER;i++)if(i!=M_SCREENSHOT&&module_pos(i)<0){if(!row--)return i;}
- for(int j=0;j<cfg_plugin_count();j++)if(module_pos(M_PLUGIN+j)<0){if(!row--)return M_PLUGIN+j;}
- return 0;
-}
 static const char*module_title(int id){
  const char*n[]={NULL,"Workspaces","Start","Open windows","Window layout","Keyboard language","Clock","Settings","System tray","Flexible space","Screenshot","Quick run"};
  return id>=1&&id<=M_RUNNER?n[id]:cfg_module_name(id);
 }
 static const char*module_short(int id){
- const char*n[]={NULL,"1 2","Start","Apps","Layout","EN","Time","Setup","Tray","···","Shot","Find"};
- return id>=1&&id<=M_RUNNER?n[id]:"Plugin";
+ const char*n[]={NULL,"Spaces","Start","Tasks","Layout","Language","Clock","Settings","Tray","Spacer","Shot","Quick run"};
+ return id>=1&&id<=M_RUNNER?n[id]:cfg_plugin_label(id);
 }
-static void panel_strip(struct host*s){
- ui_fill(s->cr,20,116,560,36,10,cfg_color(C_PANEL));
- const char*zones[]={"Left","Center","Right"};
- for(int z=0;z<3;z++){
-   int x=22+z*186,n=0;for(int i=0;i<cfg_nmodules();i++)if(cfg_zone(cfg_module(i))==z)n++;
-   int slot=n>0?180/n:180;if(slot>48)slot=48;int start=x+(180-slot*n)/2,k=0;
-   if(!n)ui_center(s->cr,zones[z],x,116,180,36,10,0,cfg_color(C_MUTED));
-   for(int i=0;i<cfg_nmodules();i++){int id=cfg_module(i);if(cfg_zone(id)!=z)continue;
-     int xx=start+slot*k++;ui_fill(s->cr,xx+1,120,slot-2,28,8,i==s->selected?cfg_color(C_SELECTED):cfg_color(C_CARD));
-     if(id==M_START&&slot>=22)ui_mark(s->cr,xx+(slot-20)/2,124,20,cfg_color(C_ACCENT));
-     else if(slot>=26){cairo_save(s->cr);cairo_rectangle(s->cr,xx,120,slot,28);cairo_clip(s->cr);ui_center(s->cr,module_short(id),xx,120,slot,28,10,1,cfg_color(C_TEXT));cairo_restore(s->cr);}
-   }
-   if(z<2)ui_fill(s->cr,x+184,121,1,26,0,cfg_color(C_LINE));
- }
+static void widget_symbol(struct host*s,int id,int x,int y){
+ uint32_t fg=cfg_color(C_TEXT),a=cfg_color(C_ACCENT);
+ if(id==M_START)ui_mark(s->cr,x,y,18,a);
+ else if(id==M_RUNNER)ui_search(s->cr,x,y,fg);
+ else if(id==M_SETTINGS)ui_sliders(s->cr,x,y,fg);
+ else if(id==M_WORKSPACES){for(int i=0;i<3;i++)ui_fill(s->cr,x+i*7,y+3,5,12,2,i==1?a:fg);}
+ else if(id==M_TASKS){for(int i=0;i<2;i++)ui_fill(s->cr,x+i*10,y+2,8,14,2,i==0?fg:cfg_color(C_MUTED));}
+ else if(id==M_TRAY){for(int i=0;i<3;i++)ui_fill(s->cr,x+i*7,y+6,5,5,2,fg);}
+ else if(id==M_WM_LAYOUT){ui_fill(s->cr,x,y+2,8,14,1,a);ui_fill(s->cr,x+10,y+2,8,6,1,fg);ui_fill(s->cr,x+10,y+10,8,6,1,fg);}
+ else if(id==M_CLOCK){ui_outline(s->cr,x+1,y+1,16,16,8,1.3,fg);ui_fill(s->cr,x+8,y+4,2,7,1,fg);ui_fill(s->cr,x+8,y+9,5,2,1,fg);}
+ else if(id==M_LANGUAGE)ui_center(s->cr,"EN",x-1,y,20,18,11,1,fg);
+ else ui_center(s->cr,id==M_SPACER?"···":"+ ",x-1,y,20,18,13,1,fg);
+}
+int32_t sangui_shm_designer_active(uint64_t h){return host(h)->settings_tab==0;}
+int32_t sangui_shm_designer_module_id(int32_t i){return cfg_module(i);}
+int32_t sangui_shm_designer_library_count(void){return 10+cfg_plugin_count();}
+int32_t sangui_shm_designer_library_id(int32_t i){const int ids[]={M_WORKSPACES,M_START,M_RUNNER,M_TASKS,M_WM_LAYOUT,M_LANGUAGE,M_CLOCK,M_TRAY,M_SPACER,M_SETTINGS};return i>=0&&i<10?ids[i]:i>=10&&i<10+cfg_plugin_count()?M_PLUGIN+i-10:0;}
+int32_t sangui_shm_designer_zone_scroll(uint64_t h,int32_t z){return host(h)->widget_scroll[z];}
+int32_t sangui_shm_designer_library_scroll(uint64_t h){return host(h)->widget_library_scroll;}
+void sangui_shm_designer_begin(uint64_t h){
+ struct host*s=host(h);s->widget_hits_count=0;int ox=settings_origin(s);cairo_save(s->cr);cairo_translate(s->cr,ox,0);
+ ui_text(s->cr,"Panel layout",20,108,28,15,1,cfg_color(C_TEXT));
+ ui_text(s->cr,"Changes apply immediately",144,108,28,11,0,cfg_color(C_MUTED));
+ ui_fill(s->cr,510,108,70,26,6,cfg_color(C_CARD));ui_center(s->cr,"Undo",510,108,70,26,12,1,cfg_panel_undo_available()?cfg_color(C_TEXT):cfg_color(C_MUTED));
+ ui_text(s->cr,"Widget library",20,274,28,15,1,cfg_color(C_TEXT));
+ ui_text(s->cr,"Drag to panel or click to select",166,274,28,11,0,cfg_color(C_MUTED));
+}
+void sangui_shm_designer_zone(uint64_t h,int32_t z,int32_t x,int32_t y,int32_t w,int32_t height){
+ struct host*s=host(h);bool hot=s->widget_dragged&&widget_zone_at(s,s->px,s->py)==z;
+ ui_fill(s->cr,x,y,w,height,9,cfg_color(C_PANEL));ui_outline(s->cr,x,y,w,height,9,hot?2:1,hot?cfg_color(C_ACCENT):cfg_color(C_LINE));
+ const char*names[]={"LEFT","CENTER","RIGHT"};ui_text(s->cr,names[z],x+9,y+3,20,11,1,s->widget_dragged&&!s->pressed_widget&&s->widget_zone==z?cfg_color(C_ACCENT):cfg_color(C_MUTED));
+}
+void sangui_shm_designer_zone_count(uint64_t h,int32_t z,int32_t n){
+ struct host*s=host(h);if(!n)ui_center(s->cr,"Drop widgets here",20+z*188,178,184,40,12,0,cfg_color(C_MUTED));
+ if(n>6){char buf[32];snprintf(buf,sizeof buf,"%d–%d / %d",s->widget_scroll[z]+1,MIN(n,s->widget_scroll[z]+6),n);ui_center(s->cr,buf,20+z*188+98,143,80,20,10,0,cfg_color(C_MUTED));}
+}
+void sangui_shm_designer_module(uint64_t h,int32_t id,int32_t z,int32_t x,int32_t y,int32_t w,int32_t height){
+ struct host*s=host(h);int ox=settings_origin(s),mx=s->px-ox;
+ if(s->widget_hits_count<32)s->widget_hits[s->widget_hits_count++]=(struct widget_hit){id,z,x+ox,y,w,height};
+ bool selected=s->widget_selected==id,hot=hover(s,x+ox,y,w,height),faded=s->widget_dragged&&s->pressed_widget==id;
+ if(faded)cairo_push_group(s->cr);
+ ui_fill(s->cr,x,y,w,height,7,z<0?cfg_color(C_CARD):selected?cfg_color(C_SELECTED):cfg_color(C_CARD));
+ if(selected||hot)ui_outline(s->cr,x+.5,y+.5,w-1,height-1,7,1,selected?cfg_color(C_ACCENT):cfg_color(C_MUTED));
+ if(z>=0){widget_symbol(s,id,x+(w-18)/2,y+5);ui_center(s->cr,module_short(id),x,y+23,w,17,10,0,cfg_color(C_TEXT));}
+ else {widget_symbol(s,id,x+9,y+9);cairo_save(s->cr);cairo_rectangle(s->cr,x+32,y,w-35,height);cairo_clip(s->cr);ui_text(s->cr,module_short(id),x+34,y+4,23,12,1,cfg_color(C_TEXT));ui_text(s->cr,module_pos(id)>=0?"On panel":"Available",x+34,y+25,20,10,0,cfg_color(C_MUTED));cairo_restore(s->cr);}
+ if(faded){cairo_pop_group_to_source(s->cr);cairo_paint_with_alpha(s->cr,.38);}
+ if(z>=0&&s->widget_dragged&&id!=s->pressed_widget&&hot)ui_fill(s->cr,mx<x+w/2?x-2:x+w,y+1,2,height-2,1,cfg_color(C_ACCENT));
+}
+void sangui_shm_designer_end(uint64_t h){
+ struct host*s=host(h);int id=s->widget_selected,ox=settings_origin(s);bool on=module_pos(id)>=0;
+ ui_fill(s->cr,20,436,560,112,9,cfg_color(C_PANEL));ui_outline(s->cr,20,436,560,112,9,1,cfg_color(C_LINE));
+ if(id){ui_text(s->cr,module_title(id),34,442,30,15,1,cfg_color(C_TEXT));const char*zone[]={"Left","Center","Right"};
+   char width[32];int w=cfg_widget_width(id);if(w)snprintf(width,sizeof width,"%d px",w);else strcpy(width,"Auto");
+   ui_text(s->cr,"Zone",34,480,28,12,0,cfg_color(C_MUTED));ui_fill(s->cr,84,480,102,28,6,cfg_color(C_CARD));ui_center(s->cr,zone[cfg_zone(id)],84,480,102,28,12,1,cfg_color(C_TEXT));
+   ui_text(s->cr,"Min width",204,480,28,12,0,cfg_color(C_MUTED));ui_fill(s->cr,280,480,92,28,6,cfg_color(C_CARD));ui_center(s->cr,width,280,480,92,28,12,1,cfg_color(C_TEXT));
+   ui_fill(s->cr,450,480,112,28,6,on?cfg_color(C_CARD):cfg_color(C_ACCENT));ui_center(s->cr,on?"Remove":"Add",450,480,112,28,12,1,on?cfg_color(C_TEXT):cfg_color(C_ON_ACCENT));
+   ui_text(s->cr,"Drag the widget to change its position or use Zone.",34,516,22,11,0,cfg_color(C_MUTED));
+ }else {ui_text(s->cr,"Select a widget to configure",34,455,30,15,1,cfg_color(C_TEXT));ui_text(s->cr,"Drag a zone heading to swap groups. Drop outside to cancel.",34,489,24,12,0,cfg_color(C_MUTED));}
+ if(s->widget_dragged&&s->pressed_widget&&s->inside){int x=s->px-ox,y=s->py;ui_fill(s->cr,x-29,y-19,58,38,7,cfg_color(C_CARD));ui_outline(s->cr,x-29,y-19,58,38,7,1.4,cfg_color(C_ACCENT));widget_symbol(s,s->pressed_widget,x-9,y-15);ui_center(s->cr,module_short(s->pressed_widget),x-29,y+3,58,16,10,0,cfg_color(C_TEXT));}
+ if(s->widget_dragged&&!s->pressed_widget&&s->widget_zone>=0&&s->inside){int x=s->px-ox,y=s->py;const char*names[]={"Left","Center","Right"};ui_fill(s->cr,x-38,y-15,76,30,7,cfg_color(C_CARD));ui_outline(s->cr,x-38,y-15,76,30,7,1.3,cfg_color(C_ACCENT));ui_center(s->cr,names[s->widget_zone],x-38,y-15,76,30,12,1,cfg_color(C_TEXT));}
+ cairo_restore(s->cr);
 }
 static void toggle_pill(struct host*s,int x,int y,bool on){
  ui_fill(s->cr,x,y,38,22,11,on?cfg_color(C_ACCENT):cfg_color(C_LINE));
@@ -1220,22 +1277,7 @@ void sangui_shm_settings(uint64_t h){
    if(s->settings_tab==i)ui_outline(s->cr,x,70,66,36,9,1.3,accent);
    ui_center(s->cr,tabs[i],x,70,66,36,11,s->settings_tab==i,fg);}
  if(s->settings_tab==0){
-   panel_strip(s);int total=settings_count();
-   for(int row=0;row<settings_rows(s)&&row+s->settings_scroll<total;row++){
-     int i=row+s->settings_scroll,id=settings_id_at(i),y=164+row*40,pos=module_pos(id);
-     bool selected=s->selected==i,hot=hover(s,20,y,560,36);
-     ui_fill(s->cr,20,y,560,36,9,selected?cfg_color(C_SELECTED):hot?cfg_color(C_HOVER):card);
-     if(selected)ui_outline(s->cr,20,y,560,36,9,1.2,accent);
-     toggle_pill(s,30,y+7,pos>=0);
-     ui_text(s->cr,module_title(id),90,y,36,14,0,pos>=0?fg:muted);
-     if(pos>=0){char idx[20];snprintf(idx,sizeof idx,"%02d",pos+1);ui_mono(s->cr,idx,330,y,36,12,0,muted);const char*z[]={"L","C","R"};ui_fill(s->cr,370,y+5,38,26,7,cfg_color(C_BG));ui_center(s->cr,z[cfg_zone(id)],370,y+5,38,26,12,1,accent);
-       ui_fill(s->cr,420,y+4,52,28,8,hover(s,420,y+4,52,28)?cfg_color(C_HOVER):cfg_color(C_BG));
-       ui_fill(s->cr,478,y+4,52,28,8,hover(s,478,y+4,52,28)?cfg_color(C_HOVER):cfg_color(C_BG));
-       ui_center(s->cr,"↑",420,y+4,52,28,16,1,fg);ui_center(s->cr,"↓",478,y+4,52,28,16,1,fg);
-       for(int a=0;a<2;a++)for(int b=0;b<3;b++)ui_fill(s->cr,550+a*5,y+11+b*5,2.5,2.5,1.25,muted);
-     }else ui_text(s->cr,"Available",464,y,36,12,0,muted);
-   }
-   ui_text(s->cr,"Drag a zone to swap groups · Grip moves one widget",20,s->height-55,22,12,0,muted);
+   /* The Blood layout emits the constructor after the shared window chrome. */
  }else if(s->settings_tab==1){
    ui_text(s->cr,"Local palettes",20,116,28,15,1,fg);
    for(int j=0;j<settings_rows(s)&&j+s->settings_scroll<cfg_theme_count();j++){
@@ -1309,32 +1351,40 @@ int32_t sangui_shm_settings_event(uint64_t h,int32_t event){
  struct host*s=host(h);
  if(event&KEY){
    if(s->keycode==6){s->settings_tab=(s->settings_tab+1)%8;s->settings_scroll=s->selected=0;transition(s);return 1;}
+   if(s->settings_tab==0){
+      int n=sangui_shm_designer_library_count(),i=0;while(i<n&&sangui_shm_designer_library_id(i)!=s->widget_selected)i++;
+      if(i>=n)i=0;
+      if(s->keycode==2||s->keycode==3){i=CLAMP(i+(s->keycode==2?-1:1),0,n-1);s->widget_selected=sangui_shm_designer_library_id(i);if(i<s->widget_library_scroll||i>=s->widget_library_scroll+10)s->widget_library_scroll=(i/5)*5;return 1;}
+      int id=s->widget_selected?s->widget_selected:sangui_shm_designer_library_id(i);s->widget_selected=id;
+      if(s->keycode==1){if(module_pos(id)>=0)cfg_remove_widget(id);else cfg_place_widget(id,cfg_zone(id),0);return 1;}
+      if(s->keycode==4||s->keycode==5){cfg_place_widget(id,(cfg_zone(id)+(s->keycode==4?2:1))%3,0);return 1;}
+      return 0;
+   }
    if(s->keycode==2||s->keycode==3){s->selected+=s->keycode==2?-1:1;settings_scroll_to(s);transition(s);return 1;}
    if(s->settings_tab==6&&(s->keycode==4||s->keycode==5)&&s->selected>0){cfg_change_opacity(s->selected-1,s->keycode==4?-5:5);return 1;}
-   if(s->settings_tab==0){int id=settings_id_at(s->selected);
-      if(s->keycode==1){cfg_toggle(id);settings_scroll_to(s);return 1;}
-      if(s->keycode==4||s->keycode==5){int pos=module_pos(id),change=s->keycode==4?-1:1;if(pos>=0){cfg_move(id,change);s->selected=module_pos(id);settings_scroll_to(s);return 1;}}
-   }else if(s->keycode==1){if(s->settings_tab==1){cfg_set_theme(s->selected);icons_clear();}else if(s->settings_tab==2)appearance_change(s->selected);else if(s->settings_tab==3)cfg_set_lang(s->selected);else if(s->settings_tab==4)return 2;else if(s->settings_tab==5)cfg_toggle(M_PLUGIN+s->selected);else if(s->settings_tab==6){if(s->selected==0)cfg_cycle_effect_preset();else cfg_change_opacity(s->selected-1,5);}
+   if(s->keycode==1){if(s->settings_tab==1){cfg_set_theme(s->selected);icons_clear();}else if(s->settings_tab==2)appearance_change(s->selected);else if(s->settings_tab==3)cfg_set_lang(s->selected);else if(s->settings_tab==4)return 2;else if(s->settings_tab==5)cfg_toggle(M_PLUGIN+s->selected);else if(s->settings_tab==6){if(s->selected==0)cfg_cycle_effect_preset();else cfg_change_opacity(s->selected-1,5);}
       else{if(s->selected==0)cfg_next_wallpaper();else if(s->selected==1)cfg_toggle_wallpaper();else if(s->selected==2)cfg_toggle_auto_palette();else if(s->selected==3)cfg_toggle_theme_export();else export_requested=true;}return 1;}
  }
  if(!(event&CLICK)||s->click_button!=0x110)return 0;
- int x=s->click_x,y=s->click_y,origin=settings_origin(s),press_x=s->press_x-origin;
- if((s->toplevel||s->width>=780)&&x>=s->width-44&&y>=8&&y<44){s->pending|=CLOSED;return 0;}
- if(s->width>=780&&x>=12&&x<172&&y>=84&&y<436){s->settings_tab=(y-84)/44;s->settings_scroll=s->selected=0;return 1;}
+ int x=s->click_x,y=s->click_y,origin=settings_origin(s);
+ if((s->toplevel||s->width>=780)&&x>=s->width-44&&y>=8&&y<44&&!s->pressed_widget){s->pending|=CLOSED;return 0;}
+ if(s->width>=780&&x>=12&&x<172&&y>=84&&y<436&&!s->pressed_widget){s->settings_tab=(y-84)/44;s->settings_scroll=s->selected=0;return 1;}
  x-=origin;
- if(s->width<780&&y>=70&&y<106&&x>=20&&x<584){s->settings_tab=(x-20)/70;s->settings_scroll=s->selected=0;transition(s);return 1;}
- if(s->settings_tab==0&&s->press_y>=116&&s->press_y<152&&y>=116&&y<152&&press_x>=20&&press_x<580&&x>=20&&x<580&&abs(press_x-x)>8){cfg_swap_zones((press_x-20)/187,(x-20)/187);return 1;}
- if(s->settings_tab==0&&s->press_y>=164&&s->press_y<164+settings_rows(s)*40&&press_x>=534&&y>=116&&y<152&&x>=20&&x<580){
-   int from=(s->press_y-164)/40+s->settings_scroll,id=settings_id_at(from);cfg_set_zone(id,(x-20)/187);return 1;
- }
- if(s->settings_tab==0&&y>=164&&y<164+settings_rows(s)*40){
-   int row=(y-164)/40+s->settings_scroll;if(row>=settings_count())return 0;int id=settings_id_at(row);
-   if(s->press_y>=164&&s->press_y<164+settings_rows(s)*40&&press_x>=534&&abs(s->press_y-y)>=20){
-      int from=(s->press_y-164)/40+s->settings_scroll,src=settings_id_at(from),pos=module_pos(id);
-      if(module_pos(src)>=0&&pos>=0){cfg_move_to(src,pos);s->selected=pos;return 1;}
-   }
-   if(x<85)cfg_toggle(id);else if(x>=370&&x<408)cfg_set_zone(id,(cfg_zone(id)+1)%3);else if(x>=420&&x<474)cfg_move(id,-1);else if(x>=478&&x<534)cfg_move(id,1);else{s->selected=row;return 1;}
-   int pos=module_pos(id);s->selected=pos>=0?pos:row;settings_scroll_to(s);return 1;
+ if(s->width<780&&y>=70&&y<106&&x>=20&&x<584&&!s->pressed_widget){s->settings_tab=(x-20)/70;s->settings_scroll=s->selected=0;transition(s);return 1;}
+ if(s->settings_tab==0){
+   int pressed=s->pressed_widget,z=widget_zone_at(s,s->click_x,y),hit=widget_hit_at(s,s->click_x,y),origin_zone=s->widget_zone;
+   bool drag=s->widget_dragged||abs(s->press_x-s->click_x)>6||abs(s->press_y-y)>6;s->pressed_widget=0;s->widget_dragged=false;s->widget_zone=-1;
+   if(drag&&pressed){if(z>=0){int before=0;
+     if(hit>=0&&s->widget_hits[hit].z>=0){struct widget_hit*r=&s->widget_hits[hit];before=r->id;if(s->click_x>=r->x+r->w/2){before=0;for(int i=hit+1;i<s->widget_hits_count;i++)if(s->widget_hits[i].z==z){before=s->widget_hits[i].id;break;}}}
+     if(before!=pressed&&cfg_place_widget(pressed,z,before)==0){s->widget_selected=pressed;return 1;}
+   }return 0;}
+   if(drag&&origin_zone>=0&&z>=0&&origin_zone!=z){cfg_swap_zones(origin_zone,z);return 1;}
+   if(hit>=0){s->widget_selected=s->widget_hits[hit].id;return 1;}
+   if(y>=108&&y<134&&x>=510&&x<580){cfg_panel_undo();return 1;}
+   int id=s->widget_selected;if(!id)return 0;
+   if(y>=480&&y<508){if(x>=84&&x<186){cfg_place_widget(id,(cfg_zone(id)+1)%3,0);return 1;}
+     if(x>=280&&x<372){cfg_cycle_widget_width(id);return 1;}if(x>=450&&x<562){if(module_pos(id)>=0)cfg_remove_widget(id);else cfg_place_widget(id,cfg_zone(id),0);return 1;}}
+   return 0;
  }
  if(s->settings_tab==1&&y>=164&&y<164+settings_rows(s)*40){int i=(y-164)/40+s->settings_scroll;if(i<cfg_theme_count()){cfg_set_theme(i);icons_clear();s->selected=i;return 1;}}
  if(s->settings_tab==2&&y>=128&&y<528){int i=(y-128)/50;if(i>=0&&i<8){appearance_change(i);s->selected=i;return 1;}}

@@ -1,0 +1,76 @@
+#define _GNU_SOURCE
+#include "screenshot.h"
+#include <gio/gio.h>
+#include <glib/gstdio.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <errno.h>
+#include <sys/stat.h>
+static bool valid_geometry(const char*g){
+ if(!g||strlen(g)>80)return false;
+ const char*p=g;char*end=NULL;long vals[4];const char sep[]={',',' ','x',0};
+ for(int i=0;i<4;i++){errno=0;vals[i]=strtol(p,&end,10);if(end==p||errno||*end!=sep[i]||vals[i]<-1000000||vals[i]>1000000)return false;p=end+1;}
+ return vals[2]>0&&vals[3]>0;
+}
+static char*new_path(void){
+ const char*pictures=g_get_user_special_dir(G_USER_DIRECTORY_PICTURES);char*base=pictures?g_strdup(pictures):g_build_filename(g_get_home_dir(),"Pictures",NULL);
+ char*dir=g_build_filename(base,"Screenshots",NULL);g_free(base);
+ if(g_mkdir_with_parents(dir,0700)<0){fprintf(stderr,"sangui: cannot create screenshot directory: %s\n",strerror(errno));g_free(dir);return NULL;}
+ GDateTime*t=g_date_time_new_now_local();char*date=g_date_time_format(t,"%Y%m%d-%H%M%S");g_date_time_unref(t);
+ char*path=g_strdup_printf("%s/Sangui-%s-XXXXXX.png",dir,date);g_free(date);g_free(dir);
+ int fd=mkstemps(path,4);if(fd<0){fprintf(stderr,"sangui: cannot reserve screenshot filename: %s\n",strerror(errno));g_free(path);return NULL;}
+ close(fd);return path;
+}
+static bool binary_available(const char*name){char*p=g_find_program_in_path(name);bool ok=p!=NULL;g_free(p);return ok;}
+static int run_grim(const char*geometry,const char*path){
+ char*full[]={"grim","-t","png",(char*)path,NULL};
+ char*region[]={"grim","-t","png","-g",(char*)geometry,(char*)path,NULL};
+ GError*err=NULL;int status=0;bool ok=g_spawn_sync(NULL,geometry?region:full,NULL,G_SPAWN_SEARCH_PATH,NULL,NULL,NULL,NULL,&status,&err);
+ if(ok)ok=g_spawn_check_wait_status(status,&err);
+ if(err){fprintf(stderr,"sangui: grim: %s\n",err->message);g_error_free(err);}return ok?0:-1;
+}
+static int copy_png(const char*path){
+ int fd=open(path,O_RDONLY|O_CLOEXEC);if(fd<0)return -1;
+ GSubprocessLauncher*l=g_subprocess_launcher_new(G_SUBPROCESS_FLAGS_NONE);
+ g_subprocess_launcher_take_stdin_fd(l,fd);const char*argv[]={"wl-copy","--type","image/png",NULL};
+ GError*err=NULL;GSubprocess*p=g_subprocess_launcher_spawnv(l,argv,&err);g_object_unref(l);
+ bool ok=p&&g_subprocess_wait_check(p,NULL,&err);if(p)g_object_unref(p);
+ if(err){fprintf(stderr,"sangui: wl-copy: %s\n",err->message);g_error_free(err);}return ok?0:-1;
+}
+int screenshot_run(int mode,bool copy){
+ if(mode!=1&&mode!=2){fprintf(stderr,"sangui: choose region or screen\n");return 2;}
+ if(!binary_available("grim")||(mode==1&&!binary_available("slurp"))){fprintf(stderr,"sangui: screenshot needs grim%s (install optional packages)\n",mode==1?" and slurp":"");return 2;}
+ if(copy&&!binary_available("wl-copy")){fprintf(stderr,"sangui: --copy needs wl-clipboard\n");return 2;}
+ char*geometry=NULL;
+ /* Give the compositor time to unmap the explicitly dismissed shell popup. */
+ g_usleep(200000);
+ if(mode==1){
+   char*argv[]={"slurp","-f","%x,%y %wx%h",NULL};
+   char*stderr_text=NULL;GError*err=NULL;int status=0;
+   bool ok=g_spawn_sync(NULL,argv,NULL,G_SPAWN_SEARCH_PATH,NULL,NULL,&geometry,&stderr_text,&status,&err);
+   if(!ok){fprintf(stderr,"sangui: slurp: %s\n",err?err->message:"could not start");g_clear_error(&err);g_free(geometry);g_free(stderr_text);return 2;}
+   if(!g_spawn_check_wait_status(status,NULL)){
+     bool cancel=!stderr_text||!*g_strstrip(stderr_text)||strstr(stderr_text,"cancel")||strstr(stderr_text,"Cancel");
+     if(!cancel)fprintf(stderr,"sangui: slurp: %s\n",stderr_text);
+     g_free(geometry);g_free(stderr_text);return cancel?0:2;
+   }
+   g_free(stderr_text);if(geometry)g_strstrip(geometry);
+   if(!geometry||!*geometry){g_free(geometry);return 0;}
+   if(!valid_geometry(geometry)){fprintf(stderr,"sangui: slurp returned invalid geometry\n");g_free(geometry);return 2;}
+ }
+ char*path=new_path();if(!path){g_free(geometry);return 2;}
+ int result=run_grim(geometry,path);g_free(geometry);
+ struct stat st;if(result!=0||stat(path,&st)<0||st.st_size<=0){g_remove(path);g_free(path);return 2;}
+ printf("%s\n",path);fflush(stdout);
+ if(copy&&copy_png(path)!=0){fprintf(stderr,"sangui: screenshot saved; clipboard copy failed\n");g_free(path);return 2;}
+ g_free(path);return 0;
+}
+int screenshot_spawn(int mode,bool copy){
+ if(mode!=1&&mode!=2)return -1;
+ char*argv[]={"/proc/self/exe","screenshot",mode==1?"region":"screen",copy?"--copy":NULL,NULL};
+ GError*err=NULL;bool ok=g_spawn_async(NULL,argv,NULL,0,NULL,NULL,NULL,&err);
+ if(err){fprintf(stderr,"sangui: %s\n",err->message);g_error_free(err);}return ok?0:-1;
+}

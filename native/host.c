@@ -11,6 +11,7 @@
 #include "config.h"
 #include "icons.h"
 #include "tray.h"
+#include "screenshot.h"
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <fcntl.h>
@@ -69,6 +70,7 @@ struct host {
     int offset;
     int module_x[32],module_w[32],module_id[32],module_count;
     int settings_tab,settings_scroll;
+    bool screenshot_copy;
     int result_count, selected;
     uint32_t seat_name;
     struct output outputs[OUTPUT_COUNT];
@@ -161,7 +163,7 @@ static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,
     xkb_keysym_t sym=xkb_state_key_get_one_sym(s->keys,key+8);
     s->keycode=0;
     if(s->mode==3&&(sym==XKB_KEY_Page_Up||sym==XKB_KEY_Page_Down)){
-      int max=(s->settings_tab==0?9+cfg_plugin_count():cfg_theme_count())-11;if(max<0)max=0;
+      int max=(s->settings_tab==0?10+cfg_plugin_count():cfg_theme_count())-11;if(max<0)max=0;
       s->settings_scroll+=sym==XKB_KEY_Page_Up?-11:11;if(s->settings_scroll<0)s->settings_scroll=0;if(s->settings_scroll>max)s->settings_scroll=max;s->pending|=REDRAW;return;
     }
     if(sym==XKB_KEY_Escape){if(s->mode==4&&!tray_menu_back()){s->selected=0;s->pending|=REDRAW;return;}if(s->folder[0]){s->folder[0]=0;s->selected=0;s->pending|=REDRAW;return;}s->pending|=CLOSED;return;}
@@ -307,7 +309,7 @@ static uint64_t open_layer(int32_t height, int mode) {
     s->layer = zwlr_layer_shell_v1_get_layer_surface(s->layer_shell, s->surface, NULL, ZWLR_LAYER_SHELL_V1_LAYER_TOP, "sangui");
     if (!s->layer) { destroy(s); return 0; }
     zwlr_layer_surface_v1_add_listener(s->layer, &layer_listener, s);
-    zwlr_layer_surface_v1_set_size(s->layer, menu?(mode==1?620:mode==3?600:mode==4?360:440):0, (uint32_t)height);
+    zwlr_layer_surface_v1_set_size(s->layer, menu?(mode==1?620:mode==3?600:mode==4||mode==5?360:440):0, (uint32_t)height);
     zwlr_layer_surface_v1_set_anchor(s->layer, ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM | (menu?0:(ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT|ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT)));
     zwlr_layer_surface_v1_set_exclusive_zone(s->layer, menu?0:height);
     if(menu) zwlr_layer_surface_v1_set_margin(s->layer,0,0,6,0);
@@ -596,7 +598,7 @@ static int mod_width(int id){
  case M_WM_LAYOUT:return 40;
  case M_LANGUAGE:return cfg_lang_mode()==0?142:52;
  case M_CLOCK:return 68;
- case M_SETTINGS:return 40;
+ case M_SETTINGS:case M_SCREENSHOT:return 40;
  case M_TRAY:return tray_count()*30+4;
  default:return id>=M_PLUGIN?96:0;
  }
@@ -663,6 +665,7 @@ void sangui_shm_module(uint64_t h,int32_t i,int32_t x,int32_t w){
      }else label(h,shortname,x+12,0,H,13,1,fg);
    }
  }else if(id==M_SETTINGS){label(h,"≡",x+12,0,H,20,1,accent);}
+ else if(id==M_SCREENSHOT){color(s->cr,accent);cairo_rectangle(s->cr,x+10,10,20,16);cairo_stroke(s->cr);cairo_arc(s->cr,x+20,18,5,0,6.283185307);cairo_stroke(s->cr);sangui_shm_rect(h,x+15,7,10,3,accent);}
  else if(id==M_TRAY){for(int a=0;a<tray_count()&&(a+1)*30<=w;a++)tray_draw(s->cr,a,x+a*30+4,6,24);}
  else if(id>=M_PLUGIN){label(h,cfg_plugin_label(id),x+6,0,H,12,0,fg);}
  cairo_restore(s->cr);
@@ -679,7 +682,7 @@ int32_t sangui_shm_panel_click(uint64_t h){
    int id=s->module_id[i],dx=x-s->module_x[i],w=s->module_w[i];
    if(id==M_TRAY){return tray_activate(dx/30,s->click_button,s->click_x,s->click_y)?4:0;}
    if(s->click_button!=0x110)return 0;
-   if(id==M_START)return 1;if(id==M_SETTINGS)return 3;
+   if(id==M_START)return 1;if(id==M_SETTINGS)return 3;if(id==M_SCREENSHOT)return 5;
    if(id==M_WORKSPACES&&dx>=4){int j=(dx-4)/36;if(j<ipc_count())ipc_focus(j);}
    if(id==M_TASKS&&ipc_task_count()){int tw=w/ipc_task_count();if(tw>156)tw=156;if(tw<36)tw=36;int j=dx/tw;if((j+1)*tw<=w)ipc_task_focus(j);}
    if(id==M_LANGUAGE){cfg_cycle_lang();s->pending|=REDRAW;}
@@ -688,14 +691,14 @@ int32_t sangui_shm_panel_click(uint64_t h){
  }
  return 0;
 }
-static int settings_id_at(int row){return row<9?row+1:M_PLUGIN+row-9;}
+static int settings_id_at(int row){return row<10?row+1:M_PLUGIN+row-10;}
 void sangui_shm_settings(uint64_t h){
  struct host*s=host(h);uint32_t fg=cfg_color(C_TEXT),accent=cfg_color(C_ACCENT),card=cfg_color(C_CARD),muted=cfg_color(C_MUTED);
  label(h,"PANEL CONSTRUCTOR",20,18,32,20,1,fg);
  const char*tabs[]={"Modules","Themes","Background"};
  for(int i=0;i<3;i++){int x=20+i*180;sangui_shm_rect(h,x,58,170,34,s->settings_tab==i?card:cfg_color(C_PANEL));label(h,tabs[i],x+12,58,34,14,1,s->settings_tab==i?accent:fg);}
  if(s->settings_tab==0){
-   int total=9+cfg_plugin_count();
+   int total=10+cfg_plugin_count();
    for(int row=0;row<11&&row+s->settings_scroll<total;row++){
      int id=settings_id_at(row+s->settings_scroll),y=112+row*40,pos=-1;
      for(int j=0;j<cfg_nmodules();j++)if(cfg_module(j)==id)pos=j;
@@ -718,7 +721,7 @@ int32_t sangui_shm_settings_event(uint64_t h,int32_t event){
  struct host*s=host(h);if(!(event&CLICK)||s->click_button!=0x110)return 0;
  int x=s->click_x,y=s->click_y;if(y>=58&&y<92&&x>=20&&x<560){s->settings_tab=(x-20)/180;s->settings_scroll=0;return 1;}
  if(s->settings_tab==0&&y>=112&&y<552){
-   int row=(y-112)/40+s->settings_scroll;if(row>=9+cfg_plugin_count())return 0;int id=settings_id_at(row);
+   int row=(y-112)/40+s->settings_scroll;if(row>=10+cfg_plugin_count())return 0;int id=settings_id_at(row);
    if(x<85)cfg_toggle(id);else if(x>=440&&x<510)cfg_move(id,-1);else if(x>=510)cfg_move(id,1);else return 0;return 1;
  }
  if(s->settings_tab==1&&y>=112&&y<552){int i=(y-112)/40+s->settings_scroll;if(i<cfg_theme_count()){cfg_set_theme(i);icons_clear();return 1;}}
@@ -745,3 +748,19 @@ int32_t sangui_shm_tray_menu_event(uint64_t h,int32_t event){
  if(pick>=0&&pick<n){int r=tray_menu_select(pick);s->selected=0;return r;}return 0;
 }
 void sangui_shm_tray_menu_close(void){tray_menu_close();}
+
+int32_t sangui_shm_screenshot(int32_t mode,int32_t copy){return screenshot_run(mode,copy!=0);}
+void sangui_shm_screenshot_menu(uint64_t h){
+ struct host*s=host(h);uint32_t fg=cfg_color(C_TEXT),card=cfg_color(C_CARD),accent=cfg_color(C_ACCENT);
+ label(h,"SCREENSHOT",18,12,42,20,1,fg);
+ sangui_shm_rect(h,16,64,328,42,card);label(h,"Select region",26,64,42,15,1,fg);
+ sangui_shm_rect(h,16,112,328,42,card);label(h,"Entire screen(s)",26,112,42,15,1,fg);
+ sangui_shm_rect(h,16,160,328,34,card);label(h,s->screenshot_copy?"[x] Copy PNG to clipboard":"[ ] Copy PNG to clipboard",26,160,34,13,0,accent);
+ label(h,"Saved in Pictures/Screenshots · Esc close",18,204,24,11,0,cfg_color(C_MUTED));
+}
+int32_t sangui_shm_screenshot_event(uint64_t h,int32_t event){
+ struct host*s=host(h);if(!(event&CLICK)||s->click_button!=0x110||s->click_x<16||s->click_x>=344)return 0;
+ if(s->click_y>=160&&s->click_y<194){s->screenshot_copy=!s->screenshot_copy;return 0;}
+ int mode=s->click_y>=64&&s->click_y<106?1:s->click_y>=112&&s->click_y<154?2:0;
+ return mode&&screenshot_spawn(mode,s->screenshot_copy)==0?1:0;
+}

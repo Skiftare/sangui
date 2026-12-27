@@ -65,7 +65,7 @@ The constructor persists changes to `$XDG_CONFIG_HOME/sangui/config.ini` (defaul
 
 ```ini
 [panel]
-modules=workspaces;spacer;start;tasks;wm-layout;language;tray;clock;settings;
+modules=workspaces;spacer;start;tasks;wm-layout;language;tray;clock;screenshot;settings;
 language=1
 
 [appearance]
@@ -144,3 +144,33 @@ Still experimental: real compositor testing, output selection/per-monitor bars, 
 - `native/ipc.c`, `control.c`: compositor adapters and private shell-control socket.
 - `native/config.c`, `icons.c`, `tray.c`: persisted local configuration, XDG icon decoding, D-Bus tray.
 - `native/*protocol*`: generated protocol bindings, see third-party notices.
+
+## Screenshot tool
+
+Optional dependencies: `sudo pacman -S --needed grim slurp wl-clipboard`. The screenshot module is enabled by default for new configurations; existing custom bars can add `screenshot` in the constructor. Click the camera to choose region/full screen(s), optionally enable clipboard copy, then confirm by selecting the mode. Escape or cancellation in slurp does not save anything. No automatic clipboard copy.
+
+```sh
+sangui screenshot region
+sangui screenshot screen
+sangui screenshot region --copy
+./sangui --preview-screenshot screenshot.png
+python3 tests/screenshot.py ./sangui
+```
+
+Files are written to XDG Pictures/Screenshots (fallback ~/Pictures/Screenshots), with unique timestamp/random suffix and PNG format. Failed captures remove the reserved file. The region geometry is validated before passing it as a single grim argument, never through a shell. The preview does not take a screenshot.
+
+Optional Hyprland Lua binds:
+
+```lua
+hl.bind("Print", hl.dsp.exec_cmd("sangui screenshot region"))
+hl.bind("SHIFT + Print", hl.dsp.exec_cmd("sangui screenshot screen"))
+```
+
+Legacy:
+
+```conf
+bind = , Print, exec, sangui screenshot region
+bind = SHIFT, Print, exec, sangui screenshot screen
+```
+
+Window-specific screenshots are deferred until output scale/transform and compositor window geometry can be tested reliably. Fake CLI fixtures verify argument boundaries, cancellation, unique paths, copy opt-in and cleanup without capturing a real display. Actual grim/slurp integration requires a supported Wayland screencopy session and remains unverified here.

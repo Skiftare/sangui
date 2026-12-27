@@ -33,6 +33,14 @@ printf '\\211PNG\\015\\012\\032\\012' > "$path"''')
         assert not copied.exists()
         second=Path(call("screen"));assert first!=second and second.is_file()
         assert log.read_text().splitlines()==["-t","png",str(second)]
+        custom=t/"custom save"
+        sangui=config/"sangui";sangui.mkdir(exist_ok=True)
+        (sangui/"config.ini").write_text(f"[screenshot]\ninclude_cursor=true\ndirectory={custom}\nbehavior=direct\n")
+        alternate=Path(call("screen"));assert alternate.parent==custom
+        assert log.read_text().splitlines()==["-t","png","-c",str(alternate)]
+        r=subprocess.run([binary,"capture","screen"],env=env,capture_output=True,text=True);assert r.returncode==0
+        assert Path(r.stdout.strip()).parent==custom
+        (sangui/"config.ini").unlink()
         script("slurp","exit 1")
         before=set(first.parent.iterdir());assert call("region")=="" and set(first.parent.iterdir())==before
         script("slurp","printf '1,2 0x4\n'");call("region",code=2)

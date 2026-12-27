@@ -89,6 +89,11 @@ To capture menus and the panel as they appear at the moment of a screenshot, bin
 
 ## Configuration
 
+Settings enum controls open dropdowns; click numeric values to edit (Enter applies, Esc cancels), or use the step buttons. Surface opacity sliders apply while dragged and persist once on release. The Themes and Wallpaper pages expose the actual Color source (Theme or Wallpaper); choosing a theme explicitly switches source to Theme. Automatic Hyprland export is independent and uses whichever palette is active.
+
+Screenshot Settings defaults to `[screenshot] include_cursor=false`, PNG, `behavior=editor`, `copy=false` and the standard Pictures/Screenshots folder (optional absolute `directory`). To use the configured capture behavior in manual compositor bindings, use `sangui capture region` and `sangui capture screen`; explicit `sangui screenshot edit ...` or `sangui screenshot region/screen --copy` continue to override the default behavior. The configured cursor and save directory apply to all Sangui captures. No screen data is copied automatically unless you enable direct-copy and explicitly invoke capture.
+
+
 Appearance → Menu background can select None, Follow wallpaper, Pulse, Pulse Angular or local images in the Sangui backgrounds directory. The background is cropped to Start, preserves the configured surface alpha, and does not change your desktop wallpaper.
 
 The constructor persists changes to `$XDG_CONFIG_HOME/sangui/config.ini` (defaults to `~/.config/sangui/config.ini`). The order is literal within each zone; the center zone is centered by its actual measured total width and clamped between the left/right zones. Narrow displays clip available task slots and show a count when space allows. Hiding every widget is recoverable via `sangui settings` or editing the file and reloading.
@@ -199,7 +204,7 @@ cc tests/ipc_test.c -ljson-c -o ipc-test && ./ipc-test
 cc tests/control_test.c -o control-test && ./control-test
 cc tests/config_test.c native/config.c $(pkg-config --cflags --libs glib-2.0) -o config-test && ./config-test
 cc tests/tray_test.c native/icons.c native/config.c $(pkg-config --cflags --libs gio-unix-2.0 gio-2.0 glib-2.0 gobject-2.0 cairo gdk-pixbuf-2.0) -o tray-test && ./tray-test
-cc tests/ui_test.c native/{pointer_cursor,ipc,control,config,icons,tray,screenshot,editor,ui,search,taskbar,focus_grab,lock_bridge,wallpaper,window_preview,wlr-layer-shell-unstable-v1-protocol,xdg-shell-protocol}.c $(pkg-config --cflags --libs wayland-client wayland-cursor cairo xkbcommon gio-unix-2.0 json-c gdk-pixbuf-2.0) -lm -o ui-test && ./ui-test
+cc tests/ui_test.c native/{pointer_cursor,settings_controls,ipc,control,config,icons,tray,screenshot,editor,ui,search,taskbar,focus_grab,lock_bridge,wallpaper,window_preview,wlr-layer-shell-unstable-v1-protocol,xdg-shell-protocol}.c $(pkg-config --cflags --libs wayland-client wayland-cursor cairo xkbcommon gio-unix-2.0 json-c gdk-pixbuf-2.0) -lm -o ui-test && ./ui-test
 python3 tests/mock_runner.py ./ui-test
 python3 tests/mock_wayland.py ./sangui
 ```

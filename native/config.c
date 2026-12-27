@@ -82,7 +82,8 @@ void cfg_load(void){
  wallpaper=g_key_file_get_string(key,"wallpaper","selected",NULL);if(!wallpaper||!*wallpaper){g_free(wallpaper);wallpaper=g_strdup("Pulse");}
  wallpapers=g_ptr_array_new_with_free_func(g_free);g_ptr_array_add(wallpapers,g_strdup("Pulse"));g_ptr_array_add(wallpapers,g_strdup("Pulse Angular"));
  char*wall_dir=g_build_filename(root,"wallpapers",NULL);GDir*wd=g_dir_open(wall_dir,0,NULL);
- if(wd){const char*n;while(wallpapers->len<66&&(n=g_dir_read_name(wd)))if(g_str_has_suffix(n,".png")||g_str_has_suffix(n,".jpg")||g_str_has_suffix(n,".jpeg")||g_str_has_suffix(n,".webp"))g_ptr_array_add(wallpapers,g_build_filename(wall_dir,n,NULL));g_dir_close(wd);}g_free(wall_dir);wallpaper_rev++;
+ if(wd){const char*n;while(wallpapers->len<66&&(n=g_dir_read_name(wd)))if(g_str_has_suffix(n,".png")||g_str_has_suffix(n,".jpg")||g_str_has_suffix(n,".jpeg")||g_str_has_suffix(n,".webp"))g_ptr_array_add(wallpapers,g_build_filename(wall_dir,n,NULL));g_dir_close(wd);}g_free(wall_dir);
+ if(g_path_is_absolute(wallpaper)){bool found=false;for(guint i=0;i<wallpapers->len;i++)if(!strcmp(wallpaper,g_ptr_array_index(wallpapers,i)))found=true;if(!found)g_ptr_array_add(wallpapers,g_strdup(wallpaper));}wallpaper_rev++;
  plugins_load();nm=0;undo_nm=-1;gsize len=0;char**list=g_key_file_get_string_list(key,"panel","modules",&len,NULL);
  if(list&&!g_key_file_has_group(key,"zones")){
    const char*old[]={"workspaces","spacer","start","tasks","wm-layout","language","tray","clock","settings"};
@@ -121,7 +122,7 @@ const char*cfg_theme(void){return theme?theme:"Sangui";}
 const char*cfg_icon_theme(void){return icons?icons:"hicolor";}
 int cfg_theme_count(void){return themes?(int)themes->len:0;}
 const char*cfg_theme_at(int i){return themes&&i>=0&&(guint)i<themes->len?g_ptr_array_index(themes,i):"";}
-int cfg_set_theme(int i){if(!*cfg_theme_at(i))return -1;g_free(theme);theme=g_strdup(cfg_theme_at(i));theme_load();return cfg_save();}
+int cfg_set_theme(int i){if(!*cfg_theme_at(i))return -1;g_free(theme);theme=g_strdup(cfg_theme_at(i));g_key_file_set_boolean(key,"wallpaper","auto_palette",FALSE);theme_load();return cfg_save();}
 int cfg_lang_mode(void){return language;}
 void cfg_cycle_lang(void){language=(language+1)%3;cfg_save();}
 const char*cfg_background(void){return background?background:"";}
@@ -251,9 +252,11 @@ int cfg_place_widget(int id,int z,int before){
 }
 int cfg_remove_widget(int id){for(int i=0;i<nm;i++)if(modules[i]==id){save_panel_undo();memmove(modules+i,modules+i+1,(nm-i-1)*sizeof(int));nm--;return cfg_save();}return -1;}
 int cfg_widget_width(int id){const char*n=cfg_module_name(id);if(!*n)return 0;int width=g_key_file_get_integer(key,"widget-width",n,NULL);return width>=32&&width<=320?width:0;}
-void cfg_cycle_widget_width(int id){const char*n=cfg_module_name(id);if(!*n)return;int v=cfg_widget_width(id);g_key_file_set_integer(key,"widget-width",n,v>=160?0:v==0?48:v+16);cfg_save();}
+int cfg_set_widget_width(int id,int width){const char*n=cfg_module_name(id);if(!*n)return -1;g_key_file_set_integer(key,"widget-width",n,width<=0?0:CLAMP(width,32,320));return cfg_save();}
+void cfg_cycle_widget_width(int id){int v=cfg_widget_width(id);cfg_set_widget_width(id,v>=160?0:v==0?48:v+16);}
 int cfg_dock_zone(void){return cfg_zone(M_START);}
-void cfg_cycle_dock_zone(void){int z=(cfg_dock_zone()+1)%3;g_key_file_set_integer(key,"zones","start",z);g_key_file_set_integer(key,"zones","runner",z);g_key_file_set_integer(key,"zones","tasks",z);cfg_save();}
+int cfg_set_dock_zone(int z){if(z<0||z>2)return -1;g_key_file_set_integer(key,"zones","start",z);g_key_file_set_integer(key,"zones","runner",z);g_key_file_set_integer(key,"zones","tasks",z);return cfg_save();}
+void cfg_cycle_dock_zone(void){cfg_set_dock_zone((cfg_dock_zone()+1)%3);}
 static int bounded_option(const char*keyname,int def,int max){if(!g_key_file_has_key(key,"panel",keyname,NULL))return def;int v=g_key_file_get_integer(key,"panel",keyname,NULL);return v>=0&&v<=max?v:def;}
 int cfg_padding(void){return bounded_option("padding",4,24);}
 int cfg_gap(void){return bounded_option("gap",2,12);}
@@ -261,6 +264,7 @@ int cfg_gap(void){return bounded_option("gap",2,12);}
 static int lock_bounded(const char*n,int def,int lo,int hi){GError*err=NULL;int v=g_key_file_get_integer(key,"lockscreen",n,&err);if(err){g_error_free(err);return def;}return CLAMP(v,lo,hi);}
 int cfg_lock_setting(int i){
  const char*names[]={"clock","date","alignment","background","dim","blur","motion","duration","start-action"};
+ if(i==9){char*v=g_key_file_get_string(key,"lockscreen","keyboard_layout",NULL);int n=v&&!strcmp(v,"last");g_free(v);return n;}
  if(i<0||i>8)return 0;const char*n=names[i];
  if(i==2){char*v=g_key_file_get_string(key,"lockscreen",n,NULL);int z=v&&!strcmp(v,"left")?1:v&&!strcmp(v,"right")?2:0;g_free(v);return z;}
  if(i==3){char*v=g_key_file_get_string(key,"lockscreen",n,NULL);int z=v&&!strcmp(v,"solid");g_free(v);return z;}
@@ -268,6 +272,17 @@ int cfg_lock_setting(int i){
  if(i==5)return lock_bounded(n,0,0,16);
  if(i==7)return lock_bounded(n,140,120,160);
  GError*err=NULL;int v=g_key_file_get_boolean(key,"lockscreen",n,&err);if(err){g_error_free(err);return i!=8;}return v;
+}
+int cfg_set_lock_setting(int i,int value){
+ if(i==9){g_key_file_set_string(key,"lockscreen","keyboard_layout",value?"last":"english");return cfg_save();}
+ const char*names[]={"clock","date","alignment","background","dim","blur","motion","duration"};if(i<0||i>=8)return -1;const char*n=names[i];
+ if(i==2){const char*z[]={"center","left","right"};g_key_file_set_string(key,"lockscreen",n,z[CLAMP(value,0,2)]);}
+ else if(i==3)g_key_file_set_string(key,"lockscreen",n,value?"solid":"wallpaper");
+ else if(i==4)g_key_file_set_integer(key,"lockscreen",n,CLAMP(value,58,90));
+ else if(i==5)g_key_file_set_integer(key,"lockscreen",n,CLAMP(value,0,16));
+ else if(i==7)g_key_file_set_integer(key,"lockscreen",n,CLAMP(value,120,160));
+ else g_key_file_set_boolean(key,"lockscreen",n,value!=0);
+ return cfg_save();
 }
 void cfg_lock_set_action(int on){g_key_file_set_boolean(key,"lockscreen","start-action",on!=0);cfg_save();}
 void cfg_lock_cycle(int i){
@@ -287,9 +302,12 @@ int cfg_runner_position(void){
  g_free(p);return result;
 }
 int cfg_runner_bottom(void){return cfg_runner_position()==RUNNER_BOTTOM;}
-void cfg_toggle_runner_position(void){
- static const char*names[]={"center","bottom","top"};g_key_file_set_string(key,"runner","position",names[(cfg_runner_position()+1)%3]);g_key_file_remove_key(key,"runner","bottom",NULL);cfg_save();
+int cfg_set_runner_position(int value){
+ static const char*names[]={"center","bottom","top"};if(value<0||value>2)return -1;g_key_file_set_string(key,"runner","position",names[value]);g_key_file_remove_key(key,"runner","bottom",NULL);return cfg_save();
 }
+void cfg_toggle_runner_position(void){cfg_set_runner_position((cfg_runner_position()+1)%3);}
+int cfg_set_padding(int value){g_key_file_set_integer(key,"panel","padding",CLAMP(value,0,24));return cfg_save();}
+int cfg_set_gap(int value){g_key_file_set_integer(key,"panel","gap",CLAMP(value,0,12));return cfg_save();}
 void cfg_cycle_padding(void){g_key_file_set_integer(key,"panel","padding",(cfg_padding()+2)%26);cfg_save();}
 void cfg_cycle_gap(void){g_key_file_set_integer(key,"panel","gap",(cfg_gap()+2)%14);cfg_save();}
 
@@ -313,14 +331,17 @@ int cfg_surface_opacity(int mode){
  if(!g_key_file_has_key(key,"effects",n,NULL))return fallback;
  int value=g_key_file_get_integer(key,"effects",n,NULL);return value>=65&&value<=100?value:fallback;
 }
-void cfg_cycle_effect_preset(void){
- g_key_file_set_string(key,"effects","preset",effect_names[(cfg_effect_preset()+1)%2]);
- for(int i=0;i<5;i++)g_key_file_remove_key(key,"effects",opacity_keys[i],NULL);cfg_save();
+int cfg_set_effect_preset(int value){
+ if(value<0||value>1)return -1;
+ if(value==cfg_effect_preset())return 0;
+ g_key_file_set_string(key,"effects","preset",effect_names[value]);
+ for(int i=0;i<5;i++)g_key_file_remove_key(key,"effects",opacity_keys[i],NULL);return cfg_save();
 }
-void cfg_change_opacity(int mode,int delta){
- int value=cfg_surface_opacity(mode)+delta;if(value<65)value=65;if(value>100)value=100;
- g_key_file_set_integer(key,"effects",opacity_keys[opacity_group(mode)],value);cfg_save();
+void cfg_cycle_effect_preset(void){cfg_set_effect_preset((cfg_effect_preset()+1)%2);}
+int cfg_set_surface_opacity(int mode,int value,int persist){
+ if(mode<0||mode>4)return -1;g_key_file_set_integer(key,"effects",opacity_keys[mode],CLAMP(value,65,100));return persist?cfg_save():0;
 }
+void cfg_change_opacity(int mode,int delta){cfg_set_surface_opacity(opacity_group(mode),cfg_surface_opacity(mode)+delta,1);}
 
 static char*builtin_wallpaper(const char*file_name){
  char*exe=g_file_read_link("/proc/self/exe",NULL);if(exe){char*dir=g_path_get_dirname(exe),*path=g_build_filename(dir,"assets",file_name,NULL);g_free(exe);g_free(dir);if(g_file_test(path,G_FILE_TEST_IS_REGULAR))return path;g_free(path);}
@@ -333,17 +354,21 @@ char*cfg_wallpaper_path(void){
  if(g_path_is_absolute(n)&&g_file_test(n,G_FILE_TEST_IS_REGULAR))return g_strdup(n);
  return builtin_wallpaper("pulse.jpg");
 }
-void cfg_next_wallpaper(void){
- if(!wallpapers||!wallpapers->len)return;guint i=0;while(i<wallpapers->len&&strcmp(wallpaper,g_ptr_array_index(wallpapers,i)))i++;
- i=i<wallpapers->len?(i+1)%wallpapers->len:0;g_free(wallpaper);wallpaper=g_strdup(g_ptr_array_index(wallpapers,i));
- g_key_file_set_string(key,"wallpaper","selected",wallpaper);wallpaper_rev++;theme_load();cfg_save();
+int cfg_wallpaper_count(void){return wallpapers?(int)wallpapers->len:0;}
+const char*cfg_wallpaper_at(int i){return wallpapers&&i>=0&&(guint)i<wallpapers->len?g_ptr_array_index(wallpapers,i):"";}
+int cfg_wallpaper_index(void){for(int i=0;i<cfg_wallpaper_count();i++)if(!strcmp(cfg_wallpaper_name(),cfg_wallpaper_at(i)))return i;return 0;}
+int cfg_set_wallpaper(int i){
+ if(i<0||i>=cfg_wallpaper_count())return -1;g_free(wallpaper);wallpaper=g_strdup(cfg_wallpaper_at(i));
+ g_key_file_set_string(key,"wallpaper","selected",wallpaper);wallpaper_rev++;theme_load();return cfg_save();
 }
+void cfg_next_wallpaper(void){int n=cfg_wallpaper_count();if(n)cfg_set_wallpaper((cfg_wallpaper_index()+1)%n);}
 int cfg_wallpaper_managed(void){return g_key_file_get_boolean(key,"wallpaper","managed",NULL);}
 void cfg_toggle_wallpaper(void){g_key_file_set_boolean(key,"wallpaper","managed",!cfg_wallpaper_managed());wallpaper_rev++;cfg_save();}
 unsigned cfg_wallpaper_revision(void){return wallpaper_rev;}
 unsigned cfg_palette_revision(void){return palette_rev;}
 int cfg_auto_palette(void){return g_key_file_get_boolean(key,"wallpaper","auto_palette",NULL);}
-void cfg_toggle_auto_palette(void){g_key_file_set_boolean(key,"wallpaper","auto_palette",!cfg_auto_palette());theme_load();cfg_save();}
+int cfg_set_color_source(int from_wallpaper){g_key_file_set_boolean(key,"wallpaper","auto_palette",from_wallpaper!=0);theme_load();return cfg_save();}
+void cfg_toggle_auto_palette(void){cfg_set_color_source(!cfg_auto_palette());}
 void cfg_set_palette(const uint32_t*p,int count){if(count==8){for(int i=0;i<7;i++)colors[i]=p[i]&0xffffff;on_accent=p[7]&0xffffff;on_accent_valid=true;}}
 int cfg_theme_export_enabled(void){return g_key_file_get_boolean(key,"theme_export","hyprland",NULL);}
 void cfg_toggle_theme_export(void){g_key_file_set_boolean(key,"theme_export","hyprland",!cfg_theme_export_enabled());palette_rev++;cfg_save();}
@@ -362,3 +387,28 @@ int cfg_preview_delay(void){
  int value=g_key_file_get_integer(key,"taskbar","preview_delay",NULL);return value>=100&&value<=1000?value:350;
 }
 void cfg_cycle_preview_delay(void){int value=cfg_preview_delay()+50;if(value>650)value=250;g_key_file_set_integer(key,"taskbar","preview_delay",value);cfg_save();}
+
+int cfg_set_preview_delay(int value){g_key_file_set_integer(key,"taskbar","preview_delay",CLAMP(value,100,1000));return cfg_save();}
+int cfg_screenshot_option(int i){
+ const char*names[]={"include_cursor","behavior","copy"};if(i<0||i>2)return 0;
+ if(i==0&&!g_key_file_has_key(key,"screenshot",names[i],NULL))return g_key_file_get_boolean(key,"screenshot","cursor",NULL);
+ if(i==1){char*v=g_key_file_get_string(key,"screenshot",names[i],NULL);int n=v&&!strcmp(v,"direct");g_free(v);return n;}
+ return g_key_file_get_boolean(key,"screenshot",names[i],NULL);
+}
+int cfg_set_screenshot_option(int i,int value){
+ const char*names[]={"include_cursor","behavior","copy"};if(i<0||i>2)return -1;
+ if(i==0)g_key_file_remove_key(key,"screenshot","cursor",NULL);
+ if(i==1)g_key_file_set_string(key,"screenshot",names[i],value?"direct":"editor");
+ else g_key_file_set_boolean(key,"screenshot",names[i],value!=0);
+ return cfg_save();
+}
+char*cfg_screenshot_directory(void){
+ char*p=g_key_file_get_string(key,"screenshot","directory",NULL);
+ if(p&&(!g_path_is_absolute(p)||!g_utf8_validate(p,-1,NULL)||strlen(p)>255))g_clear_pointer(&p,g_free);return p;
+}
+int cfg_set_screenshot_directory(const char*path){
+ if(!path||strlen(path)>255||!g_utf8_validate(path,-1,NULL)||strpbrk(path,"\r\n")||(*path&&!g_path_is_absolute(path)))return -1;
+ if(*path)g_key_file_set_string(key,"screenshot","directory",path);
+ else g_key_file_remove_key(key,"screenshot","directory",NULL);
+ return cfg_save();
+}

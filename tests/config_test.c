@@ -11,7 +11,7 @@ int main(void){
  assert(cfg_swap_zones(0,1)==0&&cfg_zone(M_WORKSPACES)==0&&cfg_zone(M_START)==1);
   assert(cfg_move(M_START,1)==0 && cfg_module(2)==M_START);assert(cfg_set_zone(M_START,2)==0);assert(cfg_zone(M_START)==2);
   assert(cfg_toggle(M_TRAY)==0 && cfg_nmodules()==7);
-  assert(cfg_set_theme(1)==0 && !strcmp(cfg_theme(),"Tundra"));
+  assert(cfg_set_color_source(1)==0&&cfg_auto_palette());assert(cfg_set_theme(1)==0 && !strcmp(cfg_theme(),"Tundra")&&!cfg_auto_palette());
   assert(cfg_lang_mode()==1 && !cfg_labels() && cfg_motion());cfg_cycle_lang();assert(cfg_lang_mode()==2);cfg_toggle_motion();
   assert(cfg_toggle_pin("org.example.App.desktop")==0);
   cfg_close();cfg_load();
@@ -29,8 +29,12 @@ int main(void){
   assert(cfg_place_widget(M_SETTINGS,1,M_START)==0&&cfg_zone(M_SETTINGS)==1&&cfg_panel_undo_available());assert(cfg_panel_undo()==0);
   assert(cfg_place_widget(M_SPACER,1,0)==0&&cfg_zone(M_SPACER)==1);assert(cfg_remove_widget(M_SPACER)==0);assert(cfg_panel_undo()==0);
   cfg_cycle_widget_width(M_START);assert(cfg_widget_width(M_START)==48);
-  assert(cfg_lock_setting(0)&&cfg_lock_setting(1)&&cfg_lock_setting(4)==60&&!cfg_lock_setting(8));cfg_lock_cycle(4);assert(cfg_lock_setting(4)==64);cfg_lock_cycle(2);assert(cfg_lock_setting(2)==1);
-  cfg_close();
+  assert(cfg_lock_setting(0)&&cfg_lock_setting(1)&&cfg_lock_setting(4)==60&&!cfg_lock_setting(8));cfg_lock_cycle(4);assert(cfg_lock_setting(4)==64);cfg_lock_cycle(2);assert(cfg_lock_setting(2)==1);assert(!cfg_lock_setting(9)&&cfg_set_lock_setting(9,1)==0&&cfg_lock_setting(9));
+  assert(cfg_set_padding(100)==0&&cfg_padding()==24&&cfg_set_gap(-5)==0&&cfg_gap()==0);
+  assert(cfg_set_preview_delay(900)==0&&cfg_preview_delay()==900);
+  assert(!cfg_screenshot_option(0)&&!cfg_screenshot_option(1)&&!cfg_screenshot_option(2));
+  assert(cfg_set_screenshot_option(0,1)==0&&cfg_screenshot_option(0));assert(cfg_set_screenshot_directory("relative")==-1&&cfg_set_screenshot_directory("/tmp/screens")==0);
+  cfg_close();cfg_load();assert(cfg_screenshot_option(0)&&cfg_preview_delay()==900);char*destination=cfg_screenshot_directory();assert(destination&&!strcmp(destination,"/tmp/screens"));g_free(destination);cfg_close();
   char*base=g_build_filename(dir,"sangui",NULL),*config=g_build_filename(base,"config.ini",NULL);
   assert(g_file_set_contents(config,"[panel]\nmodules=workspaces;spacer;start;tasks;wm-layout;language;tray;clock;screenshot;settings;\n",-1,NULL));
   cfg_load();assert(cfg_nmodules()==8);for(int i=0;i<cfg_nmodules();i++)assert(cfg_module(i)!=M_SETTINGS);cfg_close();

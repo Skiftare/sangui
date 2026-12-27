@@ -33,6 +33,10 @@ static int decode(const char*c){
     if(!strcmp(c,"layout-refresh"))return CTL_LAYOUT;
     if(!strcmp(c,"capture-region"))return CTL_CAPTURE_REGION;
     if(!strcmp(c,"capture-screen"))return CTL_CAPTURE_SCREEN;
+    if(!strcmp(c,"capture-region-save"))return CTL_CAPTURE_REGION_SAVE;
+    if(!strcmp(c,"capture-region-copy"))return CTL_CAPTURE_REGION_COPY;
+    if(!strcmp(c,"capture-screen-save"))return CTL_CAPTURE_SCREEN_SAVE;
+    if(!strcmp(c,"capture-screen-copy"))return CTL_CAPTURE_SCREEN_COPY;
     return CTL_NONE;
 }
 int ctl_open(void){

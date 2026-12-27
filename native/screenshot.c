@@ -16,9 +16,9 @@ static bool valid_geometry(const char*g){
  for(int i=0;i<4;i++){errno=0;vals[i]=strtol(p,&end,10);if(end==p||errno||*end!=sep[i]||vals[i]<-1000000||vals[i]>1000000)return false;p=end+1;}
  return vals[2]>0&&vals[3]>0;
 }
-static char*new_path(void){
+static char*new_path(const char*directory){
  const char*pictures=g_get_user_special_dir(G_USER_DIRECTORY_PICTURES);char*base=pictures?g_strdup(pictures):g_build_filename(g_get_home_dir(),"Pictures",NULL);
- char*dir=g_build_filename(base,"Screenshots",NULL);g_free(base);
+ char*dir=directory&&g_path_is_absolute(directory)?g_strdup(directory):g_build_filename(base,"Screenshots",NULL);g_free(base);
  if(g_mkdir_with_parents(dir,0700)<0){fprintf(stderr,"sangui: cannot create screenshot directory: %s\n",strerror(errno));g_free(dir);return NULL;}
  GDateTime*t=g_date_time_new_now_local();char*date=g_date_time_format(t,"%Y%m%d-%H%M%S");g_date_time_unref(t);
  char*path=g_strdup_printf("%s/Sangui-%s-XXXXXX.png",dir,date);g_free(date);g_free(dir);
@@ -31,10 +31,10 @@ static void grim_done(GObject*object,GAsyncResult*result,gpointer data){
  struct grim_wait*w=data;w->ok=g_subprocess_wait_check_finish(G_SUBPROCESS(object),result,&w->err);g_main_loop_quit(w->loop);
 }
 static gboolean grim_timeout(gpointer data){g_subprocess_force_exit(G_SUBPROCESS(data));return G_SOURCE_REMOVE;}
-static int run_grim(const char*geometry,const char*path){
- const char*full[]={"grim","-t","png",path,NULL};
- const char*region[]={"grim","-t","png","-g",geometry,path,NULL};
- GError*err=NULL;GSubprocess*p=g_subprocess_newv(geometry?region:full,G_SUBPROCESS_FLAGS_NONE,&err);
+static int run_grim(const char*geometry,const char*path,bool cursor){
+ const char*argv[8]={"grim","-t","png"};int n=3;
+ if(cursor)argv[n++]="-c";if(geometry){argv[n++]="-g";argv[n++]=geometry;}argv[n++]=path;argv[n]=NULL;
+ GError*err=NULL;GSubprocess*p=g_subprocess_newv(argv,G_SUBPROCESS_FLAGS_NONE,&err);
  if(!p){if(err){fprintf(stderr,"sangui: grim: %s\n",err->message);g_error_free(err);}return -1;}
  GMainContext*ctx=g_main_context_new();g_main_context_push_thread_default(ctx);
  struct grim_wait w={.loop=g_main_loop_new(ctx,FALSE)};
@@ -51,7 +51,7 @@ static int copy_png(const char*path){
  bool ok=p&&g_subprocess_wait_check(p,NULL,&err);if(p)g_object_unref(p);
  if(err){fprintf(stderr,"sangui: wl-copy: %s\n",err->message);g_error_free(err);}return ok?0:-1;
 }
-static int capture(int mode,bool copy,char**destination,bool temporary){
+static int capture(int mode,bool copy,char**destination,bool temporary,bool cursor,const char*directory){
  if(mode!=1&&mode!=2){fprintf(stderr,"sangui: choose region or screen\n");return 2;}
  if(!binary_available("grim")||(mode==1&&!binary_available("slurp"))){fprintf(stderr,"sangui: screenshot needs grim%s (install optional packages)\n",mode==1?" and slurp":"");return 2;}
  if(copy&&!binary_available("wl-copy")){fprintf(stderr,"sangui: --copy needs wl-clipboard\n");return 2;}
@@ -70,20 +70,20 @@ static int capture(int mode,bool copy,char**destination,bool temporary){
    if(!geometry||!*geometry){g_free(geometry);return 0;}
    if(!valid_geometry(geometry)){fprintf(stderr,"sangui: slurp returned invalid geometry\n");g_free(geometry);return 2;}
  }
- char*path=temporary?g_build_filename(g_get_tmp_dir(),"sangui-capture-XXXXXX.png",NULL):new_path();
+ char*path=temporary?g_build_filename(g_get_tmp_dir(),"sangui-capture-XXXXXX.png",NULL):new_path(directory);
  if(temporary){int fd=mkstemps(path,4);if(fd<0){g_free(path);path=NULL;}else close(fd);}
  if(!path){g_free(geometry);return 2;}
- int result=run_grim(geometry,path);g_free(geometry);
+ int result=run_grim(geometry,path,cursor);g_free(geometry);
  struct stat st;if(result!=0||stat(path,&st)<0||st.st_size<=0){g_remove(path);g_free(path);return 2;}
  if(destination){*destination=path;return 0;}
  printf("%s\n",path);fflush(stdout);
  if(copy&&copy_png(path)!=0){fprintf(stderr,"sangui: screenshot saved; clipboard copy failed\n");g_free(path);return 2;}
  g_free(path);return 0;
 }
-int screenshot_run(int mode,bool copy){return capture(mode,copy,NULL,false);}
-int screenshot_capture(int mode,char**path){*path=NULL;return capture(mode,false,path,true);}
-int screenshot_export(cairo_surface_t*image,bool copy){
- char*path=copy?g_build_filename(g_get_tmp_dir(),"sangui-copy-XXXXXX.png",NULL):new_path();
+int screenshot_run(int mode,bool copy,bool cursor,const char*directory){return capture(mode,copy,NULL,false,cursor,directory);}
+int screenshot_capture(int mode,char**path,bool cursor){*path=NULL;return capture(mode,false,path,true,cursor,NULL);}
+int screenshot_export(cairo_surface_t*image,bool copy,const char*directory){
+ char*path=copy?g_build_filename(g_get_tmp_dir(),"sangui-copy-XXXXXX.png",NULL):new_path(directory);
  if(!path)return 2;
  if(copy){int fd=mkstemps(path,4);if(fd<0){g_free(path);return 2;}close(fd);}
  if(cairo_surface_write_to_png(image,path)!=CAIRO_STATUS_SUCCESS){g_remove(path);g_free(path);return 2;}
@@ -99,13 +99,14 @@ int screenshot_spawn(int mode,bool copy){
  if(err){fprintf(stderr,"sangui: %s\n",err->message);g_error_free(err);}return ok?0:-1;
 }
 
-int screenshot_spawn_frozen(int mode){
- if(mode!=1&&mode!=2)return -1;
- char*path=NULL;if(screenshot_capture(2,&path)||!path)return -1;
+int screenshot_spawn_frozen(int mode,bool cursor){
+ if(mode<1||mode>4)return -1;
+ char*path=NULL;if(screenshot_capture(2,&path,cursor)||!path)return -1;
  int fd=open(path,O_RDONLY|O_CLOEXEC|O_NOFOLLOW);g_remove(path);g_free(path);if(fd<0)return -1;
  GSubprocessLauncher*launcher=g_subprocess_launcher_new(G_SUBPROCESS_FLAGS_NONE);
  g_subprocess_launcher_take_fd(launcher,fd,3);
- const char*argv[]={"/proc/self/exe","--frozen-capture",mode==1?"region":"screen",NULL};
+ const char*modes[]={"region","screen","region-save","region-copy"};
+ const char*argv[]={"/proc/self/exe","--frozen-capture",modes[mode-1],NULL};
  GError*err=NULL;GSubprocess*child=g_subprocess_launcher_spawnv(launcher,argv,&err);g_object_unref(launcher);
  if(err){fprintf(stderr,"sangui: frozen capture: %s\n",err->message);g_error_free(err);}
  if(!child)return -1;g_object_unref(child);return 0;

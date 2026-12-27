@@ -37,3 +37,16 @@ test "entire app dock is centered across zero one and many windows" {
     assert tiny.center == 0
     assert tiny.left <= tiny.right_x
 }
+
+test "editor undo and redo group entire freehand stroke" {
+    let marks: Vec<Mark> = [
+        make_mark(1,1,1,2,2,4,0,1,-1),
+        make_mark(1,2,2,3,3,4,0,1,-1),
+        make_mark(2,1,1,4,4,4,0,2,-1)
+    ]
+    assert undo_index(marks.view_of(),3)==2
+    assert undo_index(marks.view_of(),2)==0
+    assert redo_index(marks.view_of(),0)==2
+    assert redo_index(marks.view_of(),2)==3
+    assert redo_index(marks.view_of(),3)==3
+}

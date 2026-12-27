@@ -144,7 +144,7 @@ cc tests/ipc_test.c -ljson-c -o ipc-test && ./ipc-test
 cc tests/control_test.c -o control-test && ./control-test
 cc tests/config_test.c native/config.c $(pkg-config --cflags --libs glib-2.0) -o config-test && ./config-test
 cc tests/tray_test.c native/icons.c native/config.c $(pkg-config --cflags --libs gio-unix-2.0 gio-2.0 glib-2.0 gobject-2.0 cairo gdk-pixbuf-2.0) -o tray-test && ./tray-test
-cc tests/ui_test.c native/{ipc,control,config,icons,tray,screenshot,ui,wlr-layer-shell-unstable-v1-protocol,xdg-shell-protocol}.c $(pkg-config --cflags --libs wayland-client cairo xkbcommon gio-unix-2.0 json-c gdk-pixbuf-2.0) -o ui-test && ./ui-test
+cc tests/ui_test.c native/{ipc,control,config,icons,tray,screenshot,editor,ui,wlr-layer-shell-unstable-v1-protocol,xdg-shell-protocol}.c $(pkg-config --cflags --libs wayland-client cairo xkbcommon gio-unix-2.0 json-c gdk-pixbuf-2.0) -lm -o ui-test && ./ui-test
 python3 tests/mock_wayland.py ./sangui
 ```
 
@@ -169,7 +169,10 @@ Still experimental: real compositor testing, output selection/per-monitor bars, 
 Optional dependencies: `sudo pacman -S --needed grim slurp wl-clipboard`. No screenshot button is enabled by default. Use Print or the CLI. The optional module can be enabled in the constructor if desired. Escape or cancellation in slurp does not save anything. No automatic clipboard copy.
 
 ```sh
-sangui screenshot region
+sangui screenshot edit region
+sangui screenshot edit screen
+sangui edit image.png
+sangui screenshot region       # direct save without editor
 sangui screenshot screen
 sangui screenshot region --copy
 ./sangui --preview-screenshot screenshot.png
@@ -181,15 +184,15 @@ Files are written to XDG Pictures/Screenshots (fallback ~/Pictures/Screenshots),
 Optional Hyprland Lua binds:
 
 ```lua
-hl.bind("Print", hl.dsp.exec_cmd("sangui screenshot region"))
-hl.bind("SHIFT + Print", hl.dsp.exec_cmd("sangui screenshot screen"))
+hl.bind("Print", hl.dsp.exec_cmd("sangui screenshot edit region"))
+hl.bind("SHIFT + Print", hl.dsp.exec_cmd("sangui screenshot edit screen"))
 ```
 
 Legacy:
 
 ```conf
-bind = , Print, exec, sangui screenshot region
-bind = SHIFT, Print, exec, sangui screenshot screen
+bind = , Print, exec, sangui screenshot edit region
+bind = SHIFT, Print, exec, sangui screenshot edit screen
 ```
 
 Window-specific screenshots are deferred until output scale/transform and compositor window geometry can be tested reliably. Fake CLI fixtures verify argument boundaries, cancellation, unique paths, copy opt-in and cleanup without capturing a real display. Actual grim/slurp integration requires a supported Wayland screencopy session and remains unverified here.
@@ -208,3 +211,17 @@ hl.config({ cursor = { no_warps = true } })
 ```
 
 Legacy hyprland.conf: `cursor { no_warps = true }`. This affects other focus actions/keybindings too; Sangui does not write or temporarily toggle your compositor configuration.
+
+### Annotation editor (experimental)
+
+The editor opens in an independent native layer-shell overlay after an explicit region or screen capture, or from a local PNG. The Blood state machine owns tool selection, grouped freehand strokes, undo/redo, and export. Use the toolbar to select pen, rectangle, arrow, opaque black redaction or text; click a palette color or cycle line width. For text, click the image, type, and press Enter. Save creates an original-resolution PNG in Pictures/Screenshots. Copy writes only a temporary image for wl-copy and removes it afterwards. Escape or Cancel closes the editor. Source capture uses a private temporary file, removed immediately after loading. Opaque redaction is flattened into exported pixels; blur is not provided. Preview and exports share the same Cairo primitives. No screenshots are copied or saved automatically.
+
+Input PNGs and shared-memory buffers are bounded to 64 MiB pixel data (roughly 4K), so very large multi-output or high-scale configurations can fail rather than allocate unbounded memory. The UI currently uses a single output fullscreen overlay with the captured image fit to that output. Live pointer, keyboard focus, multi-monitor scale, clipboard and capture are not verified; test on a real Wayland session before use. The current screenshot popup retains direct-save mode; Print bindings above trigger the editor. Synthetic fixture validation requires Python Pillow.
+
+```sh
+python3 tests/editor.py ./sangui
+./sangui --preview-editor image.png preview.png
+./sangui --editor-fixture image.png annotated.png
+```
+
+The two fixture commands operate on an existing input PNG and add deterministic sample marks; neither captures a display.

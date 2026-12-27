@@ -9,6 +9,7 @@
 #include <fcntl.h>
 #include <errno.h>
 #include <sys/stat.h>
+#include <cairo/cairo.h>
 static bool valid_geometry(const char*g){
  if(!g||strlen(g)>80)return false;
  const char*p=g;char*end=NULL;long vals[4];const char sep[]={',',' ','x',0};
@@ -40,7 +41,7 @@ static int copy_png(const char*path){
  bool ok=p&&g_subprocess_wait_check(p,NULL,&err);if(p)g_object_unref(p);
  if(err){fprintf(stderr,"sangui: wl-copy: %s\n",err->message);g_error_free(err);}return ok?0:-1;
 }
-int screenshot_run(int mode,bool copy){
+static int capture(int mode,bool copy,char**destination,bool temporary){
  if(mode!=1&&mode!=2){fprintf(stderr,"sangui: choose region or screen\n");return 2;}
  if(!binary_available("grim")||(mode==1&&!binary_available("slurp"))){fprintf(stderr,"sangui: screenshot needs grim%s (install optional packages)\n",mode==1?" and slurp":"");return 2;}
  if(copy&&!binary_available("wl-copy")){fprintf(stderr,"sangui: --copy needs wl-clipboard\n");return 2;}
@@ -61,12 +62,27 @@ int screenshot_run(int mode,bool copy){
    if(!geometry||!*geometry){g_free(geometry);return 0;}
    if(!valid_geometry(geometry)){fprintf(stderr,"sangui: slurp returned invalid geometry\n");g_free(geometry);return 2;}
  }
- char*path=new_path();if(!path){g_free(geometry);return 2;}
+ char*path=temporary?g_build_filename(g_get_tmp_dir(),"sangui-capture-XXXXXX.png",NULL):new_path();
+ if(temporary){int fd=mkstemps(path,4);if(fd<0){g_free(path);path=NULL;}else close(fd);}
+ if(!path){g_free(geometry);return 2;}
  int result=run_grim(geometry,path);g_free(geometry);
  struct stat st;if(result!=0||stat(path,&st)<0||st.st_size<=0){g_remove(path);g_free(path);return 2;}
+ if(destination){*destination=path;return 0;}
  printf("%s\n",path);fflush(stdout);
  if(copy&&copy_png(path)!=0){fprintf(stderr,"sangui: screenshot saved; clipboard copy failed\n");g_free(path);return 2;}
  g_free(path);return 0;
+}
+int screenshot_run(int mode,bool copy){return capture(mode,copy,NULL,false);}
+int screenshot_capture(int mode,char**path){*path=NULL;return capture(mode,false,path,true);}
+int screenshot_export(cairo_surface_t*image,bool copy){
+ char*path=copy?g_build_filename(g_get_tmp_dir(),"sangui-copy-XXXXXX.png",NULL):new_path();
+ if(!path)return 2;
+ if(copy){int fd=mkstemps(path,4);if(fd<0){g_free(path);return 2;}close(fd);}
+ if(cairo_surface_write_to_png(image,path)!=CAIRO_STATUS_SUCCESS){g_remove(path);g_free(path);return 2;}
+ int rc=0;
+ if(copy){rc=copy_png(path)!=0?2:0;g_remove(path);}
+ else {printf("%s\n",path);fflush(stdout);}
+ g_free(path);return rc;
 }
 int screenshot_spawn(int mode,bool copy){
  if(mode!=1&&mode!=2)return -1;

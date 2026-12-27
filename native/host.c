@@ -13,6 +13,7 @@
 #include "icons.h"
 #include "tray.h"
 #include "screenshot.h"
+#include "editor.h"
 #include "ui.h"
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -88,6 +89,7 @@ struct host {
     char filtered_query[256],filtered_folder[128];
     char notice[192];
     unsigned pending;
+    uint64_t editor_events[1024]; unsigned editor_head,editor_tail; bool editor_down;
     bool configured, waiting, inside;
 };
 static unsigned config_revision;
@@ -131,10 +133,10 @@ static void configure(void *d, struct zwlr_layer_surface_v1 *layer, uint32_t ser
     struct host *s = d;
     zwlr_layer_surface_v1_ack_configure(layer, serial);
     /* Compositor chooses width when both horizontal edges are anchored. */
-    if (w == 0 || w > 16384 || h > 1024) { s->pending |= CLOSED; return; }
+    if (w == 0 || w > 16384 || h > (s->mode==7?16384:1024)) { s->pending |= CLOSED; return; }
     s->width = (int)w;
     s->height = h ? (int)h : s->bar_height;
-    if(!s->configured&&s->menu)transition(s);
+    if(!s->configured&&s->menu&&s->mode!=7)transition(s);
     s->configured = true;
     s->pending |= REDRAW;
 }
@@ -177,6 +179,12 @@ static void hover_update(struct host*s){
  }
 }
 static bool hover(struct host*s,int x,int y,int w,int h){return s->inside&&s->px>=x&&s->px<x+w&&s->py>=y&&s->py<y+h;}
+static void editor_event(struct host*s,unsigned kind){
+ unsigned next=(s->editor_tail+1)%1024;
+ if(next==s->editor_head){s->pending|=CLOSED;return;}
+ s->editor_events[s->editor_tail]=((uint64_t)kind<<32)|((uint64_t)(uint16_t)s->px<<16)|(uint16_t)s->py;
+ s->editor_tail=next;s->pending|=REDRAW;
+}
 static void pointer_enter(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *surface, wl_fixed_t x, wl_fixed_t y) {
     (void)p; (void)serial;
     struct host *s = d;
@@ -187,11 +195,13 @@ static void pointer_leave(void *d, struct wl_pointer *p, uint32_t serial, struct
 static void pointer_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t x, wl_fixed_t y) {
     (void)p; (void)t;
     struct host *s = d;
-    s->px = wl_fixed_to_int(x); s->py = wl_fixed_to_int(y);hover_update(s);
+    s->px = wl_fixed_to_int(x); s->py = wl_fixed_to_int(y);
+    if(s->mode==7){if(s->editor_down)editor_event(s,2);return;}hover_update(s);
 }
 static void pointer_button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t t, uint32_t button, uint32_t state) {
     (void)p; (void)serial; (void)t;
     struct host *s = d;
+    if(s->mode==7){if(button==0x110){s->editor_down=state==WL_POINTER_BUTTON_STATE_PRESSED;editor_event(s,s->editor_down?1:3);}return;}
     if(s->inside&&button==0x110&&state==WL_POINTER_BUTTON_STATE_PRESSED){s->press_x=s->px;s->press_y=s->py;}
     if (s->inside && (button>=0x110&&button<=0x112) && state == WL_POINTER_BUTTON_STATE_RELEASED) {
         s->click_x = s->px; s->click_y = s->py; s->click_button=button; s->pending |= CLICK;
@@ -222,6 +232,13 @@ static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,
     if(!s->menu || !s->keys || state!=WL_KEYBOARD_KEY_STATE_PRESSED)return;
     xkb_keysym_t sym=xkb_state_key_get_one_sym(s->keys,key+8);
     s->keycode=0;s->notice[0]=0;
+    if(s->mode==7){
+      if(sym==XKB_KEY_Escape){s->pending|=CLOSED;return;}
+      if(sym==XKB_KEY_Return||sym==XKB_KEY_KP_Enter){editor_event(s,4);return;}
+      if(sym==XKB_KEY_BackSpace){size_t n=strlen(s->query);if(n){char*prev=g_utf8_find_prev_char(s->query,s->query+n);if(prev)*prev=0;}}
+      else {size_t n=strlen(s->query);char utf[16];int len=xkb_state_key_get_utf8(s->keys,key+8,utf,sizeof utf);if(len>0&&len<(int)sizeof utf&&n+(size_t)len<sizeof s->query&&!g_unichar_iscntrl(g_utf8_get_char(utf)))memcpy(s->query+n,utf,len+1);}
+      s->pending|=REDRAW;return;
+    }
     if(s->mode==3&&(sym==XKB_KEY_Page_Up||sym==XKB_KEY_Page_Down)){
       int max=(s->settings_tab==0?10+cfg_plugin_count():cfg_theme_count())-11;if(max<0)max=0;
       s->settings_scroll+=sym==XKB_KEY_Page_Up?-11:11;if(s->settings_scroll<0)s->settings_scroll=0;if(s->settings_scroll>max)s->settings_scroll=max;s->pending|=REDRAW;return;
@@ -370,13 +387,19 @@ static uint64_t open_layer(int32_t height, int mode) {
     s->surface = wl_compositor_create_surface(s->compositor);
     if (!s->surface) { destroy(s); return 0; }
     wl_surface_add_listener(s->surface, &surface_listener, s);
-    s->layer = zwlr_layer_shell_v1_get_layer_surface(s->layer_shell, s->surface, NULL, ZWLR_LAYER_SHELL_V1_LAYER_TOP, "sangui");
+    s->layer = zwlr_layer_shell_v1_get_layer_surface(s->layer_shell, s->surface, NULL, mode==7?ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY:ZWLR_LAYER_SHELL_V1_LAYER_TOP, "sangui");
     if (!s->layer) { destroy(s); return 0; }
     zwlr_layer_surface_v1_add_listener(s->layer, &layer_listener, s);
+    if(mode==7){
+      zwlr_layer_surface_v1_set_size(s->layer,0,0);
+      zwlr_layer_surface_v1_set_anchor(s->layer,15);
+      zwlr_layer_surface_v1_set_exclusive_zone(s->layer,-1);
+    }else{
     zwlr_layer_surface_v1_set_size(s->layer, menu?(mode==1?620:mode==3?600:mode==4||mode==5?360:440):0, (uint32_t)height);
     zwlr_layer_surface_v1_set_anchor(s->layer, ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM | (menu?0:(ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT|ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT)));
     zwlr_layer_surface_v1_set_exclusive_zone(s->layer, menu?0:height);
     if(menu) zwlr_layer_surface_v1_set_margin(s->layer,0,0,6,0);
+    }
     zwlr_layer_surface_v1_set_keyboard_interactivity(s->layer, menu?ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE:ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);
     wl_surface_commit(s->surface); /* initial commit must have no buffer */
     return (uint64_t)(uintptr_t)s;
@@ -482,7 +505,7 @@ int32_t sangui_shm_present(uint64_t h) {
 /* Offscreen preview uses the same Cairo/memfd buffer and Blood layout, without
  * connecting to any compositor. It also makes the renderer measurable in CI. */
 uint64_t sangui_shm_preview_scaled(int32_t w, int32_t height,int32_t scale) {
-    if (w <= 0 || w > 16384 || height <= 0 || height > 1024||scale<1||scale>4) return 0;
+    if (w <= 0 || w > 16384 || height <= 0 || height > 16384||scale<1||scale>4) return 0;
     struct host *s = calloc(1, sizeof(*s));
     if (!s) return 0;
     s->width = w; s->height = height; s->scale = scale; s->hover_zone=-1;s->configured = true;
@@ -1063,3 +1086,34 @@ int32_t sangui_shm_tray_overflow_event(uint64_t h,int32_t event){
 void sangui_shm_tray_overflow_preview(void){tray_overflow_preview();}
 
 void sangui_shm_ipc_preview_count(int32_t n){ipc_preview_count(n);}
+
+uint64_t sangui_shm_editor_load(const uint8_t*p,uint64_t n){
+ if(!n||n>=4096||memchr(p,0,n))return 0;
+ char path[4096];memcpy(path,p,n);path[n]=0;
+ return (uintptr_t)editor_load(path);
+}
+uint64_t sangui_shm_editor_capture(int32_t mode){
+ char*path=NULL;int rc=screenshot_capture(mode,&path);
+ if(rc||!path)return rc?0:1;
+ cairo_surface_t*image=editor_load(path);unlink(path);g_free(path);return (uintptr_t)image;
+}
+void sangui_shm_editor_free(uint64_t image){cairo_surface_destroy((cairo_surface_t*)(uintptr_t)image);}
+int32_t sangui_shm_editor_w(uint64_t image){return cairo_image_surface_get_width((cairo_surface_t*)(uintptr_t)image);}
+int32_t sangui_shm_editor_h(uint64_t image){return cairo_image_surface_get_height((cairo_surface_t*)(uintptr_t)image);}
+void sangui_shm_editor_image(uint64_t h,uint64_t image,int32_t x,int32_t y,int32_t w,int32_t t){
+ editor_image(host(h)->cr,(cairo_surface_t*)(uintptr_t)image,x,y,w,t);
+}
+void sangui_shm_editor_transform(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t t,int32_t iw,int32_t ih){
+ cairo_t*cr=host(h)->cr;cairo_save(cr);cairo_rectangle(cr,x,y,w,t);cairo_clip(cr);cairo_translate(cr,x,y);cairo_scale(cr,(double)w/iw,(double)t/ih);
+}
+void sangui_shm_editor_restore(uint64_t h){cairo_restore(host(h)->cr);}
+void sangui_shm_editor_shape(uint64_t h,int32_t tool,int32_t x,int32_t y,int32_t x2,int32_t y2,int32_t width,uint32_t rgb,const uint8_t*text,uint64_t n){
+ char label[256]={0};if(n<sizeof label&&g_utf8_validate((const char*)text,n,NULL))memcpy(label,text,n);
+ editor_shape(host(h)->cr,tool,x,y,x2,y2,width,rgb,label);
+}
+uint64_t sangui_shm_editor_input(uint64_t h){struct host*s=host(h);if(s->editor_head==s->editor_tail)return 0;uint64_t e=s->editor_events[s->editor_head];s->editor_head=(s->editor_head+1)%1024;return e;}
+int32_t sangui_shm_editor_text_byte(uint64_t h,int32_t i){return i>=0&&i<256?(unsigned char)host(h)->query[i]:0;}
+void sangui_shm_editor_text_clear(uint64_t h){memset(host(h)->query,0,sizeof host(h)->query);}
+int32_t sangui_shm_editor_export(uint64_t h,int32_t copy){struct host*s=host(h);for(int i=0;i<BUFFER_COUNT;i++)if(s->buffers[i].image)return screenshot_export(s->buffers[i].image,copy!=0);return 2;}
+
+void sangui_shm_editor_button(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t height,uint32_t bg){ui_fill(host(h)->cr,x,y,w,height,7,bg);}

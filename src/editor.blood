@@ -1,0 +1,205 @@
+namespace sangui
+
+@derive(Copy)
+priv struct Mark { tool: i32, x: i32, y: i32, x2: i32, y2: i32, width: i32, color: u32, group: i32, label: i32 }
+
+priv fn make_mark(tool: i32, x: i32, y: i32, x2: i32, y2: i32, width: i32, color: u32, group: i32, label: i32) -> Mark {
+    Mark { tool: tool, x: x, y: y, x2: x2, y2: y2, width: width, color: color, group: group, label: label }
+}
+priv fn image_area(h: u64, image: u64, toolbar: i32) -> Rect needs { ShmHost } {
+    let iw = ShmHost.editor_w(image)
+    let ih = ShmHost.editor_h(image)
+    let aw = std.num.max(1, ShmHost.width(h)-32)
+    let ah = std.num.max(1, ShmHost.height(h)-toolbar-24)
+    let w = std.num.max(1, std.num.min(aw, ah*iw/ih))
+    let t = std.num.max(1, w*ih/iw)
+    Rect { x: (ShmHost.width(h)-w)/2, y: toolbar+(ah-t)/2, w: w, h: t }
+}
+priv fn undo_index(marks: [Mark], at: u64) -> u64 {
+    if at == 0 { return 0 }
+    let i = at-1
+    let group = marks[i].group
+    while i > 0 && marks[i-1].group == group { i = i-1 }
+    i
+}
+priv fn redo_index(marks: [Mark], at: u64) -> u64 {
+    if at >= marks.len() { return at }
+    let i = at+1
+    let group = marks[at].group
+    while i < marks.len() && marks[i].group == group { i = i+1 }
+    i
+}
+priv fn paint_mark(h: u64, m: Mark, label: str) needs { ShmHost } {
+    ShmHost.editor_shape(h,m.tool,m.x,m.y,m.x2,m.y2,m.width,m.color,std.bytes.of_str(label))
+}
+priv fn editor_paint(h: u64, image: u64, r: Rect, marks: [Mark], labels: [str], at: u64) needs { ShmHost } {
+    ShmHost.editor_image(h,image,r.x,r.y,r.w,r.h)
+    ShmHost.editor_transform(h,r.x,r.y,r.w,r.h,ShmHost.editor_w(image),ShmHost.editor_h(image))
+    let i = 0u64
+    while i < at {
+        let m = marks[i]
+        paint_mark(h,m,if m.label >= 0 { labels[m.label.to_u64()].clone() } else { "" })
+        i = i+1
+    }
+    ShmHost.editor_restore(h)
+}
+priv fn label(h: u64, t: str, x: i32, y: i32, wid: i32, bg: u32) needs { ShmHost } {
+    ShmHost.editor_button(h,x,y,wid,32,bg)
+    ShmHost.text(h,std.bytes.of_str(t),x+8,y,32,13,1,if bg==ShmHost.color(3) { ShmHost.color(0) } else { ShmHost.color(4) })
+}
+priv const EDITOR_COLORS: [u32; 5] = [0xff626e,0xffd166,0x68e3ad,0x66b8ff,0xffffff]
+priv fn controls(h: u64, tool: i32, color: i32, width: i32, status: str) needs { ShmHost } {
+    let names: [str; 5] = ["Pen","Rect","Arrow","Redact","Text"]
+    let i: i32 = 0
+    while i < 5 {
+        label(h,names[i.to_u64()].clone(),16+i*74,12,70,if tool==i+1 { ShmHost.color(3) } else { ShmHost.color(2) })
+        ShmHost.editor_button(h,16+i*34,54,30,30,EDITOR_COLORS[i.to_u64()])
+        if color==i { ShmHost.rect(h,16+i*34,86,30,3,ShmHost.color(4)) }
+        i=i+1
+    }
+    label(h,"Undo",386,12,65,ShmHost.color(2))
+    label(h,"Redo",455,12,65,ShmHost.color(2))
+    label(h,"Save",524,12,65,ShmHost.color(3))
+    label(h,"Copy",593,12,65,ShmHost.color(2))
+    label(h,"Cancel",662,12,68,ShmHost.color(2))
+    label(h,"Width: ${width}",194,54,100,ShmHost.color(2))
+    ShmHost.text(h,std.bytes.of_str(status),310,54,34,13,0,ShmHost.color(4))
+}
+priv fn editor_output(image: u64, marks: [Mark], labels: [str], at: u64, path: str, copy: i32) -> i32 needs { ShmHost } {
+    let w=ShmHost.editor_w(image)
+    let h=ShmHost.editor_h(image)
+    let out=ShmHost.preview(w,h)
+    if out==0 { return 2 }
+    defer ShmHost.close(out)
+    if ShmHost.begin(out)!=1 { return 2 }
+    editor_paint(out,image,Rect { x:0,y:0,w:w,h:h },marks,labels,at)
+    if ShmHost.present(out)!=0 { return 2 }
+    if path!="" { if ShmHost.save(out,std.bytes.of_str(path))==0 { return 0 } else { return 2 } }
+    ShmHost.editor_export(out,copy)
+}
+priv fn editor_query(h: u64) -> str needs { ShmHost } {
+    let buf: Vec<u8> = []
+    let i: i32 = 0
+    while i<255 {
+        let ch=ShmHost.editor_text_byte(h,i)
+        if ch==0 { break }
+        buf.push(ch.to_u8())
+        i=i+1
+    }
+    std.text.from_utf8_lossy(buf.view_of())
+}
+priv fn run_editor(image: u64) -> u8 needs { ShmHost } {
+    let h=ShmHost.menu(1,7)
+    if h==0 { return 2u8 }
+    defer ShmHost.close(h)
+    let marks: Vec<Mark> = []
+    let labels: Vec<str> = []
+    let at=0u64
+    let group: i32 = 0
+    let tool: i32 = 1
+    let color: i32 = 0
+    let width: i32 = 4
+    let active=false
+    let text_active=false
+    let x0: i32 = 0
+    let y0: i32 = 0
+    let x1: i32 = 0
+    let y1: i32 = 0
+    let status="Draw on image • Esc cancels"
+    let dirty=true
+    loop {
+        if dirty {
+            let ready=ShmHost.begin(h)
+            if ready<0 { return 2u8 }
+            if ready==1 {
+                ShmHost.fill(h,ShmHost.color(0))
+                let r=image_area(h,image,100)
+                editor_paint(h,image,r,marks.view_of(),labels.view_of(),at)
+                if active && tool!=1 && tool!=5 {
+                    ShmHost.editor_transform(h,r.x,r.y,r.w,r.h,ShmHost.editor_w(image),ShmHost.editor_h(image))
+                    paint_mark(h,make_mark(tool,x0,y0,x1,y1,width,EDITOR_COLORS[color.to_u64()],group,-1),"")
+                    ShmHost.editor_restore(h)
+                }
+                controls(h,tool,color,width,if text_active { "Text: ${editor_query(h)} (Enter to place)" } else { status.clone() })
+                if ShmHost.present(h)<0 { return 2u8 }
+            }
+            dirty=false
+        }
+        let event=ShmHost.poll(h,-1)
+        if (event&1)!=0 { return 0u8 }
+        if (event&2)!=0 { dirty=true }
+        let r=image_area(h,image,100)
+        let e=ShmHost.editor_input(h)
+        while e!=0 {
+            let kind=(e>>32).to_i32()
+            let mx=((e>>16)&65535).to_i16().to_i32()
+            let my=(e&65535).to_i16().to_i32()
+            let x=std.num.max(0,std.num.min(ShmHost.editor_w(image)-1,(mx-r.x)*ShmHost.editor_w(image)/r.w))
+            let y=std.num.max(0,std.num.min(ShmHost.editor_h(image)-1,(my-r.y)*ShmHost.editor_h(image)/r.h))
+            if kind==1 {
+                if hit(r,mx,my) && !text_active {
+                    if tool!=5 { marks.truncate(at) }
+                    group=group+1
+                    x0=x; y0=y; x1=x; y1=y
+                    active=tool!=5
+                    if tool==5 { text_active=true; ShmHost.editor_text_clear(h) }
+                } else if my>=12 && my<44 && !text_active {
+                    if mx>=16&&mx<382 { tool=std.num.min(5,(mx-16)/74+1) }
+                    else if mx>=386&&mx<451 { at=undo_index(marks.view_of(),at) }
+                    else if mx>=455&&mx<520 { at=redo_index(marks.view_of(),at) }
+                    else if mx>=524&&mx<658 {
+                        let result=editor_output(image,marks.view_of(),labels.view_of(),at,"",if mx>=593 { 1 } else { 0 })
+                        status=if result==0 { "Exported successfully" } else { "Export failed; see terminal" }
+                    } else if mx>=662&&mx<730 { return 0u8 }
+                } else if my>=54&&my<84 && !text_active {
+                    if mx>=16&&mx<182 { color=std.num.min(4,(mx-16)/34) }
+                    else if mx>=194&&mx<294 { width=if width>=12 { 2 } else { width+2 } }
+                }
+            } else if (kind==2||kind==3) && active {
+                if tool==1 && at<100000 {
+                    marks.push(make_mark(1,x1,y1,x,y,width,EDITOR_COLORS[color.to_u64()],group,-1))
+                    at=marks.len()
+                }
+                x1=x; y1=y
+                if kind==3 {
+                    if tool!=1 && at<100000 {
+                        marks.push(make_mark(tool,x0,y0,x1,y1,width,EDITOR_COLORS[color.to_u64()],group,-1))
+                        at=marks.len()
+                    }
+                    active=false
+                }
+            } else if kind==4 && text_active {
+                let t=editor_query(h)
+                if t!="" && at<100000 {
+                    marks.truncate(at)
+                    let idx=labels.len().to_i32()
+                    labels.push(move t)
+                    marks.push(make_mark(5,x0,y0,x0,y0,width,EDITOR_COLORS[color.to_u64()],group,idx));at=marks.len()
+                }
+                text_active=false;ShmHost.editor_text_clear(h)
+            }
+            dirty=true
+            e=ShmHost.editor_input(h)
+        }
+    }
+}
+priv fn editor_fixture(image: u64, path: str, preview: bool) -> u8 needs { ShmHost } {
+    let marks: Vec<Mark> = [
+        make_mark(1,20,20,120,80,5,0xff626e,1,-1),
+        make_mark(2,150,20,240,100,4,0xffd166,2,-1),
+        make_mark(3,30,180,180,140,5,0x68e3ad,3,-1),
+        make_mark(4,250,120,300,190,4,0,4,-1),
+        make_mark(5,30,250,30,250,4,0xffffff,5,0)
+    ]
+    let labels: Vec<str> = ["Fixture"]
+    if !preview { return editor_output(image,marks.view_of(),labels.view_of(),marks.len(),path,0).to_u8() }
+    let h=ShmHost.preview(960,720)
+    if h==0 { return 2u8 }
+    defer ShmHost.close(h)
+    if ShmHost.begin(h)!=1 { return 2u8 }
+    ShmHost.fill(h,ShmHost.color(0))
+    editor_paint(h,image,image_area(h,image,100),marks.view_of(),labels.view_of(),marks.len())
+    controls(h,1,0,4,"Draw on image • Esc cancels")
+    if ShmHost.present(h)!=0 || ShmHost.save(h,std.bytes.of_str(path))!=0 { return 2u8 }
+    0u8
+}

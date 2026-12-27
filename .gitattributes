@@ -3,3 +3,7 @@ native/*-protocol.c linguist-generated=true
 native/*-protocol.h linguist-generated=true
 lockscreen/native/*-protocol.c linguist-generated=true
 lockscreen/native/*-protocol.h linguist-generated=true
+
+clipboard/native/ext-data-control-v1-client-protocol.h linguist-generated=true
+clipboard/native/ext-data-control-v1-protocol.c linguist-generated=true
+clipboard/tests/ext-data-control-v1-server-protocol.h linguist-generated=true

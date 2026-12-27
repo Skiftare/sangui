@@ -119,3 +119,5 @@ The optional locker includes generated ext-session-lock-v1 protocol bindings fro
 The minimal pointer bindings derive from wayland-protocols cursor-shape-v1.
 Copyright 2018 The Chromium Authors; Copyright 2023 Simon Ser.
 Their MIT permission and disclaimer are the same as those reproduced for the xdg-output protocol above.
+
+The independent clipboard component includes ext-data-control-v1 protocol XML and generated bindings with original license notices; see [clipboard/README.md](clipboard/README.md).

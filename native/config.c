@@ -21,12 +21,12 @@ static const uint32_t palettes[][7]={
  {0x17232b,0x101a21,0x253741,0x90d9c0,0xf0f6f7,0xb9cbd0,0x405964},
  {0xf5f1eb,0xe9e3da,0xe6ded4,0xa64157,0x29232b,0x645b65,0xbab0ba}
 };
-static char**tray_lists[2];
+static char**tray_lists[2],**tray_forced;
 static const char*builtin[]={"Sangui","Tundra","Paper"};
 static struct {char*id,*label,*command;} plugins[16];static int np;
 static bool safe_name(const char*s){return s&&*s&&strlen(s)<64&&strspn(s,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_- ")==strlen(s);}
 static void free_strings(void){
- for(int i=0;i<2;i++){g_strfreev(tray_lists[i]);tray_lists[i]=NULL;}
+ for(int i=0;i<2;i++){g_strfreev(tray_lists[i]);tray_lists[i]=NULL;}g_strfreev(tray_forced);tray_forced=NULL;
  g_clear_pointer(&theme,g_free);g_clear_pointer(&icons,g_free);g_clear_pointer(&background,g_free);
  if(themes)g_ptr_array_free(themes,TRUE);themes=NULL;if(backgrounds)g_ptr_array_free(backgrounds,TRUE);backgrounds=NULL;
  if(wallpapers)g_ptr_array_free(wallpapers,TRUE);wallpapers=NULL;g_clear_pointer(&wallpaper,g_free);
@@ -68,7 +68,7 @@ void cfg_load(void){
  char*old_effect=g_key_file_get_string(key,"effects","preset",NULL);
  if(old_effect&&!g_ascii_strcasecmp(old_effect,"Glass"))g_key_file_set_string(key,"effects","preset","Soft");
  g_free(old_effect);
- tray_lists[0]=g_key_file_get_string_list(key,"tray","visible",NULL,NULL);tray_lists[1]=g_key_file_get_string_list(key,"tray","hidden",NULL,NULL);
+ tray_lists[0]=g_key_file_get_string_list(key,"tray","visible",NULL,NULL);tray_lists[1]=g_key_file_get_string_list(key,"tray","hidden",NULL,NULL);tray_forced=g_key_file_get_string_list(key,"tray","forced-visible",NULL,NULL);
  theme=g_key_file_get_string(key,"appearance","theme",NULL);if(!safe_name(theme)){g_free(theme);theme=g_strdup("Sangui");}
  icons=g_key_file_get_string(key,"appearance","icons",NULL);if(!safe_name(icons)){g_free(icons);icons=g_strdup("hicolor");}
  background=g_key_file_get_string(key,"appearance","background",NULL);if(!background)background=g_strdup("");
@@ -191,6 +191,7 @@ int cfg_order_pins(const char*const*ids,int n){
 }
 int cfg_tray_rank(const char*id,int hidden){if(!id||!*id||hidden<0||hidden>1||!tray_lists[hidden])return 10000;for(int i=0;tray_lists[hidden][i];i++)if(!strcmp(tray_lists[hidden][i],id))return i;return 10000;}
 int cfg_tray_hidden(const char*id){return cfg_tray_rank(id,1)<10000;}
+int cfg_tray_forced_visible(const char*id){if(id&&tray_forced)for(int i=0;tray_forced[i];i++)if(!strcmp(tray_forced[i],id))return 1;return 0;}
 static bool has_id(const char*const*ids,int n,const char*id){for(int i=0;i<n;i++)if(ids[i]&&!strcmp(ids[i],id))return true;return false;}
 int cfg_tray_order(const char*const*ids,int n,int hidden,const char*moved){
  if(!key||!moved||!*moved||hidden<0||hidden>1||n<1||n>32)return -1;
@@ -200,7 +201,13 @@ int cfg_tray_order(const char*const*ids,int n,int hidden,const char*moved){
    if(tray_lists[g])for(int i=0;tray_lists[g][i]&&a->len<128;i++){const char*id=tray_lists[g][i];if(strcmp(id,moved)&&!has_id((const char*const*)a->pdata,a->len,id))g_ptr_array_add(a,g_strdup(id));}
    g_key_file_set_string_list(key,"tray",g?"hidden":"visible",(const char*const*)a->pdata,a->len);
    g_ptr_array_add(a,NULL);g_strfreev(tray_lists[g]);tray_lists[g]=(char**)g_ptr_array_free(a,FALSE);
- }return cfg_save();
+ }
+ GPtrArray*forced=g_ptr_array_new_with_free_func(g_free);
+ if(!hidden)g_ptr_array_add(forced,g_strdup(moved));
+ if(tray_forced)for(int i=0;tray_forced[i]&&forced->len<128;i++)if(strcmp(tray_forced[i],moved))g_ptr_array_add(forced,g_strdup(tray_forced[i]));
+ g_key_file_set_string_list(key,"tray","forced-visible",(const char*const*)forced->pdata,forced->len);
+ g_ptr_array_add(forced,NULL);g_strfreev(tray_forced);tray_forced=(char**)g_ptr_array_free(forced,FALSE);
+ return cfg_save();
 }
 
 void cfg_set_lang(int mode){if(mode>=0&&mode<=2){language=mode;cfg_save();}}

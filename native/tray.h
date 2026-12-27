@@ -5,6 +5,8 @@
 int tray_open(void);
 void tray_close(void);
 int tray_events(void);
+int tray_active(void);
+int tray_timeout(int timeout);
 int tray_count(void);
 uint64_t tray_token(int hidden,int index);
 int tray_token_index(int hidden,uint64_t token);

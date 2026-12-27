@@ -322,3 +322,25 @@ Search and shortcut text fields use Unicode byte-safe Blood editing state, with 
 ## License
 
 Sangui's original code and assets are licensed under [WTFPL v2](LICENSE) (SPDX: WTFPL). Third-party and generated protocol files remain under their respective licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+
+### Tray startup and troubleshooting
+
+Start the Sangui daemon before Discord or other Electron applications in the compositor's startup configuration. Electron may fall back to a legacy XEmbed icon if no StatusNotifierHost is present at startup. Sangui supports the KDE and freedesktop SNI interfaces and does not implement a legacy XEmbed bridge; if Discord started first, fully exit and reopen it once Sangui is running. Sangui joins an existing watcher rather than replacing it, retries bounded transient item-property failures, checks the real item sender, and puts Passive items in the hidden grid unless explicitly shown.
+
+Inspect registration on a running Hyprland session:
+
+```sh
+busctl --user get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems
+busctl --user list | grep -Ei 'discord|StatusNotifier|indicator'
+busctl --user monitor org.kde.StatusNotifierWatcher
+```
+
+For a listed entry, substitute its service and object path:
+
+```sh
+gdbus call --session --dest SERVICE --object-path OBJECT --method org.freedesktop.DBus.Properties.GetAll org.kde.StatusNotifierItem
+gdbus call --session --dest SERVICE --object-path OBJECT --method org.freedesktop.DBus.Properties.GetAll org.freedesktop.StatusNotifierItem
+```
+
+A missing list entry means the application has not registered an SNI item, not that its icon was drawn incorrectly. See the [SNI specification](https://specifications.freedesktop.org/status-notifier-item/latest-single/) and [Electron Tray documentation](https://www.electronjs.org/docs/latest/api/tray). No live D-Bus/compositor test was possible in the cloud sandbox.

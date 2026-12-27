@@ -92,6 +92,8 @@ int image_background(cairo_t*cr,const char*path,int w,int h){
  int iw=cairo_image_surface_get_width(s),ih=cairo_image_surface_get_height(s);cairo_save(cr);
  cairo_scale(cr,(double)w/iw,(double)h/ih);cairo_set_source_surface(cr,s,0,0);cairo_paint_with_alpha(cr,0.12);cairo_restore(cr);return 1;
 }
+static gboolean matched_file(gpointer key,gpointer value,gpointer data){(void)value;const char*path=data;size_t n=strlen(path);const char*k=key;return !strncmp(k,path,n)&&k[n]==':';}
+void icons_invalidate_file(const char*path){if(cache&&path&&*path)g_hash_table_foreach_remove(cache,matched_file,(gpointer)path);}
 void icons_clear(void){if(cache)g_hash_table_destroy(cache);cache=NULL;if(paths)g_hash_table_destroy(paths);paths=NULL;background_clear();}
 
 GIcon *icon_override(const char*id){

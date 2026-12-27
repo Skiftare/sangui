@@ -3,6 +3,7 @@
 #include "icons.h"
 #include "config.h"
 #include <gio/gio.h>
+#include <gio/gdesktopappinfo.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -10,33 +11,34 @@
 #include <stdio.h>
 #include <unistd.h>
 #define WATCH "org.kde.StatusNotifierWatcher"
+#define WATCH_FDO "org.freedesktop.StatusNotifierWatcher"
 #define WATCH_PATH "/StatusNotifierWatcher"
 #define ITEM "org.kde.StatusNotifierItem"
+#define ITEM_FDO "org.freedesktop.StatusNotifierItem"
+static const char*watch_names[]={WATCH,WATCH_FDO};
+static const char*item_ifaces[]={ITEM,ITEM_FDO};
 static GDBusConnection*bus;
 static GDBusNodeInfo*info;
-static guint object_id,owner_sub,watch_sub,item_sub;
+static guint object_id[2],owner_sub,watch_sub,item_sub[2],props_sub;
+static int watch_index=-1,own_mask;
+static unsigned watch_epoch;
 static bool watcher,changed,closing,previewing;
 static int count;
 static unsigned generation;
 static uint64_t item_token;
-static char host_name[100];
-struct item {char*service,*path,*icon,*status,*menu,*theme_path,*stable,*title; cairo_surface_t*pix; unsigned serial;uint64_t token;bool item_is_menu;int preview_group;};
+static char host_name[2][100];
+struct item {char*service,*path,*icon,*status,*menu,*theme_path,*stable,*title,*owner,*alias,*app_name,*icon_file; cairo_surface_t*pix; unsigned serial;uint64_t token;bool item_is_menu,busy,pending;int preview_group,iface,retries;gint64 retry_at;};
 static struct item items[32];
-static const char xml[]="<node><interface name='org.kde.StatusNotifierWatcher'>"
- "<method name='RegisterStatusNotifierItem'><arg type='s' direction='in'/></method>"
- "<method name='RegisterStatusNotifierHost'><arg type='s' direction='in'/></method>"
- "<property name='RegisteredStatusNotifierItems' type='as' access='read'/>"
- "<property name='IsStatusNotifierHostRegistered' type='b' access='read'/>"
- "<property name='ProtocolVersion' type='i' access='read'/>"
- "<signal name='StatusNotifierItemRegistered'><arg type='s'/></signal>"
- "<signal name='StatusNotifierItemUnregistered'><arg type='s'/></signal>"
- "<signal name='StatusNotifierHostRegistered'/></interface></node>";
-static void release_item(struct item*i){g_free(i->service);g_free(i->path);g_free(i->icon);g_free(i->status);g_free(i->menu);g_free(i->theme_path);g_free(i->stable);g_free(i->title);if(i->pix)cairo_surface_destroy(i->pix);memset(i,0,sizeof *i);}
+#define WATCH_INTERFACE(name) "<interface name='" name "'>"  "<method name='RegisterStatusNotifierItem'><arg type='s' direction='in'/></method>"  "<method name='RegisterStatusNotifierHost'><arg type='s' direction='in'/></method>"  "<property name='RegisteredStatusNotifierItems' type='as' access='read'/>"  "<property name='IsStatusNotifierHostRegistered' type='b' access='read'/>"  "<property name='ProtocolVersion' type='i' access='read'/>"  "<signal name='StatusNotifierItemRegistered'><arg type='s'/></signal>"  "<signal name='StatusNotifierItemUnregistered'><arg type='s'/></signal>"  "<signal name='StatusNotifierHostRegistered'/></interface>"
+static const char xml[]="<node>" WATCH_INTERFACE(WATCH) WATCH_INTERFACE(WATCH_FDO) "</node>";
+static void release_item(struct item*i){g_free(i->service);g_free(i->path);g_free(i->icon);g_free(i->status);g_free(i->menu);g_free(i->theme_path);g_free(i->stable);g_free(i->title);g_free(i->owner);g_free(i->alias);g_free(i->app_name);g_free(i->icon_file);if(i->pix)cairo_surface_destroy(i->pix);memset(i,0,sizeof *i);}
 static int find(const char*s,const char*p){for(int i=0;i<count;i++)if(!strcmp(items[i].service,s)&&!strcmp(items[i].path,p))return i;return -1;}
 static char*identifier(const struct item*i){return g_strconcat(i->service,i->path,NULL);}
-static GVariant*registered(void){GVariantBuilder b;g_variant_builder_init(&b,G_VARIANT_TYPE("as"));for(int i=0;i<count;i++){char*s=identifier(&items[i]);g_variant_builder_add(&b,"s",s);g_free(s);}return g_variant_builder_end(&b);}
-static void prop_signal(void){if(!watcher||!bus)return;GVariantBuilder b;g_variant_builder_init(&b,G_VARIANT_TYPE("a{sv}"));g_variant_builder_add(&b,"{sv}","RegisteredStatusNotifierItems",registered());g_dbus_connection_emit_signal(bus,NULL,WATCH_PATH,"org.freedesktop.DBus.Properties","PropertiesChanged",g_variant_new("(sa{sv}as)",WATCH,&b,NULL),NULL);}
-static void item_signal(const char*name,const char*id){if(watcher&&bus)g_dbus_connection_emit_signal(bus,NULL,WATCH_PATH,WATCH,name,g_variant_new("(s)",id),NULL);}
+static GVariant*registered_for(int fdo){GVariantBuilder b;g_variant_builder_init(&b,G_VARIANT_TYPE("as"));for(int i=0;i<count;i++){char*s=fdo&&!strcmp(items[i].path,"/StatusNotifierItem")?g_strdup(items[i].service):identifier(&items[i]);g_variant_builder_add(&b,"s",s);g_free(s);}return g_variant_builder_end(&b);}
+static GVariant*registered(void){return registered_for(0);}
+static void prop_signal(void){if(!watcher||!bus)return;for(int i=0;i<2;i++)if(own_mask&(1<<i)){GVariantBuilder b;g_variant_builder_init(&b,G_VARIANT_TYPE("a{sv}"));g_variant_builder_add(&b,"{sv}","RegisteredStatusNotifierItems",registered_for(i));g_variant_builder_add(&b,"{sv}","IsStatusNotifierHostRegistered",g_variant_new_boolean(TRUE));g_dbus_connection_emit_signal(bus,NULL,WATCH_PATH,"org.freedesktop.DBus.Properties","PropertiesChanged",g_variant_new("(sa{sv}as)",watch_names[i],&b,NULL),NULL);}}
+static void item_signal(const char*name,const char*id){if(watcher&&bus)for(int i=0;i<2;i++)if(own_mask&(1<<i)){char*value=i==1&&g_str_has_suffix(id,"/StatusNotifierItem")?g_strndup(id,strlen(id)-strlen("/StatusNotifierItem")):g_strdup(id);g_dbus_connection_emit_signal(bus,NULL,WATCH_PATH,watch_names[i],name,g_variant_new("(s)",value),NULL);g_free(value);}}
+static void host_signal(void){if(watcher&&bus)for(int i=0;i<2;i++)if(own_mask&(1<<i))g_dbus_connection_emit_signal(bus,NULL,WATCH_PATH,watch_names[i],"StatusNotifierHostRegistered",NULL,NULL);}
 static void remove_at(int n){char*id=identifier(&items[n]);release_item(&items[n]);memmove(items+n,items+n+1,(count-n-1)*sizeof items[0]);count--;memset(&items[count],0,sizeof items[0]);changed=true;item_signal("StatusNotifierItemUnregistered",id);g_free(id);prop_signal();}
 static cairo_surface_t*pixmap(GVariant*v){
  if(!v||!g_variant_is_of_type(v,G_VARIANT_TYPE("a(iiay)")))return NULL;
@@ -53,102 +55,217 @@ static cairo_surface_t*pixmap(GVariant*v){
     }g_variant_unref(bytes);
  }return out;
 }
-struct refresh {char*s,*p;unsigned serial;};
-static void received(GObject*object,GAsyncResult*res,gpointer data){
- struct refresh*r=data;GError*err=NULL;GVariant*reply=g_dbus_connection_call_finish(G_DBUS_CONNECTION(object),res,&err);
- int idx=find(r->s,r->p);
- if(!closing&&idx>=0&&items[idx].serial==r->serial&&reply){
-   GVariant*dict=NULL;g_variant_get(reply,"(@a{sv})",&dict);struct item*i=&items[idx];const char*name=NULL,*status=NULL;
-   g_variant_lookup(dict,"IconName","&s",&name);g_variant_lookup(dict,"Status","&s",&status);
-   const char*stable=NULL,*title=NULL;g_variant_lookup(dict,"Id","&s",&stable);g_variant_lookup(dict,"Title","&s",&title);
-   g_free(i->stable);g_free(i->title);
-   i->stable=stable&&*stable&&strlen(stable)<192?g_strdup(stable):i->service[0]!=':'?g_strdup(i->service):NULL;
-   i->title=title&&*title?g_strdup(title):i->stable?g_strdup(i->stable):g_strdup("Application");
-   const char*menu=NULL,*tp=NULL;g_variant_lookup(dict,"Menu","&o",&menu);g_variant_lookup(dict,"IconThemePath","&s",&tp);
-   g_free(i->menu);g_free(i->theme_path);i->menu=g_strdup(menu);i->theme_path=g_strdup(tp);
-   gboolean is_menu=FALSE;g_variant_lookup(dict,"ItemIsMenu","b",&is_menu);i->item_is_menu=is_menu;
-   g_free(i->icon);g_free(i->status);i->icon=g_strdup(name?name:"");i->status=g_strdup(status?status:"Active");
-   GVariant*p=g_variant_lookup_value(dict,"IconPixmap",G_VARIANT_TYPE("a(iiay)"));
-   if(i->pix)cairo_surface_destroy(i->pix);i->pix=pixmap(p);if(p)g_variant_unref(p);
-   g_variant_unref(dict);changed=true;
- }
- if(reply)g_variant_unref(reply);if(err)g_error_free(err);g_free(r->s);g_free(r->p);g_free(r);
+static char*name_owner(const char*name){
+ if(!bus||!name||!*name)return NULL;
+ GVariant*r=g_dbus_connection_call_sync(bus,"org.freedesktop.DBus","/org/freedesktop/DBus","org.freedesktop.DBus","GetNameOwner",g_variant_new("(s)",name),G_VARIANT_TYPE("(s)"),G_DBUS_CALL_FLAGS_NONE,350,NULL,NULL);
+ if(!r)return NULL;const char*owner;g_variant_get(r,"(&s)",&owner);char*out=g_strdup(owner);g_variant_unref(r);return out;
 }
-static void refresh(int n){
- if(!bus||n<0||n>=count)return;struct item*i=&items[n];struct refresh*r=g_new0(struct refresh,1);
- r->s=g_strdup(i->service);r->p=g_strdup(i->path);r->serial=i->serial=++generation;
- g_dbus_connection_call(bus,i->service,i->path,"org.freedesktop.DBus.Properties","GetAll",g_variant_new("(s)",ITEM),G_VARIANT_TYPE("(a{sv})"),G_DBUS_CALL_FLAGS_NONE,1000,NULL,received,r);
+static bool generic_id(const char*s){
+ if(!s||!*s||s[0]=='_'||s[0]==':'||!g_ascii_strcasecmp(s,"status")||!g_ascii_strcasecmp(s,"application")||!g_ascii_strcasecmp(s,"electron"))return true;
+ return g_str_has_prefix(s,"chrome_status_icon_")||g_str_has_prefix(s,"status_icon_")||g_str_has_prefix(s,"org.freedesktop.StatusNotifierItem-")||g_str_has_prefix(s,"org.kde.StatusNotifierItem-");
+}
+static char*human_label(const char*s){
+ if(!s||!g_utf8_validate(s,-1,NULL))return NULL;GString*out=g_string_new(NULL);
+ for(const char*p=s;*p&&out->len<92;p=g_utf8_next_char(p)){
+   gunichar c=g_utf8_get_char(p);if(g_unichar_iscntrl(c)||c==0x202e||c==0x202d)continue;if(c=='<'||c=='>'){g_string_free(out,TRUE);return NULL;}g_string_append_unichar(out,c);
+ }
+ char*label=g_strstrip(g_string_free(out,FALSE));if(generic_id(label)){g_free(label);return NULL;}return label;
+}
+static char*process_label(const char*owner){
+ if(!bus||!owner)return NULL;
+ GVariant*r=g_dbus_connection_call_sync(bus,"org.freedesktop.DBus","/org/freedesktop/DBus","org.freedesktop.DBus","GetConnectionUnixProcessID",g_variant_new("(s)",owner),G_VARIANT_TYPE("(u)"),G_DBUS_CALL_FLAGS_NONE,350,NULL,NULL);
+ if(!r)return NULL;guint32 pid=0;g_variant_get(r,"(u)",&pid);g_variant_unref(r);if(!pid)return NULL;
+ char path[80],comm[80]={0};snprintf(path,sizeof path,"/proc/%u/comm",pid);FILE*f=fopen(path,"r");if(!f)return NULL;if(!fgets(comm,sizeof comm,f)){fclose(f);return NULL;}fclose(f);g_strchomp(comm);char*label=human_label(comm);
+ if(label){char*lower=g_ascii_strdown(label,-1),*id=g_strconcat(lower,".desktop",NULL);GDesktopAppInfo*a=g_desktop_app_info_new(id);if(a){char*name=human_label(g_app_info_get_display_name(G_APP_INFO(a)));if(name){g_free(label);label=name;}g_object_unref(a);}g_free(id);g_free(lower);}
+ return label;
+}
+static char*item_alias(struct item*i){
+ if(!bus||!i->owner||i->service[0]!=':')return NULL;GVariant*r=g_dbus_connection_call_sync(bus,"org.freedesktop.DBus","/org/freedesktop/DBus","org.freedesktop.DBus","ListNames",NULL,G_VARIANT_TYPE("(as)"),G_DBUS_CALL_FLAGS_NONE,350,NULL,NULL);
+ if(!r)return NULL;GVariant*names=g_variant_get_child_value(r,0);GVariantIter it;const char*name;char*alias=NULL;int checked=0,matches=0;
+ g_variant_iter_init(&it,names);
+ while(checked<16&&g_variant_iter_next(&it,"&s",&name))if(g_str_has_prefix(name,"org.freedesktop.StatusNotifierItem-")||g_str_has_prefix(name,"org.kde.StatusNotifierItem-")){
+   checked++;char*owner=name_owner(name);if(owner&&!strcmp(owner,i->owner)){matches++;if(matches==1)alias=g_strdup(name);else {g_clear_pointer(&alias,g_free);g_free(owner);break;}}g_free(owner);
+ }
+ g_variant_unref(names);g_variant_unref(r);return alias;
+}
+static const char*item_destination(struct item*i){return i->alias?i->alias:i->service;}
+static char*resolve_item_icon(const char*name,const char*theme){
+ if(!name||!*name)return NULL;
+ if(g_path_is_absolute(name))return g_file_test(name,G_FILE_TEST_IS_REGULAR)?g_strdup(name):NULL;
+ if(!theme||!g_path_is_absolute(theme)||strchr(name,'/')||strstr(name,".."))return NULL;
+ const char*dirs[]={"","hicolor/22x22/apps","hicolor/24x24/apps","hicolor/32x32/apps","hicolor/48x48/apps","hicolor/scalable/apps","22x22/apps","24x24/apps","32x32/apps","48x48/apps","scalable/apps"};
+ const char*ext[]={"",".png",".svg",".xpm"};
+ for(unsigned i=0;i<sizeof dirs/sizeof dirs[0];i++)for(unsigned j=0;j<sizeof ext/sizeof ext[0];j++){
+   char*file=g_strconcat(name,ext[j],NULL),*path=g_build_filename(theme,dirs[i],file,NULL);g_free(file);if(g_file_test(path,G_FILE_TEST_IS_REGULAR))return path;g_free(path);
+ }
+ return NULL;
+}
+static void apply_properties(struct item*i,GVariant*dict){
+ const char*name=NULL,*status=NULL,*stable=NULL,*title=NULL;
+ g_variant_lookup(dict,"IconName","&s",&name);g_variant_lookup(dict,"Status","&s",&status);
+ g_variant_lookup(dict,"Id","&s",&stable);g_variant_lookup(dict,"Title","&s",&title);
+ char*human=NULL;GVariant*tooltip=g_variant_lookup_value(dict,"ToolTip",G_VARIANT_TYPE("(sa(iiay)ss)"));
+ if(tooltip){const char*icon,*label,*description;GVariant*pix;g_variant_get(tooltip,"(&s@a(iiay)&s&s)",&icon,&pix,&label,&description);human=human_label(label);if(!human)human=human_label(description);g_variant_unref(pix);g_variant_unref(tooltip);}
+ if(!human)human=human_label(title);if(!human&&i->app_name)human=g_strdup(i->app_name);if(!human)human=human_label(stable);
+ if(!human&&!generic_id(i->service))human=human_label(i->service);
+ g_free(i->title);i->title=human?human:g_strdup("Application");
+ g_free(i->stable);i->stable=NULL;
+ if(stable&&*stable&&strlen(stable)<192&&!generic_id(stable))i->stable=g_strdup(stable);
+ else if(i->app_name){char*fold=g_utf8_casefold(i->app_name,-1);i->stable=g_strdup_printf("app:%s",fold);g_free(fold);}
+ else if(human&&!generic_id(human)){char*fold=g_utf8_casefold(human,-1);i->stable=g_strdup_printf("app:%s",fold);g_free(fold);}
+ else if(!generic_id(i->service))i->stable=g_strdup(i->service);
+ const char*menu=NULL,*tp=NULL;g_variant_lookup(dict,"Menu","&o",&menu);g_variant_lookup(dict,"IconThemePath","&s",&tp);
+ g_free(i->menu);g_free(i->theme_path);i->menu=g_strdup(menu);i->theme_path=g_strdup(tp);
+ gboolean is_menu=FALSE;g_variant_lookup(dict,"ItemIsMenu","b",&is_menu);i->item_is_menu=is_menu;
+ g_free(i->icon);g_free(i->status);i->icon=g_strdup(name?name:"");i->status=g_strdup(status?status:"Active");
+ GVariant*p=g_variant_lookup_value(dict,"IconPixmap",G_VARIANT_TYPE("a(iiay)"));
+ if(!strcmp(i->status,"NeedsAttention")){const char*attention=NULL;g_variant_lookup(dict,"AttentionIconName","&s",&attention);if(attention&&*attention){g_free(i->icon);i->icon=g_strdup(attention);}
+   GVariant*a=g_variant_lookup_value(dict,"AttentionIconPixmap",G_VARIANT_TYPE("a(iiay)"));if(a&&g_variant_n_children(a)){if(p)g_variant_unref(p);p=a;}else if(a)g_variant_unref(a);}
+ if(i->pix)cairo_surface_destroy(i->pix);i->pix=pixmap(p);if(p)g_variant_unref(p);
+ if(i->icon_file)icons_invalidate_file(i->icon_file);g_free(i->icon_file);i->icon_file=resolve_item_icon(i->icon,i->theme_path);
+}
+struct refresh {char*s,*p;unsigned serial;int iface;};
+static void request_properties(int n,int iface);
+static void received(GObject*object,GAsyncResult*res,gpointer data){
+ struct refresh*r=data;GVariant*reply=g_dbus_connection_call_finish(G_DBUS_CONNECTION(object),res,NULL);
+ int idx=find(r->s,r->p);
+ if(!closing&&idx>=0&&items[idx].serial==r->serial){
+   struct item*i=&items[idx];GVariant*dict=reply?g_variant_get_child_value(reply,0):NULL;bool ok=dict&&g_variant_n_children(dict)>0;
+   i->busy=false;
+   if(ok){i->iface=r->iface;i->retries=0;i->retry_at=0;apply_properties(i,dict);changed=true;}
+   else if(r->iface==0){request_properties(idx,1);}
+   else {
+     if(!i->alias){i->alias=item_alias(i);if(i->alias)request_properties(idx,0);}
+     if(!i->busy&&i->retries<3){const int delay[]={100,300,900};i->retry_at=g_get_monotonic_time()+delay[i->retries++]*1000;}
+   }
+   if(dict)g_variant_unref(dict);
+   if(ok&&i->pending){i->pending=false;request_properties(idx,i->iface);}
+ }
+ if(reply)g_variant_unref(reply);g_free(r->s);g_free(r->p);g_free(r);
+}
+static void request_properties(int n,int iface){
+ if(!bus||n<0||n>=count)return;struct item*i=&items[n];if(i->busy){i->pending=true;return;}i->busy=true;i->retry_at=0;
+ struct refresh*r=g_new0(struct refresh,1);r->s=g_strdup(i->service);r->p=g_strdup(i->path);r->serial=i->serial=++generation;r->iface=iface;
+ g_dbus_connection_call(bus,item_destination(i),i->path,"org.freedesktop.DBus.Properties","GetAll",g_variant_new("(s)",item_ifaces[iface]),G_VARIANT_TYPE("(a{sv})"),G_DBUS_CALL_FLAGS_NONE,900,NULL,received,r);
+}
+static void refresh(int n){if(n<0||n>=count)return;struct item*i=&items[n];i->retries=0;request_properties(n,i->iface);}
+static bool split_registration(const char*sender,const char*value,char**service,char**path){
+ *service=*path=NULL;if(!value||!*value)return false;
+ if(value[0]=='/'){*service=g_strdup(sender);*path=g_strdup(value);}
+ else {const char*slash=strchr(value,'/');size_t n=slash?(size_t)(slash-value):strlen(value);if(n&&value[n-1]=='@')n--;*service=g_strndup(value,n);*path=g_strdup(slash?slash:"/StatusNotifierItem");}
+ if(!*service||!g_dbus_is_name(*service)||!g_variant_is_object_path(*path)){g_clear_pointer(service,g_free);g_clear_pointer(path,g_free);return false;}return true;
+}
+static bool registration_owned(const char*sender,const char*service){
+ if(!sender||!service)return false;if(!strcmp(sender,service))return true;if(service[0]==':')return false;
+ char*owner=name_owner(service);bool ok=owner&&!strcmp(owner,sender);g_free(owner);return ok;
 }
 static void add(const char*sender,const char*value){
- if(!value||!*value||count>=32)return;char*s=NULL,*p=NULL;
- if(value[0]=='/'){s=g_strdup(sender);p=g_strdup(value);}
- else {const char*slash=strchr(value,'/');s=slash?g_strndup(value,slash-value):g_strdup(value);p=g_strdup(slash?slash:"/StatusNotifierItem");}
- if(!s||!g_dbus_is_name(s)||!g_variant_is_object_path(p)||find(s,p)>=0){g_free(s);g_free(p);return;}
- items[count]=(struct item){.service=s,.path=p,.status=g_strdup("Active"),.token=++item_token};int n=count++;refresh(n);char*id=identifier(&items[n]);item_signal("StatusNotifierItemRegistered",id);g_free(id);prop_signal();changed=true;
+ if(count>=32)return;char*s=NULL,*p=NULL;if(!split_registration(sender,value,&s,&p))return;
+ int old=find(s,p);if(old>=0){refresh(old);g_free(s);g_free(p);return;}
+ char*owner=sender?g_strdup(sender):name_owner(s);if(bus&&!owner){g_free(s);g_free(p);return;}
+ // Multiple aliases for the same object should never create two icons.
+ for(int i=0;owner&&i<count;i++)if(items[i].owner&&!strcmp(items[i].owner,owner)&&!strcmp(items[i].path,p)&&(s[0]==':'||(items[i].service[0]==':'&&(!items[i].alias||!strcmp(items[i].alias,s))))){
+   if(s[0]!=':'&&items[i].service[0]==':'&&!items[i].alias)items[i].alias=g_strdup(s);
+   refresh(i);g_free(owner);g_free(s);g_free(p);return;
+ }
+ items[count]=(struct item){.service=s,.path=p,.owner=owner,.app_name=process_label(owner),.status=g_strdup("Active"),.token=++item_token};int n=count++;refresh(n);char*id=identifier(&items[n]);item_signal("StatusNotifierItemRegistered",id);g_free(id);prop_signal();changed=true;
 }
 static GVariant*property(GDBusConnection*c,const char*sender,const char*obj,const char*iface,const char*name,GError**err,gpointer d){
  (void)c;(void)sender;(void)obj;(void)iface;(void)err;(void)d;
- if(!strcmp(name,"RegisteredStatusNotifierItems"))return registered();
+ if(!strcmp(name,"RegisteredStatusNotifierItems"))return registered_for(!strcmp(iface,WATCH_FDO));
  if(!strcmp(name,"IsStatusNotifierHostRegistered"))return g_variant_new_boolean(TRUE);
  if(!strcmp(name,"ProtocolVersion"))return g_variant_new_int32(0);return NULL;
 }
 static void method(GDBusConnection*c,const char*sender,const char*obj,const char*iface,const char*name,GVariant*p,GDBusMethodInvocation*inv,gpointer d){
  (void)c;(void)obj;(void)iface;(void)d;const char*v;g_variant_get(p,"(&s)",&v);
  if(!strcmp(name,"RegisterStatusNotifierItem")){
-    /* A caller may register its own object path or its own bus name. */
-    if(v[0]=='/')add(sender,v);
-    else if(g_dbus_is_name(v)){
-      GVariant*r=g_dbus_connection_call_sync(bus,"org.freedesktop.DBus","/org/freedesktop/DBus","org.freedesktop.DBus","GetNameOwner",g_variant_new("(s)",v),G_VARIANT_TYPE("(s)"),G_DBUS_CALL_FLAGS_NONE,500,NULL,NULL);
-      if(r){const char*owner;g_variant_get(r,"(&s)",&owner);if(!strcmp(owner,sender))add(sender,v);g_variant_unref(r);}
-    }
- }else if(!strcmp(name,"RegisterStatusNotifierHost"))g_dbus_connection_emit_signal(bus,NULL,WATCH_PATH,WATCH,"StatusNotifierHostRegistered",NULL,NULL);
+   char*service=NULL,*path=NULL;
+   if(!split_registration(sender,v,&service,&path)||!registration_owned(sender,service)){
+     g_free(service);g_free(path);g_dbus_method_invocation_return_dbus_error(inv,"org.freedesktop.DBus.Error.InvalidArgs","StatusNotifierItem registration must identify the caller");return;
+   }
+   add(sender,v);g_free(service);g_free(path);
+ }else if(!strcmp(name,"RegisterStatusNotifierHost"))host_signal();
  g_dbus_method_invocation_return_value(inv,NULL);
 }
 static const GDBusInterfaceVTable vtable={.method_call=method,.get_property=property};
 static void sync_items(GObject*object,GAsyncResult*result,gpointer data){
- (void)data;GVariant*r=g_dbus_connection_call_finish(G_DBUS_CONNECTION(object),result,NULL);if(!r)return;
- if(!watcher&&!closing){GVariant*v=NULL;g_variant_get(r,"(@v)",&v);GVariant*a=g_variant_get_variant(v);
+ unsigned epoch=GPOINTER_TO_UINT(data);GVariant*r=g_dbus_connection_call_finish(G_DBUS_CONNECTION(object),result,NULL);if(!r)return;
+ if(!watcher&&!closing&&epoch==watch_epoch){GVariant*v=NULL;g_variant_get(r,"(@v)",&v);GVariant*a=g_variant_get_variant(v);
  if(g_variant_is_of_type(a,G_VARIANT_TYPE("as"))){GVariantIter it;const char*s;g_variant_iter_init(&it,a);while(g_variant_iter_next(&it,"&s",&s))add(NULL,s);}
  g_variant_unref(a);g_variant_unref(v);}g_variant_unref(r);
 }
-static void connect_watcher(void){
- if(!bus||closing)return;
- GVariant*r=g_dbus_connection_call_sync(bus,"org.freedesktop.DBus","/org/freedesktop/DBus","org.freedesktop.DBus","RequestName",g_variant_new("(su)",WATCH,4u),G_VARIANT_TYPE("(u)"),G_DBUS_CALL_FLAGS_NONE,500,NULL,NULL);
- guint32 code=0;if(r){g_variant_get(r,"(u)",&code);g_variant_unref(r);}
- watcher=code==1||code==4;
- if(watcher&&!object_id)object_id=g_dbus_connection_register_object(bus,WATCH_PATH,info->interfaces[0],&vtable,NULL,NULL,NULL);
- if(!watcher){
-   g_dbus_connection_call(bus,WATCH,WATCH_PATH,WATCH,"RegisterStatusNotifierHost",g_variant_new("(s)",host_name),NULL,G_DBUS_CALL_FLAGS_NONE,1000,NULL,NULL,NULL);
-   g_dbus_connection_call(bus,WATCH,WATCH_PATH,"org.freedesktop.DBus.Properties","Get",g_variant_new("(ss)",WATCH,"RegisteredStatusNotifierItems"),G_VARIANT_TYPE("(v)"),G_DBUS_CALL_FLAGS_NONE,1000,NULL,sync_items,NULL);
- }
-}
 static void watch_signal(GDBusConnection*c,const char*sender,const char*path,const char*iface,const char*signal,GVariant*p,gpointer d){
  (void)c;(void)sender;(void)path;(void)iface;(void)d;if(watcher||closing)return;
- const char*v=NULL;if(!strcmp(signal,"StatusNotifierItemRegistered")){g_variant_get(p,"(&s)",&v);add(NULL,v);}
- else if(!strcmp(signal,"StatusNotifierItemUnregistered")){g_variant_get(p,"(&s)",&v);for(int i=0;i<count;i++){char*id=identifier(&items[i]);bool same=!strcmp(id,v);g_free(id);if(same){remove_at(i);break;}}}
+ const char*v=NULL;
+ if(!strcmp(signal,"StatusNotifierItemRegistered")){g_variant_get(p,"(&s)",&v);add(NULL,v);}
+ else if(!strcmp(signal,"StatusNotifierItemUnregistered")){g_variant_get(p,"(&s)",&v);char*s=NULL,*path2=NULL;if(split_registration(NULL,v,&s,&path2)){
+   int i=find(s,path2);if(i<0){char*owner=name_owner(s);for(int j=0;owner&&j<count;j++)if(items[j].owner&&!strcmp(items[j].owner,owner)&&!strcmp(items[j].path,path2)){i=j;break;}g_free(owner);}
+   if(i>=0)remove_at(i);g_free(s);g_free(path2);
+ }}
 }
+static bool request_name(const char*name){
+ GVariant*r=g_dbus_connection_call_sync(bus,"org.freedesktop.DBus","/org/freedesktop/DBus","org.freedesktop.DBus","RequestName",g_variant_new("(su)",name,4u),G_VARIANT_TYPE("(u)"),G_DBUS_CALL_FLAGS_NONE,500,NULL,NULL);
+ guint32 code=0;if(r){g_variant_get(r,"(u)",&code);g_variant_unref(r);}return code==1||code==4;
+}
+static void release_name(const char*name){GVariant*r=g_dbus_connection_call_sync(bus,"org.freedesktop.DBus","/org/freedesktop/DBus","org.freedesktop.DBus","ReleaseName",g_variant_new("(s)",name),NULL,G_DBUS_CALL_FLAGS_NONE,500,NULL,NULL);if(r)g_variant_unref(r);}
+static void connect_watcher(void){
+ if(!bus||closing)return;watch_epoch++;
+ if(watch_sub){g_dbus_connection_signal_unsubscribe(bus,watch_sub);watch_sub=0;}
+ const char*self=g_dbus_connection_get_unique_name(bus);
+ int external=-1;for(int j=0;j<2;j++){char*owner=name_owner(watch_names[j]);if(owner&&strcmp(owner,self)&&external<0)external=j;g_free(owner);}
+ // Publish both interfaces before claiming either watcher name.
+ if(external<0||own_mask){
+   for(int j=0;j<2;j++)if(!object_id[j])object_id[j]=g_dbus_connection_register_object(bus,WATCH_PATH,info->interfaces[j],&vtable,NULL,NULL,NULL);
+   for(int j=0;j<2;j++)if(object_id[j]&&request_name(watch_names[j]))own_mask|=1<<j;
+   if(own_mask){watcher=true;watch_index=(own_mask&1)?0:1;prop_signal();host_signal();return;}
+ }
+ watcher=false;watch_index=external>=0?external:0;
+ watch_sub=g_dbus_connection_signal_subscribe(bus,watch_names[watch_index],watch_names[watch_index],NULL,WATCH_PATH,NULL,G_DBUS_SIGNAL_FLAGS_NONE,watch_signal,NULL,NULL);
+ g_dbus_connection_call(bus,watch_names[watch_index],WATCH_PATH,watch_names[watch_index],"RegisterStatusNotifierHost",g_variant_new("(s)",host_name[watch_index]),NULL,G_DBUS_CALL_FLAGS_NONE,1000,NULL,NULL,NULL);
+ g_dbus_connection_call(bus,watch_names[watch_index],WATCH_PATH,"org.freedesktop.DBus.Properties","Get",g_variant_new("(ss)",watch_names[watch_index],"RegisteredStatusNotifierItems"),G_VARIANT_TYPE("(v)"),G_DBUS_CALL_FLAGS_NONE,1000,NULL,sync_items,GUINT_TO_POINTER(watch_epoch));
+}
+static bool item_sender(struct item*i,const char*sender,const char*path){return sender&&path&&i->owner&&!strcmp(i->owner,sender)&&!strcmp(i->path,path);}
 static void item_changed(GDBusConnection*c,const char*sender,const char*path,const char*iface,const char*sig,GVariant*p,gpointer d){
- (void)c;(void)sender;(void)iface;(void)sig;(void)p;(void)d;
- // Signals carry a unique sender while registered names may be well-known.
- for(int i=0;i<count;i++)if(!strcmp(items[i].path,path))refresh(i);
+ (void)c;(void)iface;(void)sig;(void)p;(void)d;
+ for(int i=0;i<count;i++)if(item_sender(&items[i],sender,path))refresh(i);
 }
 static void owner_changed(GDBusConnection*c,const char*sender,const char*path,const char*iface,const char*sig,GVariant*p,gpointer d){
  (void)c;(void)sender;(void)path;(void)iface;(void)sig;(void)d;const char*name,*old,*now;g_variant_get(p,"(&s&s&s)",&name,&old,&now);
- if(*old&&!*now){for(int i=count-1;i>=0;i--)if(!strcmp(items[i].service,name))remove_at(i);if(!strcmp(name,WATCH)){while(count)remove_at(count-1);connect_watcher();}}
+ if(*old&&strcmp(old,now)){
+   for(int i=count-1;i>=0;i--)if(!strcmp(items[i].service,name)||(items[i].owner&&!strcmp(items[i].owner,name)))remove_at(i);
+   for(int j=0;j<2;j++)if(!strcmp(name,watch_names[j])){
+     const char*self=g_dbus_connection_get_unique_name(bus);if(!strcmp(old,self))own_mask&=~(1<<j);
+     if(!own_mask&&(watcher||j==watch_index)){watcher=false;while(count)remove_at(count-1);connect_watcher();}
+     else if(own_mask)watch_index=(own_mask&1)?0:1;
+   }
+ }
 }
 int tray_open(void){
  if(bus)return 0;closing=false;bus=g_bus_get_sync(G_BUS_TYPE_SESSION,NULL,NULL);if(!bus)return -1;
  info=g_dbus_node_info_new_for_xml(xml,NULL);if(!info){tray_close();return -1;}
- snprintf(host_name,sizeof host_name,"org.kde.StatusNotifierHost-%ld",(long)getpid());
- GVariant*r=g_dbus_connection_call_sync(bus,"org.freedesktop.DBus","/org/freedesktop/DBus","org.freedesktop.DBus","RequestName",g_variant_new("(su)",host_name,4u),G_VARIANT_TYPE("(u)"),G_DBUS_CALL_FLAGS_NONE,500,NULL,NULL);if(r)g_variant_unref(r);
+ snprintf(host_name[0],sizeof host_name[0],"org.kde.StatusNotifierHost-%ld",(long)getpid());
+ snprintf(host_name[1],sizeof host_name[1],"org.freedesktop.StatusNotifierHost-%ld",(long)getpid());
+ for(int i=0;i<2;i++)request_name(host_name[i]);
  owner_sub=g_dbus_connection_signal_subscribe(bus,"org.freedesktop.DBus","org.freedesktop.DBus","NameOwnerChanged","/org/freedesktop/DBus",NULL,G_DBUS_SIGNAL_FLAGS_NONE,owner_changed,NULL,NULL);
- watch_sub=g_dbus_connection_signal_subscribe(bus,WATCH,WATCH,NULL,WATCH_PATH,NULL,G_DBUS_SIGNAL_FLAGS_NONE,watch_signal,NULL,NULL);
- item_sub=g_dbus_connection_signal_subscribe(bus,NULL,ITEM,NULL,NULL,NULL,G_DBUS_SIGNAL_FLAGS_NONE,item_changed,NULL,NULL);
+ for(int i=0;i<2;i++)item_sub[i]=g_dbus_connection_signal_subscribe(bus,NULL,item_ifaces[i],NULL,NULL,NULL,G_DBUS_SIGNAL_FLAGS_NONE,item_changed,NULL,NULL);
+ props_sub=g_dbus_connection_signal_subscribe(bus,NULL,"org.freedesktop.DBus.Properties","PropertiesChanged",NULL,NULL,G_DBUS_SIGNAL_FLAGS_NONE,item_changed,NULL,NULL);
  connect_watcher();return 0;
 }
-int tray_events(void){if(bus)for(int i=0;i<32&&g_main_context_pending(NULL);i++)g_main_context_iteration(NULL,FALSE);bool r=changed;changed=false;return r;}
+int tray_events(void){
+ if(bus){for(int i=0;i<32&&g_main_context_pending(NULL);i++)g_main_context_iteration(NULL,FALSE);gint64 now=g_get_monotonic_time();
+   for(int i=0;i<count;i++)if(items[i].retry_at&&items[i].retry_at<=now)request_properties(i,0);
+ }bool r=changed;changed=false;return r;
+}
+int tray_active(void){return bus!=NULL;}
+int tray_timeout(int timeout){if(!bus)return timeout;gint64 now=g_get_monotonic_time();for(int i=0;i<count;i++)if(items[i].retry_at){int delay=(int)MAX(0,(items[i].retry_at-now+999)/1000);if(timeout<0||delay<timeout)timeout=delay;}return timeout;}
+static int item_hidden(struct item*i){
+ if(previewing)return i->preview_group;
+ if(cfg_tray_forced_visible(i->stable))return 0;
+ if(cfg_tray_hidden(i->stable))return 1;
+ return i->status&&!strcmp(i->status,"Passive");
+}
 static int group_indices(int hidden,int out[32]){
- int n=0;for(int i=0;i<count;i++)if((!items[i].status||strcmp(items[i].status,"Passive"))&&(previewing?items[i].preview_group:cfg_tray_hidden(items[i].stable))==hidden){
+ int n=0;for(int i=0;i<count;i++)if(item_hidden(&items[i])==hidden){
    int rank=cfg_tray_rank(items[i].stable,hidden),j=n;
    while(j>0&&cfg_tray_rank(items[out[j-1]].stable,hidden)>rank){out[j]=out[j-1];j--;}
    out[j]=i;n++;
@@ -175,11 +292,7 @@ void tray_draw_group(cairo_t*cr,int hidden,int n,int x,int y,int size){
  int idx=group_index(hidden,n);if(idx<0)return;struct item*i=&items[idx];bool ok=false;
  if(i->icon&&*i->icon){
     GIcon*icon=NULL;
-    if(g_path_is_absolute(i->icon)){GFile*f=g_file_new_for_path(i->icon);icon=g_file_icon_new(f);g_object_unref(f);}
-    else if(i->theme_path&&g_path_is_absolute(i->theme_path)&&!strchr(i->icon,'/')){
-      const char*ext[]={".png",".svg",".xpm"};
-      for(int j=0;j<3&&!icon;j++){char*p=g_strdup_printf("%s/%s%s",i->theme_path,i->icon,ext[j]);if(g_file_test(p,G_FILE_TEST_IS_REGULAR)){GFile*f=g_file_new_for_path(p);icon=g_file_icon_new(f);g_object_unref(f);}g_free(p);}
-    }
+    if(i->icon_file){GFile*f=g_file_new_for_path(i->icon_file);icon=g_file_icon_new(f);g_object_unref(f);}
     if(!icon)icon=g_themed_icon_new(i->icon);ok=icon_draw(cr,icon,x,y,size);g_object_unref(icon);
  }
  if(!ok&&i->pix){int w=cairo_image_surface_get_width(i->pix),h=cairo_image_surface_get_height(i->pix);cairo_save(cr);cairo_translate(cr,x,y);cairo_scale(cr,(double)size/w,(double)size/h);cairo_set_source_surface(cr,i->pix,0,0);cairo_paint(cr);cairo_restore(cr);ok=true;}
@@ -233,17 +346,19 @@ int tray_menu_back(void){if(depth>0){depth--;load_menu(menu_stack[depth]);return
 int tray_activate_group(int hidden,int n,int button,int x,int y){
  int idx=group_index(hidden,n);if(!bus||idx<0)return 0;struct item*i=&items[idx];const char*m=button==0x111?"ContextMenu":button==0x112?"SecondaryActivate":"Activate";
  if((button==0x111||(button==0x110&&i->item_is_menu))&&i->menu&&strcmp(i->menu,"/NO_DBUSMENU")){
-   tray_menu_close();menu_service=g_strdup(i->service);menu_path=g_strdup(i->menu);menu_stack[0]=0;
+   tray_menu_close();menu_service=g_strdup(item_destination(i));menu_path=g_strdup(i->menu);menu_stack[0]=0;
    if(load_menu(0))return 1;tray_menu_close();
  }
- g_dbus_connection_call(bus,i->service,i->path,ITEM,m,g_variant_new("(ii)",x,y),NULL,G_DBUS_CALL_FLAGS_NONE,1000,NULL,NULL,NULL);return 0;
+ g_dbus_connection_call(bus,item_destination(i),i->path,item_ifaces[i->iface],m,g_variant_new("(ii)",x,y),NULL,G_DBUS_CALL_FLAGS_NONE,1000,NULL,NULL,NULL);return 0;
 }
 int tray_activate(int n,int button,int x,int y){return tray_activate_group(0,n,button,x,y);}
 void tray_close(void){
- tray_menu_close();closing=true;if(bus){if(owner_sub)g_dbus_connection_signal_unsubscribe(bus,owner_sub);if(watch_sub)g_dbus_connection_signal_unsubscribe(bus,watch_sub);if(item_sub)g_dbus_connection_signal_unsubscribe(bus,item_sub);if(object_id)g_dbus_connection_unregister_object(bus,object_id);
- if(watcher)g_dbus_connection_call_sync(bus,"org.freedesktop.DBus","/org/freedesktop/DBus","org.freedesktop.DBus","ReleaseName",g_variant_new("(s)",WATCH),NULL,G_DBUS_CALL_FLAGS_NONE,500,NULL,NULL);
- g_dbus_connection_call_sync(bus,"org.freedesktop.DBus","/org/freedesktop/DBus","org.freedesktop.DBus","ReleaseName",g_variant_new("(s)",host_name),NULL,G_DBUS_CALL_FLAGS_NONE,500,NULL,NULL);g_clear_object(&bus);}
- for(int i=0;i<count;i++)release_item(&items[i]);count=0;previewing=false;watcher=false;object_id=owner_sub=watch_sub=item_sub=0;if(info)g_dbus_node_info_unref(info);info=NULL;
+ tray_menu_close();closing=true;watch_epoch++;
+ if(bus){if(owner_sub)g_dbus_connection_signal_unsubscribe(bus,owner_sub);if(watch_sub)g_dbus_connection_signal_unsubscribe(bus,watch_sub);if(props_sub)g_dbus_connection_signal_unsubscribe(bus,props_sub);
+   for(int i=0;i<2;i++){if(item_sub[i])g_dbus_connection_signal_unsubscribe(bus,item_sub[i]);if(own_mask&(1<<i))release_name(watch_names[i]);if(object_id[i])g_dbus_connection_unregister_object(bus,object_id[i]);if(host_name[i][0])release_name(host_name[i]);object_id[i]=item_sub[i]=0;}
+   g_clear_object(&bus);
+ }
+ for(int i=0;i<count;i++)release_item(&items[i]);count=0;previewing=false;watcher=false;own_mask=0;watch_index=-1;owner_sub=watch_sub=props_sub=0;if(info)g_dbus_node_info_unref(info);info=NULL;
 }
 
 void tray_menu_preview(void){

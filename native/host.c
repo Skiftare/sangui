@@ -1088,7 +1088,7 @@ void sangui_shm_preview_caret_queue(uint64_t h){struct host*s=host(h);queue_edit
 void sangui_shm_preview_caret_phase(uint64_t h,int32_t on){struct host*s=host(h);s->focused=true;s->preview_caret_explicit=true;s->caret_on=on!=0;}
 void sangui_shm_wait(uint64_t main_handle,uint64_t menu_handle,uint64_t settings_handle,uint64_t wallpaper_handle,uint64_t tooltip_handle,int32_t timeout){
     struct host*a=host(main_handle),*b=host(menu_handle);
-    struct host*hosts[]={a,b,host(settings_handle),host(wallpaper_handle),host(tooltip_handle)};struct pollfd fds[8];int n=0;
+    struct host*hosts[]={a,b,host(settings_handle),host(wallpaper_handle),host(tooltip_handle)};struct pollfd fds[40];int n=0;
     for(int i=0;i<5;i++){
       struct host*s=hosts[i];if(!s)continue;
       if(wl_display_dispatch_pending(s->display)<0){s->pending|=CLOSED;return;}
@@ -1100,7 +1100,19 @@ void sangui_shm_wait(uint64_t main_handle,uint64_t menu_handle,uint64_t settings
     int fd=ipc_fd();if(fd>=0)fds[n++]=(struct pollfd){.fd=fd,.events=POLLIN};
     fd=ctl_fd();if(fd>=0)fds[n++]=(struct pollfd){.fd=fd,.events=POLLIN};
     fd=window_preview_fd();if(fd>=0)fds[n++]=(struct pollfd){.fd=fd,.events=POLLIN};
-    if(poll(fds,n,timeout)<0&&errno!=EINTR)a->pending|=CLOSED;
+    timeout=tray_timeout(timeout);
+    GMainContext*ctx=tray_active()?g_main_context_default():NULL;GPollFD glib[32];int gn=0,priority=0,gt=-1,base=n;
+    bool acquired=ctx&&g_main_context_acquire(ctx);
+    if(acquired){
+      bool ready=g_main_context_prepare(ctx,&priority);
+      gn=g_main_context_query(ctx,priority,&gt,glib,32);
+      if(gn>=0&&gn<=32){for(int i=0;i<gn;i++)fds[n++]=(struct pollfd){.fd=glib[i].fd,.events=glib[i].events};}
+      else gn=0;
+      if(ready)timeout=0;else if(gt>=0&&(timeout<0||gt<timeout))timeout=gt;
+    }
+    int result=poll(fds,n,timeout);if(result<0&&errno!=EINTR)a->pending|=CLOSED;
+    if(acquired){if(result>=0&&gn>0){for(int i=0;i<gn;i++)glib[i].revents=fds[base+i].revents;if(g_main_context_check(ctx,priority,glib,gn))g_main_context_dispatch(ctx);}g_main_context_release(ctx);}
+
 }
 
 int32_t sangui_shm_ctl_open(void){return ctl_open();}

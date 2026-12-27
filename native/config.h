@@ -82,6 +82,7 @@ int cfg_shortcut_hidden(const char*id);
 int cfg_shortcut_hide(const char*id,int hidden);
 int cfg_remove_from_folder(const char*folder,const char*id);
 int cfg_tray_hidden(const char*id);
+int cfg_tray_forced_visible(const char*id);
 int cfg_tray_rank(const char*id,int hidden);
 int cfg_tray_order(const char*const*ids,int n,int hidden,const char*moved);
 char **cfg_folders(void);

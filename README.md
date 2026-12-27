@@ -318,3 +318,7 @@ The tray shows 18px icons in compact 26px panel slots. The chevron opens only hi
 
 
 Search and shortcut text fields use Unicode byte-safe Blood editing state, with a pointer-positioned caret, Shift-selection, Ctrl+A, Ctrl+Backspace, Home/End, Delete and Left/Right. Arrows navigate application results after moving focus away from the search field. The screenshot editor's text tool has the same input behavior. The blinking cursor is visible only while an editable field is focused, and becomes steady under reduced motion. The renderer reuses measured input advances; frame damage is limited to changed pixels where two distinct shared buffers are available.
+
+## License
+
+Sangui's original code and assets are licensed under [WTFPL v2](LICENSE) (SPDX: WTFPL). Third-party and generated protocol files remain under their respective licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

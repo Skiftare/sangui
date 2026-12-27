@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: WTFPL
+namespace bench
+
+priv extern service Proc {
+    fn add_root(pid:i32)->i32 = "bench_add_root"
+    fn snapshot()->i32 = "bench_snapshot"
+    fn metric(index:i32)->u64 = "bench_metric"
+    fn parse_pid(bytes:[u8])->i32 = "bench_parse_pid"
+    fn ticks_per_second()->u64 = "bench_ticks_per_second"
+}
+
+@derive(Copy)
+struct Range {
+    low:u64,
+    median:u64,
+    high:u64,
+    valid:u64,
+}
+
+fn summarize(mut values:std.Vec<u64>)->Range {
+    let n=values.len()
+    if n==0 {return Range{low:0,median:0,high:0,valid:0}}
+    values.sort_by_key(|x:u64|->u64 { x })
+    let mid=values[n/2]
+    let median=if n%2==0 {values[n/2-1]+(mid-values[n/2-1])/2} else {mid}
+    Range{low:values[0],median:median,high:values[n-1],valid:n}
+}
+
+// Milli-percent of one logical CPU. f64 avoids integer overflow for long intervals.
+fn cpu_milli_pct(ticks:u64,hz:u64,ns:u64)->u64 {
+    if hz==0 || ns==0 {return 0}
+    (ticks.to_f64()*100000000000000.0/(hz.to_f64()*ns.to_f64())).to_u64()
+}
+
+fn out(line:str) needs {std.sys.Stdio} {
+    let text="${line}\n"
+    try {std.sys.Stdio.write_out(std.bytes.of_str(text))?}
+    catch {std.sys.IoError {..} => assert false}
+}
+
+fn print_summary(label:str,r:Range) needs {std.sys.Stdio} {
+    if r.valid==0 {out("${label}\tNA\tNA\tNA\t0")}
+    else {out("${label}\t${r.median}\t${r.low}\t${r.high}\t${r.valid}")}
+}
+
+fn sample_trial(seconds:i32,hz:u64,mut rss_trials:std.Vec<u64>,mut pss_trials:std.Vec<u64>,mut cpu_trials:std.Vec<u64>)->bool needs {Proc,std.sys.Clock,std.sys.Stdio} {
+    let rss=std.Vec.new<u64>()
+    let pss=std.Vec.new<u64>()
+    let cpu_ok=true
+    let missing_rss=0u64; let missing_pss=0u64
+    let changed=0u64
+    let min_count=0u64;let max_count=0u64
+    let first_ticks=0u64;let last_ticks=0u64
+    let first_time=0u64;let last_time=0u64
+    let i=0i32
+    while i<=seconds {
+        let start=std.sys.Clock.now()
+        if Proc.snapshot()==0 {std.sys.Stdio.eprintln("proc snapshot failed; no result");return false}
+        let now=std.sys.Clock.now()
+        let timestamp=start+(now-start)/2
+        let count=Proc.metric(2)
+        if Proc.metric(7)!=0 {std.sys.Stdio.eprintln("explicit root exited, changed identity or became inaccessible; aborting");return false}
+        let race=Proc.metric(8)
+        let rss_missing=Proc.metric(3)+race
+        let pss_missing=Proc.metric(4)+race
+        missing_rss+=rss_missing;missing_pss+=pss_missing
+        if rss_missing==0 && count>0 {rss.push(Proc.metric(0))}
+        if pss_missing==0 && count>0 {pss.push(Proc.metric(1))}
+        if i==0 {
+            first_ticks=Proc.metric(5);first_time=timestamp;min_count=count;max_count=count
+        } else {
+            if Proc.metric(6)==0 || race!=0 {cpu_ok=false;changed+=1}
+            min_count=std.num.min(min_count,count)
+            max_count=std.num.max(max_count,count)
+        }
+        if race!=0 || count==0 {cpu_ok=false}
+        last_ticks=Proc.metric(5);last_time=timestamp
+        i+=1
+        if i<=seconds {std.sys.Clock.sleep(std.time.seconds(1))}
+    }
+    let r=summarize(mut rss)
+    let p=summarize(mut pss)
+    // An incomplete trial is visible but is excluded from aggregate memory medians.
+    if r.valid==seconds.to_u64()+1 {rss_trials.push(r.median)}
+    if p.valid==seconds.to_u64()+1 {pss_trials.push(p.median)}
+    print_summary("trial_rss_kib",r);print_summary("trial_pss_kib",p)
+    if cpu_ok && last_ticks>=first_ticks && last_time>first_time {
+        let c=cpu_milli_pct(last_ticks-first_ticks,hz,last_time-first_time)
+        cpu_trials.push(c)
+        out("trial_cpu_milli_pct\t${c}\t${c}\t${c}\t1")
+    } else {out("trial_cpu_milli_pct\tNA\tNA\tNA\t0")}
+    out("# elapsed_ns=${last_time-first_time} min_processes=${min_count} max_processes=${max_count} missing_rss_process_samples=${missing_rss} missing_pss_process_samples=${missing_pss} changed_intervals=${changed}")
+    true
+}
+
+fn usage()->u8 needs {std.sys.Stdio} {
+    std.sys.Stdio.eprintln("usage: live-compare live|fixture SECONDS WARMUP TRIALS ROOT_PID [HELPER_PID ...]")
+    std.sys.Stdio.eprintln("SECONDS 3..120; WARMUP 1..120; TRIALS 3..30. Attach only; never launches or stops processes.")
+    2u8
+}
+
+fn run()->u8 needs {Proc,std.sys.Env,std.sys.Clock,std.sys.Stdio} {
+    let args=std.os.args()
+    if args.len()<5 {return usage()}
+    if args[0]!="live" && args[0]!="fixture" {return usage()}
+    if args[0]=="live" {
+        if !(std.os.env_bytes("WAYLAND_DISPLAY") is .Some) {
+            std.sys.Stdio.eprintln("no Wayland session; fixture mode is not a live benchmark")
+            return 2u8
+        }
+    }
+    let secs=Proc.parse_pid(std.bytes.of_str(args[1]))
+    let warmup=Proc.parse_pid(std.bytes.of_str(args[2]))
+    let trials=Proc.parse_pid(std.bytes.of_str(args[3]))
+    if secs<3 || secs>120 || warmup<1 || warmup>120 || trials<3 || trials>30 {return usage()}
+    for i in 4u64..args.len() {
+        let pid=Proc.parse_pid(std.bytes.of_str(args[i]))
+        if Proc.add_root(pid)==0 {std.sys.Stdio.eprintln("invalid, duplicate or inaccessible root PID");return 2u8}
+    }
+    let hz=Proc.ticks_per_second()
+    if hz==0 {return 2u8}
+    let rss=std.Vec.new<u64>();let pss=std.Vec.new<u64>();let cpu=std.Vec.new<u64>()
+    out("# mode=${args[0]} seconds=${secs} warmup=${warmup} trials=${trials} clk_tck=${hz}")
+    out("metric\tmedian\tmin\tmax\tvalid")
+    let i=0i32
+    while i<trials {
+        std.sys.Stdio.eprintln("trial ${i+1}/${trials}: warmup ${warmup}s; prepare/hold the requested scenario")
+        std.sys.Clock.sleep(std.time.seconds(warmup.to_i64()))
+        std.sys.Stdio.eprintln("trial ${i+1}: sampling")
+        out("# trial=${i+1}")
+        if !sample_trial(secs,hz,mut rss,mut pss,mut cpu) {return 1u8}
+        i+=1
+    }
+    out("# aggregate: medians of complete trials; valid = number of complete trials")
+    print_summary("aggregate_rss_kib",summarize(mut rss))
+    print_summary("aggregate_pss_kib",summarize(mut pss))
+    print_summary("aggregate_cpu_milli_pct",summarize(mut cpu))
+    0u8
+}
+
+pub fn main()->u8 {
+    provide {Proc,std.sys.SystemEnv,std.sys.SystemStdio,std.sys.Clock.Live} {run()}
+}
+
+test "median and missing sample aggregation" {
+    let v=std.Vec.new<u64>()
+    assert summarize(mut v).valid==0
+    v.push(9);v.push(3);v.push(4);v.push(5)
+    let r=summarize(mut v)
+    assert r.low==3 && r.median==4 && r.high==9 && r.valid==4
+}
+test "CPU normalized by clock tick frequency and elapsed nanoseconds" {
+    assert cpu_milli_pct(250,100,5000000000)==50000
+    assert cpu_milli_pct(1000,100,5000000000)==200000
+    assert cpu_milli_pct(1,0,1)==0
+}

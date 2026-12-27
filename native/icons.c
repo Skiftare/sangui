@@ -1,11 +1,14 @@
+#define _POSIX_C_SOURCE 200809L
 #include "icons.h"
+#include <sys/stat.h>
+#include <math.h>
 #include "config.h"
 #include <gio/gdesktopappinfo.h>
 #include <gdk-pixbuf/gdk-pixbuf.h>
 #include <glib/gstdio.h>
 #include <string.h>
 static GHashTable*cache,*paths;
-static cairo_surface_t*background_cache;static char*background_key;
+static cairo_surface_t*background_cache;static char*background_key;static struct stat background_stamp;
 static char*search_dir(const char*dir,const char*name){
  const char*ext[]={".png",".svg",".xpm"};
  for(int i=0;i<3;i++){char*p=g_strdup_printf("%s/%s%s",dir,name,ext[i]);if(g_file_test(p,G_FILE_TEST_IS_REGULAR))return p;g_free(p);}return NULL;
@@ -84,13 +87,30 @@ int icon_class(cairo_t*cr,const char*name,int x,int y,int size){
  if(!ok){GIcon*i=g_themed_icon_new(name);ok=icon_draw(cr,i,x,y,size);g_object_unref(i);}return ok;
 }
 void background_clear(void){if(background_cache)cairo_surface_destroy(background_cache);background_cache=NULL;g_clear_pointer(&background_key,g_free);}
+static double linear_channel(double v){v/=255.;return v<=.04045?v/12.92:pow((v+.055)/1.055,2.4);}
+static double luminance(uint32_t rgb){return .2126*linear_channel(rgb>>16&255)+.7152*linear_channel(rgb>>8&255)+.0722*linear_channel(rgb&255);}
+static uint32_t mix_color(uint32_t a,uint32_t b,double amount){
+ uint32_t result=0;for(int j=0;j<24;j+=8)result|=(uint32_t)round((a>>j&255)*(1-amount)+(b>>j&255)*amount)<<j;return result;
+}
+static double contrast(uint32_t a,uint32_t b){double x=luminance(a),y=luminance(b);return (MAX(x,y)+.05)/(MIN(x,y)+.05);}
 int image_background(cairo_t*cr,const char*path,int w,int h){
  if(!path||!*path){background_clear();return 0;}
+ struct stat st;int sw=0,sh=0;
+ if(stat(path,&st)||!S_ISREG(st.st_mode)){background_clear();return 0;}
  char*k=g_strdup_printf("%s:%dx%d",path,w,h);
- if(!background_key||strcmp(background_key,k)){background_clear();background_key=k;k=NULL;background_cache=load_image(path,w,h);}
+ if(!background_key||strcmp(background_key,k)||st.st_dev!=background_stamp.st_dev||st.st_ino!=background_stamp.st_ino||st.st_size!=background_stamp.st_size||st.st_mtim.tv_sec!=background_stamp.st_mtim.tv_sec||st.st_mtim.tv_nsec!=background_stamp.st_mtim.tv_nsec){
+   background_clear();background_key=k;k=NULL;background_stamp=st;
+   if(gdk_pixbuf_get_file_info(path,&sw,&sh)&&sw>0&&sh>0&&sw<=16384&&sh<=16384&&(uint64_t)sw*sh<=16777216){
+     double cover=MAX((double)w/sw,(double)h/sh);cover=MIN(cover,MIN(2048.0/sw,2048.0/sh));
+     background_cache=load_image(path,CLAMP((int)ceil(sw*cover),1,2048),CLAMP((int)ceil(sh*cover),1,2048));
+   }
+ }
  g_free(k);if(!background_cache)return 0;cairo_surface_t*s=background_cache;
- int iw=cairo_image_surface_get_width(s),ih=cairo_image_surface_get_height(s);cairo_save(cr);
- cairo_scale(cr,(double)w/iw,(double)h/ih);cairo_set_source_surface(cr,s,0,0);cairo_paint_with_alpha(cr,0.12);cairo_restore(cr);return 1;
+ int iw=cairo_image_surface_get_width(s),ih=cairo_image_surface_get_height(s);
+ double cover=MAX((double)w/iw,(double)h/ih),alpha=.30;
+ uint32_t text=cfg_color(C_TEXT),bg=cfg_color(C_BG);
+ while(alpha>.001&&(contrast(text,mix_color(bg,0,alpha))<4.5||contrast(text,mix_color(bg,0xffffff,alpha))<4.5))alpha-=.05;
+ cairo_save(cr);cairo_translate(cr,(w-iw*cover)/2,(h-ih*cover)/2);cairo_scale(cr,cover,cover);cairo_set_operator(cr,CAIRO_OPERATOR_ATOP);cairo_set_source_surface(cr,s,0,0);cairo_paint_with_alpha(cr,MAX(0,alpha));cairo_restore(cr);return 1;
 }
 static gboolean matched_file(gpointer key,gpointer value,gpointer data){(void)value;const char*path=data;size_t n=strlen(path);const char*k=key;return !strncmp(k,path,n)&&k[n]==':';}
 void icons_invalidate_file(const char*path){if(cache&&path&&*path)g_hash_table_foreach_remove(cache,matched_file,(gpointer)path);}

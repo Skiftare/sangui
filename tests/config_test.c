@@ -5,6 +5,7 @@
 int main(void){
   GError*err=NULL;char*dir=g_dir_make_tmp("sangui-config-XXXXXX",&err);assert(dir);g_setenv("XDG_CONFIG_HOME",dir,TRUE);
   cfg_load();assert(cfg_nmodules()==8);assert(cfg_module(0)==M_WORKSPACES);assert(!cfg_runner_bottom());
+  assert(cfg_bg_count()>=4&&cfg_bg_index()==0);assert(cfg_set_background(1)==0&&!strcmp(cfg_background(),"Wallpaper"));char*bg=cfg_background_path();assert(bg);g_free(bg);
  cfg_toggle_runner_position();assert(cfg_runner_bottom());cfg_cycle_padding();assert(cfg_padding()==6);cfg_cycle_gap();assert(cfg_gap()==4);
  assert(cfg_swap_zones(0,1)==0&&cfg_zone(M_WORKSPACES)==1&&cfg_zone(M_START)==0);
  assert(cfg_swap_zones(0,1)==0&&cfg_zone(M_WORKSPACES)==0&&cfg_zone(M_START)==1);
@@ -14,7 +15,7 @@ int main(void){
   assert(cfg_lang_mode()==1 && !cfg_labels() && cfg_motion());cfg_cycle_lang();assert(cfg_lang_mode()==2);cfg_toggle_motion();
   assert(cfg_toggle_pin("org.example.App.desktop")==0);
   cfg_close();cfg_load();
-  assert(cfg_runner_bottom()&&cfg_padding()==6&&cfg_gap()==4);
+  assert(cfg_runner_bottom()&&cfg_padding()==6&&cfg_gap()==4&&cfg_bg_index()==1);
   cfg_toggle_runner_position();assert(cfg_runner_position()==RUNNER_TOP);cfg_toggle_runner_position();assert(cfg_runner_position()==RUNNER_CENTER);
   assert(cfg_module(2)==M_START && cfg_zone(M_START)==2 && cfg_nmodules()==7 && !strcmp(cfg_theme(),"Tundra") && cfg_lang_mode()==2 && !cfg_motion());
   char**pins=cfg_pins();assert(pins && !strcmp(pins[0],"org.example.App.desktop") && !pins[1]);g_strfreev(pins);

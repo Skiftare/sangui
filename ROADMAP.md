@@ -19,12 +19,16 @@ All items above need actual compositor interaction tests. The cloud sandbox deni
 
 ## Recent live feedback
 
-- Correct menu background selection and actual Start surface pixels; provide useful local options rather than a silent empty list.
+- Start menu background now supports None, Follow wallpaper, both bundled Pulse images and user-local image paths. Actual aspect-cropped image layers preserve configured alpha and text contrast; corrupt input falls back safely.
 - Replace cyclic enum controls with compact dropdowns, keyboard selection and outside-close; numeric padding/gap and similar settings get editable bounded values with stepper. Transparency needs draggable slider, numeric %, keyboard and one persistence write per completed gesture.
 - Native cursor roles for clickable/text/drag/resize controls use cursor-shape-v1, with lazy libwayland-cursor theme fallback and the actual painted game/editor rectangles. Role changes are sent with the current pointer-enter serial, without per-frame recreation.
 - Full keyboard layout name now measures its rendered width; optional Hyprland layout-event bridge refreshes actual workspace layout and disables fallback polling. Remaining control glyphs should use native paths and hint text must stay within bounds; the missing settings arrow glyphs were replaced with readable text.
-- Editor capture now routes through the running daemon before consuming pending menu focus loss, freezes the desktop first, and transfers the unlinked private PNG via an inherited file descriptor. Still test both actual hotkeys in Hyprland and confirm the binding invokes Sangui, not an external utility.
+- Editor capture now routes through the running daemon before consuming pending menu focus loss, freezes the desktop first, and transfers the unlinked private PNG via an inherited file descriptor. Screenshot Settings: cursor excluded by default, opt-in capture cursor, local save directory/PNG, default editor/direct behavior and optional direct-copy, preserve explicit CLI. For multi-output selection use per-output logical overlays and exact frozen-image pixel mapping with mixed scale/negative coordinates/region across displays; never shrink the whole desktop onto one output. Compact region-adjacent palette, resize/move selection, vector tools and tooltips, stable readable logical sizes. Still test actual hotkeys in Hyprland.
 - The panel designer must evolve from type IDs to stable per-instance IDs. Generic widgets can repeat with independent zone/order/size/gap/display format/source and selected-instance inspector, drag/remove/Undo/persistence. Migrate existing arrays and keep explicit singleton semantics only where required. Share service state/sampling/watcher across views. Verify duplicate widgets with different config and independent operations.
+
+## Parallel component integration
+
+Clipboard history, system widgets (CPU/memory/GPU/disk/network, media, clock/calendar), animated wallpaper, the optional agent hub and notifications each have independent component branches and integration contracts. Keep their providers/services shared and their interfaces in the common Blood panel/Settings model; merge tested checkpoints one at a time. Lock onboarding is a separate verified security component. Core work retains Settings, Start/Quick Run, aliases and runner providers, task previews, modular instances, output routing, drag/motion, and separate control center/OSD/battery/audio/brightness. The agent module uses stable ID `agent-hub` and reserves mode 71.
 
 ## Next UI milestones
 

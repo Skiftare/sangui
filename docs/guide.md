@@ -89,6 +89,8 @@ To capture menus and the panel as they appear at the moment of a screenshot, bin
 
 ## Configuration
 
+Appearance → Menu background can select None, Follow wallpaper, Pulse, Pulse Angular or local images in the Sangui backgrounds directory. The background is cropped to Start, preserves the configured surface alpha, and does not change your desktop wallpaper.
+
 The constructor persists changes to `$XDG_CONFIG_HOME/sangui/config.ini` (defaults to `~/.config/sangui/config.ini`). The order is literal within each zone; the center zone is centered by its actual measured total width and clamped between the left/right zones. Narrow displays clip available task slots and show a count when space allows. Hiding every widget is recoverable via `sangui settings` or editing the file and reloading.
 
 ```ini

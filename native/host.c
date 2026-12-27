@@ -710,7 +710,7 @@ static bool new_buffer(struct host *s, struct buffer *b, int w, int h) {
 }
 static void destroy(struct host *s) {
     if (!s) return;
-    if(s->menu)background_clear();
+    if(s->mode==1)background_clear();
     if(s->frame_callback)wl_callback_destroy(s->frame_callback);
     if (s->cr) cairo_destroy(s->cr);
     if(s->material_path)cairo_path_destroy(s->material_path);
@@ -1349,7 +1349,7 @@ void sangui_shm_cfg_open(void){cfg_load();}
 void sangui_shm_cfg_close(void){window_preview_shutdown();if(hover_image)cairo_surface_destroy(hover_image);hover_image=NULL;taskbar_clear();wallpaper_clear();icons_clear();cfg_close();}
 void sangui_shm_cfg_reload(void){icons_clear();cfg_load();taskbar_invalidate();config_revision++;}
 uint32_t sangui_shm_color(int32_t role){return cfg_color(role);}
-void sangui_shm_background(uint64_t h){struct host*s=host(h);image_background(s->cr,cfg_background(),s->width,s->height);}
+void sangui_shm_background(uint64_t h){struct host*s=host(h);char*path=cfg_background_path();image_background(s->cr,path,s->width,s->height);g_free(path);}
 
 static int language_width(void){
  static char measured[128];static int width;
@@ -1646,7 +1646,7 @@ void sangui_shm_settings(uint64_t h){
      if(active)ui_center(s->cr,"✓",548,y,24,36,16,1,accent);
    }
  }else if(s->settings_tab==2){
-   const char*b=cfg_background();char*name=g_path_get_basename(*b?b:"None");
+   char*name=cfg_bg_label(cfg_bg_index());
    const char*titles[]={"Menu background","Panel labels","Animations","App dock alignment","Quick run position","Panel padding","Widget gap","Window preview delay"};
    char pad[32],gap[32],delay[32];snprintf(delay,sizeof delay,"%d ms",cfg_preview_delay());snprintf(pad,sizeof pad,"%d px",cfg_padding());snprintf(gap,sizeof gap,"%d px",cfg_gap());
    const char*z[]={"Left","Center","Right"};const char*values[]={name,cfg_labels()?"Show text":"Icons only",cfg_motion()?"On":"Reduced motion",z[cfg_dock_zone()],cfg_runner_position()==RUNNER_BOTTOM?"Bottom":cfg_runner_position()==RUNNER_TOP?"Top":"Center",pad,gap,delay};

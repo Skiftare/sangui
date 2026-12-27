@@ -75,8 +75,10 @@ void cfg_load(void){
  language=g_key_file_has_key(key,"panel","language",NULL)?g_key_file_get_integer(key,"panel","language",NULL):1;
  labels=g_key_file_get_boolean(key,"panel","labels",NULL);motion=!g_key_file_has_key(key,"appearance","motion",NULL)||g_key_file_get_boolean(key,"appearance","motion",NULL);if(language<0||language>2)language=0;
  themes=g_ptr_array_new_with_free_func(g_free);for(int i=0;i<3;i++)g_ptr_array_add(themes,g_strdup(builtin[i]));collect(theme_dir,themes,".ini");
- backgrounds=g_ptr_array_new_with_free_func(g_free);g_ptr_array_add(backgrounds,g_strdup(""));
+ backgrounds=g_ptr_array_new_with_free_func(g_free);
+ const char*bg_presets[]={"","Wallpaper","Pulse","Pulse Angular"};for(int i=0;i<4;i++)g_ptr_array_add(backgrounds,g_strdup(bg_presets[i]));
  GDir*d=g_dir_open(bg_dir,0,NULL);if(d){const char*n;while(backgrounds->len<64&&(n=g_dir_read_name(d)))if(g_str_has_suffix(n,".png")||g_str_has_suffix(n,".jpg")||g_str_has_suffix(n,".jpeg")||g_str_has_suffix(n,".webp"))g_ptr_array_add(backgrounds,g_build_filename(bg_dir,n,NULL));g_dir_close(d);}
+ if(g_path_is_absolute(background)){bool found=false;for(guint i=0;i<backgrounds->len;i++)if(!strcmp(background,g_ptr_array_index(backgrounds,i)))found=true;if(!found)g_ptr_array_add(backgrounds,g_strdup(background));}
  wallpaper=g_key_file_get_string(key,"wallpaper","selected",NULL);if(!wallpaper||!*wallpaper){g_free(wallpaper);wallpaper=g_strdup("Pulse");}
  wallpapers=g_ptr_array_new_with_free_func(g_free);g_ptr_array_add(wallpapers,g_strdup("Pulse"));g_ptr_array_add(wallpapers,g_strdup("Pulse Angular"));
  char*wall_dir=g_build_filename(root,"wallpapers",NULL);GDir*wd=g_dir_open(wall_dir,0,NULL);
@@ -125,7 +127,23 @@ void cfg_cycle_lang(void){language=(language+1)%3;cfg_save();}
 const char*cfg_background(void){return background?background:"";}
 int cfg_bg_count(void){return backgrounds?(int)backgrounds->len:0;}
 const char*cfg_bg_at(int i){return backgrounds&&i>=0&&(guint)i<backgrounds->len?g_ptr_array_index(backgrounds,i):"";}
-void cfg_next_bg(void){int i=0;while(i<cfg_bg_count()&&strcmp(background,cfg_bg_at(i)))i++;i=(i+1)%cfg_bg_count();g_free(background);background=g_strdup(cfg_bg_at(i));cfg_save();}
+static char*builtin_wallpaper(const char*file_name);
+int cfg_bg_index(void){for(int i=0;i<cfg_bg_count();i++)if(!strcmp(cfg_background(),cfg_bg_at(i)))return i;return 0;}
+char*cfg_bg_label(int i){
+ const char*n=cfg_bg_at(i);if(!*n)return g_strdup("None");if(!strcmp(n,"Wallpaper"))return g_strdup("Follow wallpaper");
+ return g_path_is_absolute(n)?g_path_get_basename(n):g_strdup(n);
+}
+char*cfg_background_path(void){
+ const char*n=cfg_background();
+ if(!strcmp(n,"Wallpaper"))return cfg_wallpaper_path();
+ if(!strcmp(n,"Pulse"))return builtin_wallpaper("pulse.jpg");
+ if(!strcmp(n,"Pulse Angular"))return builtin_wallpaper("pulse-angular.jpg");
+ return g_path_is_absolute(n)&&g_file_test(n,G_FILE_TEST_IS_REGULAR)?g_strdup(n):NULL;
+}
+int cfg_set_background(int i){
+ if(i<0||i>=cfg_bg_count())return -1;g_free(background);background=g_strdup(cfg_bg_at(i));return cfg_save();
+}
+void cfg_next_bg(void){int n=cfg_bg_count();if(n)cfg_set_background((cfg_bg_index()+1)%n);}
 const char*cfg_plugin_label(int id){return id>=M_PLUGIN&&id<M_PLUGIN+np?plugins[id-M_PLUGIN].label:"";}
 const char*cfg_plugin_command(int id){return id>=M_PLUGIN&&id<M_PLUGIN+np?plugins[id-M_PLUGIN].command:NULL;}
 int cfg_plugin_count(void){return np;}

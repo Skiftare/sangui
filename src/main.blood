@@ -251,7 +251,8 @@ priv fn draw_menu(h: u64, mode: i32) -> i32 needs { ShmHost } {
     let ready = ShmHost.begin(h)
     if ready <= 0 { return ready }
     ShmHost.fill(h, ShmHost.color(0))
-    if mode!=2 && mode!=4 && mode!=6 && mode!=10 { ShmHost.background(h); ShmHost.header_rule(h) }
+    if mode==1 {ShmHost.background(h)}
+    if mode!=2 && mode!=4 && mode!=6 && mode!=10 {ShmHost.header_rule(h)}
     if mode == 3 { ShmHost.settings(h); if ShmHost.designer_active(h)!=0 {draw_designer(h)} }
     else if mode == 4 { ShmHost.tray_menu(h) }
     else if mode == 5 { ShmHost.screenshot_menu(h) }

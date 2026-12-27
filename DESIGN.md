@@ -7,7 +7,7 @@ Visual review of the actual 6104fe1 renderer versus the native Pulse implementat
 - Product: an everyday, keyboard-friendly Wayland shell whose panel and local launcher can be arranged by the owner.
 - Character: quiet, tactile, precise.
 - World: ink-dark desktop instruments, restrained warm coral.
-- Moment: installed application icons supply color; active/selected state carries the accent.
+- Moment: installed application icons supply color; focus is neutral and the accent stays with the brand and meaningful selection.
 - Signature: the three-tile Sangui drop identifies the launcher; its negative space remains legible at panel size. The project SVG uses coral, while native shell marks follow the selected theme accent.
 
 ## Findings and changes
@@ -22,7 +22,7 @@ Visual review of the actual 6104fe1 renderer versus the native Pulse implementat
 | Weak pointer affordance | Hover actually selects the grid item; click/Enter launches; right-click pins; stable hit-region movement doesn't repaint |
 | Constructor order printed separately from visual order | Actual ordered list, graphical three-zone preview, drag grip to reorder or move to a zone, switches and keyboard actions |
 | Same language block both shows and changes format | Compact passive EN/RU default; explicit format only in Language settings |
-| Tray actions had unsupported glyphs | Vector separators, check indicators, and separate visible/hidden icon groups with persistent arrangement |
+| Tray actions had unsupported glyphs | Vector separators, check indicators, and one compact tray with a fitted hidden-icon grid and persistent arrangement |
 | Hardcoded command/placeholder colors break Paper theme | Theme roles for all text and surfaces, derived selection/hover/on-accent colors |
 | 1x icon cache scaled by Cairo at 2x | Decode at physical scale; cache path lookup and bitmap size, bounded cache |
 | Static surface states | Short eased hover/selection transitions; fixed header accent; no continuous frame requests at idle; reduced-motion switch |
@@ -38,3 +38,8 @@ Preview is actual renderer output at 1x/2x, not a live compositor screenshot. Tr
 ## Surface material
 
 The user chose ordinary transparency instead of a decorative material. Soft uses a 96% opaque background with modest 10px popup corners, clear foreground contrast and no gloss or specular gradients. The panel remains flat by default. Opaque is an option, and explicit opacity overrides are available per surface. Alpha corners are respected by Wayland input and opaque regions. The rounded path is cached at its logical dimensions; no desktop content is captured for transparency.
+
+
+## Tray and dock refinements
+
+The dock uses equally spaced icon slots and a quiet, square neutral focus tile without a competing bright outline; only the real attention state adds a warm-colored mark. The tray uses the small-chevron convention documented in the [Plasma handbook](https://docs.kde.org/stable_kf6/en/plasma-desktop/plasma-desktop/panel.html), not copied implementation: 18px icons, 26px visible slots, and a 32px-cell overflow grid containing hidden apps only. Stable item tokens survive changes to the SNI snapshot during a drag.

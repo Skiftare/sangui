@@ -18,8 +18,9 @@ static guint object_id,owner_sub,watch_sub,item_sub;
 static bool watcher,changed,closing,previewing;
 static int count;
 static unsigned generation;
+static uint64_t item_token;
 static char host_name[100];
-struct item {char*service,*path,*icon,*status,*menu,*theme_path,*stable,*title; cairo_surface_t*pix; unsigned serial;bool item_is_menu;int preview_group;};
+struct item {char*service,*path,*icon,*status,*menu,*theme_path,*stable,*title; cairo_surface_t*pix; unsigned serial;uint64_t token;bool item_is_menu;int preview_group;};
 static struct item items[32];
 static const char xml[]="<node><interface name='org.kde.StatusNotifierWatcher'>"
  "<method name='RegisterStatusNotifierItem'><arg type='s' direction='in'/></method>"
@@ -83,7 +84,7 @@ static void add(const char*sender,const char*value){
  if(value[0]=='/'){s=g_strdup(sender);p=g_strdup(value);}
  else {const char*slash=strchr(value,'/');s=slash?g_strndup(value,slash-value):g_strdup(value);p=g_strdup(slash?slash:"/StatusNotifierItem");}
  if(!s||!g_dbus_is_name(s)||!g_variant_is_object_path(p)||find(s,p)>=0){g_free(s);g_free(p);return;}
- items[count]=(struct item){.service=s,.path=p,.status=g_strdup("Active")};int n=count++;refresh(n);char*id=identifier(&items[n]);item_signal("StatusNotifierItemRegistered",id);g_free(id);prop_signal();changed=true;
+ items[count]=(struct item){.service=s,.path=p,.status=g_strdup("Active"),.token=++item_token};int n=count++;refresh(n);char*id=identifier(&items[n]);item_signal("StatusNotifierItemRegistered",id);g_free(id);prop_signal();changed=true;
 }
 static GVariant*property(GDBusConnection*c,const char*sender,const char*obj,const char*iface,const char*name,GError**err,gpointer d){
  (void)c;(void)sender;(void)obj;(void)iface;(void)err;(void)d;
@@ -145,7 +146,7 @@ int tray_open(void){
  item_sub=g_dbus_connection_signal_subscribe(bus,NULL,ITEM,NULL,NULL,NULL,G_DBUS_SIGNAL_FLAGS_NONE,item_changed,NULL,NULL);
  connect_watcher();return 0;
 }
-int tray_events(void){if(!bus)return 0;for(int i=0;i<32&&g_main_context_pending(NULL);i++)g_main_context_iteration(NULL,FALSE);bool r=changed;changed=false;return r;}
+int tray_events(void){if(bus)for(int i=0;i<32&&g_main_context_pending(NULL);i++)g_main_context_iteration(NULL,FALSE);bool r=changed;changed=false;return r;}
 static int group_indices(int hidden,int out[32]){
  int n=0;for(int i=0;i<count;i++)if((!items[i].status||strcmp(items[i].status,"Passive"))&&(previewing?items[i].preview_group:cfg_tray_hidden(items[i].stable))==hidden){
    int rank=cfg_tray_rank(items[i].stable,hidden),j=n;
@@ -157,6 +158,8 @@ static int group_indices(int hidden,int out[32]){
 static int group_index(int hidden,int n){int ids[32],count=group_indices(hidden,ids);return n>=0&&n<count?ids[n]:-1;}
 int tray_group_count(int hidden){int ids[32];return group_indices(hidden,ids);}
 int tray_count(void){return tray_group_count(0);}
+uint64_t tray_token(int hidden,int index){int i=group_index(hidden,index);return i>=0?items[i].token:0;}
+int tray_token_index(int hidden,uint64_t token){int ids[32],n=group_indices(hidden,ids);for(int i=0;i<n;i++)if(token&&items[ids[i]].token==token)return i;return -1;}
 const char*tray_group_name(int hidden,int index){int i=group_index(hidden,index);return i>=0&&items[i].title?items[i].title:"Application";}
 int tray_move(int from_hidden,int from,int to_hidden,int to){
  int source=group_index(from_hidden,from);if(source<0||!items[source].stable)return -1;
@@ -252,7 +255,7 @@ void tray_menu_preview(void){
 
 void tray_overflow_preview(void){
  tray_close();previewing=true;
- const char*names[]={"Blender","Chromium","GIMP","Godot","FreeCAD","Htop"};
- const char*icons[]={"blender","chromium","gimp","godot","freecad","htop"};
- for(int i=0;i<6;i++){items[i].service=g_strdup("org.example.Preview");items[i].path=g_strdup_printf("/Preview/%d",i);items[i].title=g_strdup(names[i]);items[i].stable=g_strdup(names[i]);items[i].icon=g_strdup(icons[i]);items[i].status=g_strdup("Active");items[i].preview_group=i>=4;}count=6;
+ const char*names[]={"Blender","Chromium","GIMP","Mousepad","FreeCAD","Htop","Inkscape","KiCad","VLC","Audacity"};
+ const char*icons[]={"blender","chromium","gimp","org.xfce.mousepad","org.freecad.FreeCAD","htop","org.inkscape.Inkscape","kicad","vlc","audacity"};
+ for(int i=0;i<10;i++){items[i].token=++item_token;items[i].service=g_strdup("org.example.Preview");items[i].path=g_strdup_printf("/Preview/%d",i);items[i].title=g_strdup(names[i]);items[i].stable=g_strdup(names[i]);items[i].icon=g_strdup(icons[i]);items[i].status=g_strdup("Active");items[i].preview_group=i>=4;}count=10;
 }

@@ -13,6 +13,7 @@ with tempfile.TemporaryDirectory() as d:
         x=(1280-208)//2+84
         pixel=lambda dx,y: im.getpixel(((x+dx)*scale,y*scale))
         active=pixel(5,20);assert max(active)-min(active)<30,active
+        panel=pixel(5,2);assert all(8<=a-b<=24 for a,b in zip(active,panel)),(active,panel)
         assert pixel(20,37)==(245,242,247)
         assert pixel(62,37)==(180,184,203)
         # Only the explicitly urgent fixture carries the red badge.

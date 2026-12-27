@@ -53,3 +53,18 @@ pub fn hover_wait_ms(token:u64,started:bool,deadline:u64,now:u64) -> i32 {
     if token==0||started { return 1000 }
     if deadline<=now { 0 } else { std.num.min(1000u64,deadline-now).to_i32() }
 }
+
+pub const TRAY_CELL: i32 = 32
+pub const TRAY_PAD: i32 = 8
+
+@derive(Copy, Eq)
+pub struct TrayGrid { cols:i32, rows:i32, width:i32, height:i32 }
+
+pub fn fit_tray(count:i32, available:i32) -> TrayGrid {
+    let n=std.num.max(0,std.num.min(32,count))
+    let max_cols=std.num.max(1,std.num.min(4,(available-2*TRAY_PAD)/TRAY_CELL))
+    let cols=std.num.min(std.num.max(1,n),max_cols)
+    let rows=std.num.min(16,std.num.max(1,(n+cols-1)/cols))
+    let width=if n==0 { std.num.min(available,128) } else { cols*TRAY_CELL+2*TRAY_PAD }
+    TrayGrid { cols:cols, rows:rows, width:width, height:rows*TRAY_CELL+2*TRAY_PAD+if n>0 {18} else {0} }
+}

@@ -1,10 +1,13 @@
 #ifndef SANGUI_TRAY_H
 #define SANGUI_TRAY_H
 #include <cairo/cairo.h>
+#include <stdint.h>
 int tray_open(void);
 void tray_close(void);
 int tray_events(void);
 int tray_count(void);
+uint64_t tray_token(int hidden,int index);
+int tray_token_index(int hidden,uint64_t token);
 int tray_group_count(int hidden);
 int tray_move(int from_hidden,int from,int to_hidden,int to);
 const char*tray_group_name(int hidden,int index);

@@ -47,7 +47,7 @@ Stop any old panel first. Sangui uses a private, per-display control socket unde
 sangui toggle     # Start
 sangui runner     # app/command runner
 sangui settings   # panel designer, also available in Start
-sangui tray       # visible/hidden SNI groups
+sangui tray       # compact hidden SNI icons
 sangui reload     # read local config again
 sangui stop       # stop shell; no Quit widget
 ```
@@ -174,6 +174,8 @@ Reload, then enable `notes` in the constructor. The plugin identifier is the fil
 ./sangui --preview-panel 1920 2 panel-2x.png
 ./sangui --preview-surface start 2 start-2x.png
 ./sangui --preview-surface tray-overflow 1 tray.png
+./sangui --preview-tray-panel 2 tray-panel-2x.png
+python3 tests/tray_visual.py ./sangui
 python3 tests/preview.py ./sangui
 cc tests/taskbar_test.c native/{taskbar,config,icons}.c $(pkg-config --cflags --libs json-c gio-unix-2.0 cairo gdk-pixbuf-2.0) -o taskbar-test && ./taskbar-test
 cc tests/search_test.c native/search.c $(pkg-config --cflags --libs glib-2.0) -o search-test && ./search-test
@@ -310,3 +312,6 @@ python3 tests/wallpaper.py ./sangui
 ### Window hover previews
 
 Hover a task for 350 ms by default. Change the preview delay in Settings → Appearance or set `[taskbar] preview_delay=350` (100–1000 ms). Sangui requests a single window frame only if Hyprland advertises both [toplevel-export v2](https://github.com/hyprwm/hyprland-protocols/blob/main/protocols/hyprland-toplevel-export-v1.xml) and [full 64-bit toplevel mapping](https://github.com/hyprwm/hyprland-protocols/blob/main/protocols/hyprland-toplevel-mapping-v1.xml) with wlr-foreign-toplevel handles. The complete window address must match, not its truncated low bits. Capture uses a private, bounded shm buffer on a separate connection, with a 500 ms deadline. It does not record, save, send or continuously refresh screenshots. The scaled thumbnail is discarded on hover leave/click or target change. Unsupported protocol/format, timeout, or idle pinned launcher uses the clearly labeled title/icon tooltip instead. The preview popup has no keyboard focus or input region. Actual compositor capture and tooltip placement have not been live-tested in the development sandbox.
+
+
+The tray shows 18px icons in compact 26px panel slots. The chevron opens only hidden items in a fitted grid just above the button. Drag a visible icon to the chevron to hide it; drag a hidden icon onto the tray area of the panel to show it. In the hidden grid, arrow keys select, Enter activates and Space moves the selected item to the panel. Ordering and visibility persist by SNI identity. Cross-surface drag uses the Wayland implicit pointer grab and still needs live compositor verification.

@@ -15,8 +15,9 @@ int main(void){
  add(":1.23","/StatusNotifierItem");assert(count==1);
  add(NULL,"org.example.App/StatusNotifierItem");assert(count==2);
  items[0].stable=g_strdup("telegram");items[1].stable=g_strdup("discord");
+ uint64_t token=tray_token(0,0);assert(token&&tray_token_index(0,token)==0);
  assert(tray_move(0,0,1,0)==0 && tray_count()==1 && tray_group_count(1)==1);
- assert(!strcmp(items[group_index(1,0)].stable,"telegram"));
+ assert(!strcmp(items[group_index(1,0)].stable,"telegram"));assert(tray_token_index(1,token)==0&&tray_token_index(0,token)==-1);
  cfg_close();cfg_load();assert(tray_group_count(1)==1);
  assert(tray_move(1,0,0,0)==0 && tray_group_count(1)==0 && tray_count()==2);
  assert(!strcmp(items[group_index(0,0)].stable,"telegram"));

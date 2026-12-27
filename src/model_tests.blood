@@ -93,3 +93,11 @@ test "hover waits for a stable dwell and never polls continuously once started" 
     assert hover_wait_ms(1,false,350,350)==0
     assert hover_wait_ms(1,true,350,350)==1000
 }
+
+test "hidden tray fits only its icons into a bounded compact grid" {
+    assert fit_tray(0,1280)==TrayGrid {cols:1,rows:1,width:128,height:48}
+    assert fit_tray(2,1280)==TrayGrid {cols:2,rows:1,width:80,height:66}
+    assert fit_tray(6,1280)==TrayGrid {cols:4,rows:2,width:144,height:98}
+    assert fit_tray(32,1280).height==290
+    assert fit_tray(7,112).cols==3
+}

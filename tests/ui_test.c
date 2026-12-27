@@ -17,9 +17,9 @@ int main(void){
  assert(sangui_shm_begin(h)==1);sangui_shm_fill(h,cfg_color(C_BG));
  s->animating=true;s->animation_start=millis();sangui_shm_header_rule(h);rendered=s->drawing;assert(sangui_shm_present(h)==0);
  assert(((uint32_t*)rendered->pixels)[300]==first_pixel);
- s->module_count=1;s->module_id[0]=M_TRAY;s->module_x[0]=500;s->module_w[0]=34;
- assert(sangui_shm_popup_center(h,6)==515);
- s->module_x[0]=20;assert(sangui_shm_popup_center(h,6)==35);
+ s->module_count=1;s->module_id[0]=M_TRAY;s->module_x[0]=500;s->module_w[0]=26;
+ assert(sangui_shm_popup_center(h,6)==513);
+ s->module_x[0]=20;assert(sangui_shm_popup_center(h,6)==33);
  uint32_t a[16]={0},b[16]={0};
  struct buffer before={.pixels=a,.w=4,.h=4,.stride=16},after={.pixels=b,.w=4,.h=4,.stride=16};
  struct damage d=frame_damage(&before,&after);assert(d.w==0&&d.h==0);
@@ -48,7 +48,10 @@ int main(void){
  s->pointer_pressed=true;snprintf(s->hover_block,sizeof s->hover_block,"%s",s->task_hits[0].key);assert(!sangui_shm_hover_identity(h));s->pointer_pressed=false;
  assert(!sangui_shm_hover_identity(h));s->inside=false;assert(!sangui_shm_hover_identity(h));s->inside=true;
  assert(sangui_shm_hover_identity(h)!=token);sangui_shm_hover_cancel();taskbar_clear();ipc_close();
- sangui_shm_close(h);cfg_close();
+ tray_overflow_preview();s->height=40;s->module_count=1;s->module_id[0]=M_TRAY;s->module_x[0]=410;s->module_w[0]=(tray_count()+1)*TRAY_SLOT;s->px=420;s->py=20;s->task_hit_count=0;s->hover_block[0]=0;s->pointer_pressed=false;
+ token=sangui_shm_hover_identity(h);assert(token&&s->hover_tray==tray_token(0,0));assert(sangui_shm_hover_step(h,token)==1&&sangui_shm_hover_height()==42);assert(sangui_shm_popup_center(h,10)==423);
+ sangui_shm_hover_cancel();s->mode=6;s->width=144;s->height=98;s->tray_scroll[1]=0;assert(overflow_slot(s,8,8)==0&&overflow_slot(s,40,40)==5&&overflow_slot(s,16,75)==-1);
+ tray_close();sangui_shm_close(h);cfg_close();
  char*dir=g_build_filename(root,"sangui",NULL),*path=g_build_filename(dir,"config.ini",NULL);g_remove(path);g_rmdir(dir);g_rmdir(root);g_free(path);g_free(dir);g_free(root);
  puts("PASS: actual hover selects without click, stable-region motion stays idle, settings entry, bounded animation/reduced-motion");
 }

@@ -1,6 +1,11 @@
 namespace pulselock
 
 priv extern service LockHost {
+ fn profile_name(mut out:[u8])->i32 = "pulse_lock_profile_name"
+ fn profile_avatar()->i32 = "pulse_lock_profile_avatar"
+ fn profile_measure(h:u64,t:[u8],size:i32)->i32 = "pulse_lock_profile_measure"
+ fn profile_text(h:u64,t:[u8],x:i32,y:i32,w:i32,ht:i32,size:i32,c:u32) = "pulse_lock_profile_text"
+ fn profile_draw_avatar(h:u64,x:i32,y:i32,size:i32,fill:u32,ink:u32) = "pulse_lock_profile_draw_avatar"
  fn config_open() = "pulse_lock_config_open"
  fn config_close() = "pulse_lock_config_close"
  fn setting(i:i32)->i32 = "pulse_lock_setting"
@@ -46,8 +51,26 @@ priv fn refresh_palette() needs {LockHost} {
  LockHost.set_palette(colors)
 }
 priv fn safe_ink(c:u32,bg:u32)->u32 {if contrast(c,bg)>=4.5 {c} else if contrast(0xffffff,bg)>=4.5 {0xffffff} else {0x000000}}
+priv fn local_greeting()->str needs {LockHost} {
+ let buf=Vec.filled<u8>(128,0)
+ let n=LockHost.profile_name(mut buf.view_of_mut())
+ if n<=0||n>128 {return ""}
+ profile_greeting(std.text.from_utf8_lossy(buf.view_of()[0..n.to_u64()]))
+}
+priv fn draw_profile(h:u64,r:LockLayout,greeting:str,avatar:bool,text:u32,panel:u32,ink:u32) needs {LockHost} {
+ if r.profile_h<=0 {return}
+ let size=if r.w<220 {14}else{15}
+ let av=if avatar {std.num.min(32,std.num.min(r.profile_h-4,r.w/4))}else{0}
+ let gap=if av>0&&greeting!="" {10}else{0}
+ let tw=if greeting=="" {0}else{std.num.min(std.num.max(0,r.w-av-gap),LockHost.profile_measure(h,std.bytes.of_str(greeting),size))}
+ let x=r.x+(r.w-av-gap-tw)/2
+ if av>0 {LockHost.profile_draw_avatar(h,x,r.profile_y+(r.profile_h-av)/2,av,panel,ink)}
+ if tw>0 {LockHost.profile_text(h,std.bytes.of_str(greeting),x+av+gap,r.profile_y,tw,r.profile_h,size,text)}
+}
 priv fn draw(h:u64,clock:str,date:str,short_date:str,state:i32,count:i32,caps:bool,language:i32,elapsed:i32) needs {LockHost} {
- let r=lock_layout(LockHost.width(h),LockHost.height(h),LockHost.setting(2),LockHost.setting(0)!=0,LockHost.setting(1)!=0)
+ let greeting=local_greeting()
+ let avatar=LockHost.profile_avatar()!=0
+ let r=lock_layout_profile(LockHost.width(h),LockHost.height(h),LockHost.setting(2),LockHost.setting(0)!=0,LockHost.setting(1)!=0,greeting!=""||avatar)
  let photo=LockHost.background(h)!=0
  let bg=LockHost.color(0)
  let panel=LockHost.color(1)
@@ -60,6 +83,7 @@ priv fn draw(h:u64,clock:str,date:str,short_date:str,state:i32,count:i32,caps:bo
  let error=if contrast(0xf48fa4,panel)>=4.5 {0xf48fa4u32}else{0xa64157u32}
  if r.clock_h>0 {LockHost.text(h,std.bytes.of_str(clock),r.x,r.clock_y,r.w,r.clock_h,r.clock_size,0,text,0)}
  if r.date_h>0 {LockHost.text(h,std.bytes.of_str(if r.w<220 {short_date}else{date}),r.x,r.date_y,r.w,r.date_h,15,0,muted,0)}
+ draw_profile(h,r,greeting,avatar,text,panel,ink)
  let offset=if state==3 {shake_offset(elapsed,LockHost.setting(7))}else{0}
  LockHost.field(h,r.x+offset,r.field_y,r.w,r.field_h,panel,if state==3{error}else{edge},ink,count)
  if count==0 {LockHost.text(h,std.bytes.of_str(if state==2{"Checking…"}else{"Password"}),r.x+offset+16,r.field_y,std.num.max(0,r.w-90),r.field_h,14,0,placeholder,1)}

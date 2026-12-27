@@ -13,6 +13,7 @@
 #include "../../native/wallpaper.h"
 
 #include "paint.h"
+#include "profile.h"
 static char *wall;
 static int conf[10]; // indices 0..7 visual settings; 9 keyboard layout
 static int clamp(int x,int a,int b){return x<a?a:x>b?b:x;}
@@ -21,9 +22,9 @@ void pulse_lock_config_open(void){
  conf[0]=cfg_lock_setting(0);conf[1]=cfg_lock_setting(1);conf[2]=cfg_lock_setting(2);conf[3]=!cfg_lock_setting(3);
  conf[4]=cfg_lock_setting(4);conf[5]=cfg_lock_setting(5);conf[6]=cfg_motion()&&cfg_lock_setting(6);conf[7]=conf[6]?cfg_lock_setting(7):0;
  conf[9]=cfg_lock_setting(9);
- wall=cfg_wallpaper_path();
+ wall=cfg_wallpaper_path();pulse_lock_profile_open();
 }
-void pulse_lock_config_close(void){g_clear_pointer(&wall,g_free);wallpaper_clear();cfg_close();}
+void pulse_lock_config_close(void){pulse_lock_profile_close();g_clear_pointer(&wall,g_free);wallpaper_clear();cfg_close();}
 int pulse_lock_setting(int i){return i>=0&&i<10?conf[i]:0;}
 uint32_t pulse_lock_color(int i){return i>=0&&i<10?cfg_color(i):0;}
 int pulse_lock_samples(uint32_t *p,uint64_t n){return cfg_auto_palette()?wallpaper_samples(wall,p,n):0;}

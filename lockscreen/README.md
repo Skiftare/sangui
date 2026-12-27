@@ -34,6 +34,21 @@ keyboard_layout=english
 
 `alignment`: center, left, right. `background`: wallpaper, solid. `dim`: 58–90% (minimum preserves readable white clock/status even on white wallpaper). `blur`: 0–16 logical px, approximate CPU blur. `duration`: 120–160ms. Reduced motion is immediate. `keyboard_layout`: `english` (default) or `last`. English mode selects an actual English-named group from the compositor's keymap, preserving the current English variant if already active. With no English group, it uses the actual current group instead. Last preserves the compositor's first authoritative focused keyboard group at lock; it is not saved across sessions. Initial selection waits for the focused keyboard modifier snapshot, which may arrive after the compositor confirms the secure cover. The field displays `EN`/`RU` based on the effective XKB group; other groups are honestly shown as `L1`, `L2`, etc. and unavailable state as `—`. Ctrl+Space cycles real local groups if the compositor delivers that chord; compositor group changes also update the indicator. None of these operations changes the compositor's global layout or reinterprets already-entered password bytes. The field waits for its updated indicator to be rendered before accepting keystrokes with the new group. The authentication rejection moves the field by at most 4 logical px then settles; no animation frame callbacks while idle or on reduced motion. The opaque background is always presented; never fade the desktop in or out. Clock/date redraw at minute boundaries, not at frame rate.
 
+## Optional local profile
+
+The shared local profile is off on the lock screen by default. To show a nickname and/or avatar, the matching settings are:
+
+```ini
+[profile]
+display_name=Jake
+avatar_path=/absolute/path/to/avatar.png
+lock_greeting=true
+```
+
+The greeting switch gates both fields. `Welcome, Jake!` is just display text; authentication still uses the actual local account and administrator-controlled PAM policy. No username or avatar is discovered automatically. Empty or invalid names are not displayed, and a configured but invalid avatar gets a neutral icon. An empty profile has no extra row. Disable `lock_greeting` to hide the whole profile before the next lock.
+
+The nickname is bounded to 128 UTF-8 bytes / 64 codepoints without control or format characters. Avatars are explicit absolute local PNG/JPEG regular files, at most 8 MiB and 2048×2048 pixels. Symlinks, nonregular files, relative paths, other image types, corrupt and oversized images are rejected. The decoder uses a small static cached image; it reads no network resource or desktop pixels and writes no profile/configuration file. The lock screen reads the shared config at invocation, as it does for the other appearance settings.
+
 ## Secure lock (experimental)
 
 For Arch Linux and CachyOS, the repository supplies a small package that owns the dedicated PAM policy. Run these from the repository root as the **normal user**, not with sudo:
@@ -69,6 +84,7 @@ A native unlock request requires confirmed compositor lock plus the current work
 blood check
 blood test
 python3 tests/preview.py ../sangui-lock
+python3 tests/profile.py ../sangui-lock
 python3 tests/lifecycle.py ../sangui-lock
 python3 tests/packaging.py
 python3 tests/auth_probe.py "$(command -v blood)"

@@ -1,8 +1,11 @@
 namespace pulselock
 
 @derive(Copy)
-priv struct LockLayout {x:i32,w:i32,clock_y:i32,clock_h:i32,clock_size:i32,date_y:i32,date_h:i32,field_y:i32,status_y:i32,field_h:i32}
+priv struct LockLayout {x:i32,w:i32,clock_y:i32,clock_h:i32,clock_size:i32,date_y:i32,date_h:i32,field_y:i32,status_y:i32,field_h:i32,profile_y:i32,profile_h:i32}
 priv fn lock_layout(w:i32,h:i32,align:i32,clock:bool,date:bool) -> LockLayout {
+    lock_layout_profile(w,h,align,clock,date,false)
+}
+priv fn lock_layout_profile(w:i32,h:i32,align:i32,clock:bool,date:bool,profile:bool) -> LockLayout {
     let pad = std.num.min(64,std.num.max(12,w/20))
     let width=std.num.max(1,std.num.min(320,w-pad*2))
     let x=if align==1 {pad} else if align==2 {w-pad-width} else {(w-width)/2}
@@ -12,10 +15,16 @@ priv fn lock_layout(w:i32,h:i32,align:i32,clock:bool,date:bool) -> LockLayout {
     let gap=if clock||date {std.num.min(32,std.num.max(8,h/12))} else {0}
     let field_h=std.num.min(48,std.num.max(22,h/5))
     let status_h=20
-    let total=ch+dh+gap+field_h+12+status_h
-    let top=std.num.max(0,(h-total)/2)
-    let field=top+ch+dh+gap
-    LockLayout{x:x,w:width,clock_y:top,clock_h:ch,clock_size:size,date_y:top+ch,date_h:dh,field_y:field,status_y:field+field_h+12,field_h:field_h}
+    let base=ch+dh+gap+field_h+12+status_h
+    let pg=if profile {std.num.min(12,std.num.max(4,h/30))}else{0}
+    let desired=std.num.min(40,std.num.max(22,h/7))
+    let available=std.num.max(0,h-base-pg)
+    let ph=if profile&&available>=20 {std.num.min(desired,available)}else{0}
+    let extra=if ph>0 {ph+pg}else{0}
+    let top=std.num.max(0,(h-base-extra)/2)
+    let py=top+ch+dh+gap
+    let field=py+extra
+    LockLayout{x:x,w:width,clock_y:top,clock_h:ch,clock_size:size,date_y:top+ch,date_h:dh,field_y:field,status_y:field+field_h+12,field_h:field_h,profile_y:py,profile_h:ph}
 }
 priv fn can_unlock(locked:bool,pam_ok:bool,pending:bool)->bool {locked&&pam_ok&&pending}
 priv fn transition_ms(motion:bool)->i32 {if motion {140} else {0}}
@@ -32,4 +41,9 @@ priv fn keyboard_group_label(code:i32)->str {
     if code==2 {return "RU"}
     if code>=10&&code<1009 {let n=code-9;return "L${n}"}
     "—"
+}
+
+priv fn profile_greeting(name:str)->str {
+    if name=="" {return ""}
+    "Welcome, ${name}!"
 }

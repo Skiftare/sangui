@@ -51,3 +51,21 @@ test "keyboard indicator never invents English for unknown layouts" {
     assert keyboard_group_label(10)=="L1"
     assert keyboard_group_label(11)=="L2"
 }
+
+test "profile row is optional and fits narrow lock screens" {
+    let normal=lock_layout(1920,1080,0,true,true)
+    let hidden=lock_layout_profile(1920,1080,0,true,true,false)
+    assert hidden.field_y==normal.field_y
+    assert hidden.profile_h==0
+    let shown=lock_layout_profile(1920,1080,0,true,true,true)
+    assert shown.profile_h==40
+    assert shown.profile_y>=shown.date_y+shown.date_h
+    assert shown.profile_y+shown.profile_h<shown.field_y
+    let tiny=lock_layout_profile(120,180,0,true,true,true)
+    assert tiny.status_y+20<=180
+    assert tiny.profile_h==0||tiny.profile_y+tiny.profile_h<tiny.field_y
+}
+test "greeting never invents account names" {
+    assert profile_greeting("")==""
+    assert profile_greeting("Jake")=="Welcome, Jake!"
+}

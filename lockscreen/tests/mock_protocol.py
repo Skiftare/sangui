@@ -82,6 +82,7 @@ def fixture(root,blood):
     package=root/'lockscreen';package.mkdir();shutil.copytree(P/'src',package/'src');shutil.copytree(P/'native',package/'native');(package/'tests').mkdir();shutil.copy(P/'tests/mock_auth.c',package/'tests/mock_auth.c')
     (root/'native').mkdir()
     for name in ['config.c','config.h','wallpaper.c','wallpaper.h']:shutil.copy(P.parent/'native'/name,root/'native'/name)
+    for include in (P.parent/'native').glob('*.inc'):shutil.copy(include,root/'native'/include.name)
     (package/'package.blood').write_text((P/'package.blood').read_text().replace('"native/auth.c"','"tests/mock_auth.c"').replace(', "pam"',''))
     exe=package/'test-lock';subprocess.run([blood,'build','--release','-o',exe],cwd=package,check=True);return exe
 

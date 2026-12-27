@@ -11,21 +11,37 @@ def result(id, **fields): send({'id':id,'result':fields})
 def update(kind, **fields): send({'method':'session/update','params':{'sessionId':'fixture-id','update':{'sessionUpdate':kind,**fields}}})
 
 pending = None
+
+def options(current='local/model-0'):
+    # OpenCode ACP v1 exposes configOptions with provider/model identifiers.
+    return [{'id':'model','name':'Model','type':'select','category':'model','currentValue':current,'options':[{'group':'local','name':'Local','options':[{'value':f'local/model-{i}','name':f'Local / Fixture model {i}'} for i in range(700)]}]}]
+
 for line in sys.stdin:
     m=json.loads(line); method=m.get('method'); id=m.get('id')
     if method=='initialize':
         assert m['params']['clientCapabilities']=={}
         if mode=='malformed': os.write(1,b'not json\n'); break
         if mode=='eof': break
-        if mode=='oversize': os.write(1,b'x'*(256*1024+1)); break
+        if mode=='oversize': os.write(1,b'x'*(2*1024*1024+1)); break
         caps={} if mode=='unsupported' else {'loadSession':True,'sessionCapabilities':{'list':{},'resume':{}}}
         result(id,protocolVersion=1 if mode!='version' else 2,agentCapabilities=caps)
     elif method=='session/new':
         assert m['params']['mcpServers']==[] and os.path.isabs(m['params']['cwd'])
-        result(id,sessionId='fixture-id')
-    elif method=='session/list': result(id,sessions=[{'sessionId':'fixture-id','cwd':os.getcwd()}])
+        if mode=='error':
+            send({'id':id,'error':{'code':-32602,'message':'Invalid cwd /private/secret/path token=fixture-secret','data':{'directory':'/private/secret/path'}}})
+        elif mode=='large': result(id,sessionId='fixture-id',configOptions=options())
+        else: result(id,sessionId='fixture-id')
+    elif method=='session/list':
+        assert m['params']['cwd']==os.getcwd()
+        if mode=='large': result(id,sessions=[{'sessionId':'fixture-id','cwd':os.getcwd(),'title':'Fixture title'}]+[{'sessionId':f'ses_{i}','cwd':os.getcwd(),'title':'Session '+str(i)+' '+('long title '*30)} for i in range(99)],nextCursor='opaque-cursor')
+        else: result(id,sessions=[{'sessionId':'fixture-id','cwd':os.getcwd(),'title':'Fixture session'}])
     elif method=='session/load':
-        assert m['params']['sessionId']=='fixture-id'; result(id)
+        assert m['params']['sessionId']=='fixture-id' and m['params']['cwd']==os.getcwd() and m['params']['mcpServers']==[]
+        if mode=='large': result(id,configOptions=options())
+        else: result(id)
+    elif method=='session/set_config_option':
+        assert mode=='large' and m['params']=={'sessionId':'fixture-id','configId':'model','value':'local/model-699'}
+        result(id,configOptions=options('local/model-699'))
     elif method=='session/prompt':
         assert m['params']['sessionId']=='fixture-id' and m['params']['prompt'][0]['text']=='say "hello"\n$HOME'
         pending=id

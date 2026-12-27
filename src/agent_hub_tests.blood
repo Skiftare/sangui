@@ -20,3 +20,16 @@ test "agent wait uses actual request deadlines and approval requires rendered cu
     s.revision=1;assert !agent_permission_rendered(f,s);f.permission_revision=1;assert agent_permission_rendered(f,s)
     f.permission_visible=false;assert !agent_permission_rendered(f,s)
 }
+
+test "ACP error details use fixed safe category and operation" {
+    assert agent_error_message("-32602",ACP_SESSION,"nonsense token") == "Session (-32602): Invalid parameters. Check project directory or session compatibility."
+    assert agent_error_message("-32000",ACP_INIT,"secret") == "Connect (-32000): Authentication required. Sign in using the agent terminal."
+    assert !agent_error_message("\"secret\"",ACP_PROMPT,"secret").contains("secret")
+    assert !agent_permission_safe("hello\u{202e}world")
+}
+
+test "model filter matches advertised IDs and names without invented values" {
+    let s=agent_state();s.model_values=["local/one","provider/two"];s.model_names=["Local / One","Provider / Fast"]
+    let matches=ah_model_matches(s,"FAST");assert matches.len()==1&&matches[0]==1
+    let empty=ah_model_matches(s,"missing");assert empty.len()==0
+}

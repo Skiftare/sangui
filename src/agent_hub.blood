@@ -9,6 +9,13 @@ priv extern service AcpPipe {
     fn bookmark_save(preset:i32,sid:[u8])->i32 = "sangui_shm_acp_bookmark_save"
     fn bookmark_load(preset:i32,mut out:[u8])->i32 = "sangui_shm_acp_bookmark_load"
     fn bookmark_clear()->i32 = "sangui_shm_acp_bookmark_clear"
+    fn has(h:u64,path:[u8])->i32 = "sangui_shm_acp_has"
+    fn cwd(path:[u8],mut result:[u8])->i32 = "sangui_shm_acp_cwd"
+    fn profile_selected()->i32 = "sangui_shm_acp_profile_selected"
+    fn profile_load(i:i32,field:i32,mut out:[u8])->i32 = "sangui_shm_acp_profile_load"
+    fn profile_save(i:i32,cwd:[u8],argv:[u8])->i32 = "sangui_shm_acp_profile_save"
+    fn profile_choose(i:i32)->i32 = "sangui_shm_acp_profile_choose"
+    fn profile_side(side:i32)->i32 = "sangui_shm_acp_profile_side"
     fn get(h:u64,path:[u8],mut result:[u8])->i32 = "sangui_shm_acp_get"
 }
 priv const ACP_IDLE:i32=0
@@ -19,6 +26,7 @@ priv const ACP_PROMPT:i32=4
 priv const ACP_CANCEL:i32=5
 priv const ACP_LIST:i32=6
 priv const ACP_ERROR:i32=7
+priv const ACP_CONFIG:i32=8
 
 priv struct AgentPreset { name:str, executable:str, argument:str, terminal:str }
 priv fn agent_presets()->Vec<AgentPreset> {
@@ -29,17 +37,22 @@ priv fn agent_presets()->Vec<AgentPreset> {
      AgentPreset{name:"Claude (adapter)",executable:"claude-agent-acp",argument:"",terminal:"claude"},
      AgentPreset{name:"Gemini CLI",executable:"gemini",argument:"--experimental-acp",terminal:"gemini"},
      AgentPreset{name:"Copilot CLI",executable:"copilot",argument:"--acp",terminal:"copilot"},
-     AgentPreset{name:"Custom ACP",executable:"",argument:"",terminal:""}]
+     AgentPreset{name:"Custom ACP 1",executable:"",argument:"",terminal:""},
+     AgentPreset{name:"Custom ACP 2",executable:"",argument:"",terminal:""},
+     AgentPreset{name:"Custom ACP 3",executable:"",argument:"",terminal:""},
+     AgentPreset{name:"Custom ACP 4",executable:"",argument:"",terminal:""},
+     AgentPreset{name:"Custom ACP 5",executable:"",argument:"",terminal:""}]
 }
 priv struct AgentState {
     phase:i32, next_id:i32, pending_id:i32, session:str,
     can_list:bool, can_load:bool, can_resume:bool,
     status:str, reply:str, tool:str, permission_id:str, permission_allow:str,
     permission_deny:str, permission_detail:str, deadline:u64,
-    sessions:Vec<str>,revision:u64
+    sessions:Vec<str>,session_titles:Vec<str>,session_cwds:Vec<str>,next_cursor:str,
+    model_id:str,model_current:str,model_values:Vec<str>,model_names:Vec<str>,model_legacy:bool,pending_model:str,session_title:str,revision:u64
 }
 priv fn agent_state()->AgentState {
-    AgentState{phase:ACP_IDLE,next_id:1,pending_id:0,session:"",can_list:false,can_load:false,can_resume:false,status:"Not connected",reply:"",tool:"",permission_id:"",permission_allow:"",permission_deny:"",permission_detail:"",deadline:0,sessions:[],revision:0}
+    AgentState{phase:ACP_IDLE,next_id:1,pending_id:0,session:"",can_list:false,can_load:false,can_resume:false,status:"Not connected",reply:"",tool:"",permission_id:"",permission_allow:"",permission_deny:"",permission_detail:"",deadline:0,sessions:[],session_titles:[],session_cwds:[],next_cursor:"",model_id:"",model_current:"",model_values:[],model_names:[],model_legacy:false,pending_model:"",session_title:"",revision:0}
 }
 priv fn agent_quote(s:str)->str {std.json.encode(s)}
 priv fn agent_request(id:i32,method:str,params:str)->str {
@@ -80,13 +93,14 @@ priv fn agent_unquote(raw:str)->str {
     match agent_decode_string(raw) { .Some(value) => value, .None => "" }
 }
 priv fn agent_string(h:u64,path:str)->str needs {AcpPipe} {agent_unquote(agent_raw(h,path))}
+priv fn agent_has(h:u64,path:str)->bool needs {AcpPipe} {AcpPipe.has(h,std.bytes.of_str(path))==1}
 priv fn agent_send(h:u64,msg:str)->bool needs {AcpPipe} {AcpPipe.send(h,std.bytes.of_str(msg))==0}
 priv fn agent_fail(move s:AgentState,msg:str)->AgentState {
     s.revision=s.revision+1;s.phase=ACP_ERROR;s.status=msg.clone();s.permission_id="";s.permission_detail="";s.permission_allow="";s.permission_deny="";s.deadline=0;s
 }
 priv fn agent_call(h:u64,move s:AgentState,method:str,params:str,phase:i32,now:u64)->AgentState needs {AcpPipe} {
     if !agent_send(h,agent_request(s.next_id,method,params)) {return agent_fail(move s,"Could not send ACP message")}
-    s.pending_id=s.next_id;s.next_id=s.next_id+1;s.phase=phase;s.deadline=if phase==ACP_PROMPT {0u64} else {now+15000};s
+    s.pending_id=s.next_id;s.next_id=s.next_id+1;s.phase=phase;s.deadline=if phase==ACP_PROMPT {0u64} else if phase==ACP_INIT {now+15000} else {now+45000};s
 }
 priv fn agent_initialize(h:u64,now:u64)->AgentState needs {AcpPipe} {
     let s=agent_state();s.status="Connecting to installed agent…"
@@ -96,16 +110,81 @@ priv fn agent_open_session(h:u64,move s:AgentState,cwd:str,session:str,now:u64)-
     if s.phase!=ACP_READY {return s}
     let method=if session=="" {"session/new"} else if s.can_load {"session/load"} else if s.can_resume {"session/resume"} else {""}
     if method=="" {return s}
-    s.reply="";s.session=session.clone();s.status="Opening session…"
+    s.reply="";s.session=session.clone();s.session_title="";s.model_id="";s.model_current="";s.model_values=[];s.model_names=[];s.model_legacy=false;s.status="Opening session…"
     let params=agent_session_params(cwd,s.session.clone());agent_call(h,move s,method,params,ACP_SESSION,now)
 }
 priv fn agent_list(h:u64,move s:AgentState,cwd:str,now:u64)->AgentState needs {AcpPipe} {
     if s.phase!=ACP_READY||!s.can_list {return s}
-    s.status="Listing sessions…";agent_call(h,move s,"session/list","{\"cwd\":${agent_quote(cwd)}}",ACP_LIST,now)
+    s.status="Listing sessions…";s.next_cursor="";s.sessions=[];s.session_titles=[];s.session_cwds=[];agent_call(h,move s,"session/list","{\"cwd\":${agent_quote(cwd)}}",ACP_LIST,now)
+}
+priv fn agent_list_more(h:u64,move s:AgentState,cwd:str,now:u64)->AgentState needs {AcpPipe} {
+    if s.phase!=ACP_READY||!s.can_list||s.next_cursor=="" {return s}
+    let params="{\"cwd\":${agent_quote(cwd)},\"cursor\":${agent_quote(s.next_cursor)}}"
+    s.status="Listing more sessions…";agent_call(h,move s,"session/list",params,ACP_LIST,now)
+}
+priv fn agent_model_select(h:u64,move s:AgentState,i:i32,now:u64)->AgentState needs {AcpPipe} {
+    if s.phase!=ACP_READY||s.session==""||i<0||i.to_u64()>=s.model_values.len()||s.model_id=="" {return s}
+    let value=s.model_values[i.to_u64()].clone()
+    let method=if s.model_legacy {"session/set_model"} else {"session/set_config_option"}
+    let params=if s.model_legacy {"{\"sessionId\":${agent_quote(s.session)},\"modelId\":${agent_quote(value)}}"} else {"{\"sessionId\":${agent_quote(s.session)},\"configId\":${agent_quote(s.model_id)},\"value\":${agent_quote(value)}}"}
+    s.pending_model=value.clone();s.status="Changing model…";agent_call(h,move s,method,params,ACP_CONFIG,now)
+}
+priv fn agent_model_add(h:u64,mut s:AgentState,path:str,legacy:bool) needs {AcpPipe} {
+    let v=agent_string(h,"${path}/${if legacy {"modelId"} else {"value"}}")
+    let n=agent_string(h,"${path}/name")
+    if v!=""&&v.len()<=255&&s.model_values.len()<1024 {s.model_values.push(v.clone());s.model_names.push(if n!="" {n} else {v})}
+}
+priv fn agent_models(h:u64,mut s:AgentState,prefix:str) needs {AcpPipe} {
+    if agent_has(h,"${prefix}/configOptions") {
+        s.model_id="";s.model_current="";s.model_values=[];s.model_names=[];s.model_legacy=false
+        let i=0i32
+        while i<32 {
+            let p="${prefix}/configOptions/${i}"
+            if !agent_has(h,p) {break}
+            if (agent_string(h,"${p}/category")=="model"||agent_string(h,"${p}/id")=="model")&&agent_string(h,"${p}/type")=="select" {
+                s.model_id=agent_string(h,"${p}/id");s.model_current=agent_string(h,"${p}/currentValue")
+                let a=0i32
+                while a<1024&&s.model_values.len()<1024 {
+                    let item="${p}/options/${a}"
+                    if !agent_has(h,item) {break}
+                    if agent_has(h,"${item}/group") {
+                        let b=0i32
+                        while b<1024&&s.model_values.len()<1024 {
+                            let sub="${item}/options/${b}";if !agent_has(h,sub) {break};agent_model_add(h,mut s,sub,false);b=b+1
+                        }
+                    } else {agent_model_add(h,mut s,item,false)}
+                    a=a+1
+                }
+                return
+            }
+            i=i+1
+        }
+    } else if agent_has(h,"${prefix}/models/availableModels") {
+        s.model_id="model";s.model_legacy=true;s.model_current=agent_string(h,"${prefix}/models/currentModelId");s.model_values=[];s.model_names=[]
+        let i=0i32
+        while i<1024 {let p="${prefix}/models/availableModels/${i}";if !agent_has(h,p) {break};agent_model_add(h,mut s,p,true);i=i+1}
+    }
+}
+priv fn agent_error_message(code:str,phase:i32,kind:str)->str {
+    let operation=if phase==ACP_INIT {"Connect"} else if phase==ACP_SESSION {"Session"} else if phase==ACP_LIST {"List"} else if phase==ACP_CONFIG {"Model"} else {"Prompt"}
+    // Never echo arbitrary agent messages or error.data: either may hold secrets.
+    let reason=if code=="-32000" {"Authentication required. Sign in using the agent terminal."}
+        else if code=="-32602" {"Invalid parameters. Check project directory or session compatibility."}
+        else if code=="-32601" {"Method unsupported by this installed agent version."}
+        else if code=="-32603" {"Internal agent error. Check agent version and project configuration."}
+        else if code=="-32700" {"Agent could not parse request."}
+        else if code=="-32600" {"Agent rejected JSON-RPC request."}
+        else if code=="-32002" {"Agent resource not found. Refresh sessions or check configuration."}
+        else if code=="-32800" {"Agent cancelled the request."}
+        else if kind=="ProviderAuthError" {"Provider authentication required."}
+        else if kind=="ProviderModelNotFoundError" {"Configured model unavailable."}
+        else {"Agent rejected request. Check local agent setup."}
+    let safe=try {"${std.json.decode<i32>(code)?}"} catch {std.json.Bad{..}=>"unknown"}
+    "${operation} (${safe}): ${reason}"
 }
 priv fn agent_submit(h:u64,move s:AgentState,prompt:str,now:u64)->AgentState needs {AcpPipe} {
     if s.phase!=ACP_READY||s.session==""||prompt==""||prompt.len()>8192 {return s}
-    s.reply="";s.tool="";s.status="Waiting for reply…"
+    s.reply=agent_append(s.reply,"\n\nYou\n${prompt}\n\nAgent\n");s.tool="";s.status="Waiting for reply…"
     let params=agent_prompt_params(s.session.clone(),prompt);agent_call(h,move s,"session/prompt",params,ACP_PROMPT,now)
 }
 priv fn agent_permission(h:u64,move s:AgentState,allow:bool)->AgentState needs {AcpPipe} {
@@ -126,6 +205,9 @@ priv fn agent_append(a:str,b:str)->str {
     let result="${a}${b}"
     if result.len()>32768 {result[result.floor_char_boundary(result.len()-32768)..result.len()].clone()} else {result}
 }
+priv fn agent_permission_safe(t:str)->bool {
+    let i=0u64;while i<t.len(){let c=utf_code(t,i);if c<32&&c!=10||c==127||c>=0x202a&&c<=0x202e||c>=0x2066&&c<=0x2069||c==0x200e||c==0x200f {return false};i=utf_next(t,i)};true
+}
 priv fn agent_receive(h:u64,move s:AgentState)->AgentState needs {AcpPipe} {
     s.revision=s.revision+1
     let method=agent_string(h,"method")
@@ -145,7 +227,7 @@ priv fn agent_receive(h:u64,move s:AgentState)->AgentState needs {AcpPipe} {
                 let kind=agent_string(h,"params/options/${i}/kind")
                 let option=agent_raw(h,"params/options/${i}/optionId")
                 if kind=="" {break}
-                if kind=="allow_once"&&agent_unquote(option)!=""&&s.permission_allow==""&&(detail.starts_with("{")||detail.starts_with("["))&&title!=""&&s.permission_detail.len()<=240 {s.permission_allow=option.clone()}
+                if kind=="allow_once"&&agent_unquote(option)!=""&&s.permission_allow==""&&(detail.starts_with("{")||detail.starts_with("["))&&title!=""&&s.permission_detail.len()<=240&&agent_permission_safe(s.permission_detail) {s.permission_allow=option.clone()}
                 if kind=="reject_once"&&agent_unquote(option)!=""&&s.permission_deny=="" {s.permission_deny=option.clone()}
                 i=i+1
             }
@@ -153,9 +235,11 @@ priv fn agent_receive(h:u64,move s:AgentState)->AgentState needs {AcpPipe} {
         }
         if method=="session/update"&&id==""&&agent_string(h,"params/sessionId")==s.session {
             let kind=agent_string(h,"params/update/sessionUpdate")
-            if kind=="agent_message_chunk"&&agent_string(h,"params/update/content/type")=="text" {
+            if (kind=="agent_message_chunk"||kind=="user_message_chunk"&&s.phase==ACP_SESSION)&&agent_string(h,"params/update/content/type")=="text" {
                 s.reply=agent_append(s.reply,agent_string(h,"params/update/content/text"))
             }
+            if kind=="config_option_update" {agent_models(h,mut s,"params/update")}
+            if kind=="session_info_update" {let title=agent_string(h,"params/update/title");if title!="" {s.session_title=title}}
             if kind=="tool_call"||kind=="tool_call_update" {
                 let title=agent_string(h,"params/update/title")
                 let state=agent_string(h,"params/update/status")
@@ -168,8 +252,13 @@ priv fn agent_receive(h:u64,move s:AgentState)->AgentState needs {AcpPipe} {
     }
     if id!="${s.pending_id}"||s.pending_id==0 {return agent_fail(move s,"Unexpected ACP response")}
     s.pending_id=0;s.deadline=0
-    if agent_raw(h,"error")!="" {if s.phase==ACP_INIT {return agent_fail(move s,"Agent initialization failed; check local configuration")};if s.phase==ACP_SESSION {s.session=""};s=agent_permission(h,move s,false);s.phase=ACP_READY;s.status="Agent rejected request (check local login/config)";return s}
-    if agent_raw(h,"result")=="" {return agent_fail(move s,"Missing ACP response result")}
+    if agent_has(h,"error") {
+        let message=agent_error_message(agent_raw(h,"error/code"),s.phase,agent_string(h,"error/data/errorName"))
+        if s.phase==ACP_INIT {return agent_fail(move s,message)}
+        if s.phase==ACP_SESSION {s.session="";s.model_id=""}
+        s=agent_permission(h,move s,false);s.phase=ACP_READY;s.status=message;return s
+    }
+    if !agent_has(h,"result") {return agent_fail(move s,"Missing ACP response result")}
     if s.phase==ACP_INIT {
         if agent_raw(h,"result/protocolVersion")!="1" {return agent_fail(move s,"Agent does not support ACP v1")}
         s.can_load=agent_raw(h,"result/agentCapabilities/loadSession")=="true"
@@ -180,16 +269,18 @@ priv fn agent_receive(h:u64,move s:AgentState)->AgentState needs {AcpPipe} {
         let session=agent_string(h,"result/sessionId")
         if session!="" {s.session=session}
         if s.session=="" {return agent_fail(move s,"Agent did not return session id")}
-        s.status="Session ready"
+        agent_models(h,mut s,"result");s.status="Session ready"
     } else if s.phase==ACP_LIST {
-        let sessions:Vec<str>=[]
+        let sessions:Vec<str>=[];let titles:Vec<str>=[];let dirs:Vec<str>=[]
         let i=0i32
-        while i<12 {
+        while i<100 {
             let sid=agent_string(h,"result/sessions/${i}/sessionId")
             if sid=="" {break}
-            sessions.push(sid);i=i+1
+            sessions.push(sid.clone());let title=agent_string(h,"result/sessions/${i}/title");titles.push(if title=="" {sid} else {title});dirs.push(agent_string(h,"result/sessions/${i}/cwd"));i=i+1
         }
-        s.sessions=sessions;s.status="${i} sessions · first page only"
+        s.sessions=sessions;s.session_titles=titles;s.session_cwds=dirs;s.next_cursor=agent_string(h,"result/nextCursor");s.status="${i} sessions"
+    } else if s.phase==ACP_CONFIG {
+        agent_models(h,mut s,"result");if s.model_legacy&&!agent_has(h,"result/models")&&s.pending_model!="" {s.model_current=s.pending_model.clone()};s.pending_model="";s.status="Model selection confirmed by agent"
     } else if s.phase==ACP_PROMPT||s.phase==ACP_CANCEL {
         s.status=if s.phase==ACP_CANCEL {"Cancelled"} else {"Turn ended · ${agent_string(h,"result/stopReason")}"}
         s=agent_permission(h,move s,false)

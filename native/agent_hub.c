@@ -12,15 +12,17 @@
 #include <sys/syscall.h>
 #include <linux/close_range.h>
 #include <sys/stat.h>
+#include <sys/file.h>
 #include <unistd.h>
 #include <poll.h>
 #include <stdio.h>
 
 /* The transport does not recognize ACP methods or choose permission outcomes.
  * It only handles argv, a managed subprocess, bounded JSONL and JSON access. */
-#define FRAME (256u*1024u)
+#define FRAME (2u*1024u*1024u)
+#define INITIAL_FRAME (64u*1024u)
 #define MAX_ARGV 64u
-struct acp_pipe { pid_t pid; int rd,wr; char *in,*out; size_t used,queued,sent; json_object *msg; bool eof; };
+struct acp_pipe { pid_t pid; int rd,wr; char *in,*out; size_t used,queued,sent,icap,ocap; json_object *msg; bool eof; };
 static struct acp_pipe *ptr(uint64_t h){return (void*)(uintptr_t)h;}
 static void closefd(int *fd){if(*fd>=0)close(*fd);*fd=-1;}
 static json_object *parse(const char *s,size_t n){
@@ -56,7 +58,7 @@ uint64_t sangui_shm_acp_open(const uint8_t *argv_json,uint64_t n,const uint8_t *
     for(size_t i=0;i<argc;i++){json_object*v=json_object_array_get_idx(a,i);if(!json_object_is_type(v,json_type_string))goto done;const char*s=json_object_get_string(v);size_t l=json_object_get_string_len(v);if(l>4096||strlen(s)!=l||(!i&&!l))goto done;args[i]=(char*)s;}
     if(strchr(args[0],'/')&&args[0][0]!='/')goto done;exe=g_find_program_in_path(args[0]);if(!exe||exe[0]!='/')goto done;
     if(pipe2(in,O_CLOEXEC)||pipe2(out,O_CLOEXEC)||pipe2(execerr,O_CLOEXEC))goto done;
-    struct acp_pipe*p=calloc(1,sizeof *p);if(!p)goto done;p->rd=p->wr=-1;p->pid=-1;p->in=malloc(FRAME+1);p->out=malloc(FRAME+1);if(!p->in||!p->out){sangui_shm_acp_close((uintptr_t)p);goto done;}
+    struct acp_pipe*p=calloc(1,sizeof *p);if(!p)goto done;p->rd=p->wr=-1;p->pid=-1;p->icap=p->ocap=INITIAL_FRAME;p->in=malloc(p->icap);p->out=malloc(p->ocap);if(!p->in||!p->out){sangui_shm_acp_close((uintptr_t)p);goto done;}
     int null=open("/dev/null",O_WRONLY|O_CLOEXEC);if(null<0){sangui_shm_acp_close((uintptr_t)p);goto done;}
     long maxfd=sysconf(_SC_OPEN_MAX);if(maxfd<0)maxfd=65536;
     p->pid=fork();if(!p->pid){
@@ -81,6 +83,7 @@ int32_t sangui_shm_acp_send(uint64_t h,const uint8_t *s,uint64_t n){
     if(flush(p)<0)return -1;
     if(p->sent){memmove(p->out,p->out+p->sent,p->queued-p->sent);p->queued-=p->sent;p->sent=0;}
     if(n+1>FRAME-p->queued)return -1;
+    if(p->queued+n+1>p->ocap){size_t cap=p->ocap;while(cap<p->queued+n+1)cap*=2;char*v=realloc(p->out,cap);if(!v)return -1;p->out=v;p->ocap=cap;}
     memcpy(p->out+p->queued,s,n);p->queued+=n;p->out[p->queued++]='\n';return flush(p);
 }
 /* 1 frame, 0 not ready, -1 disconnected, -2 malformed/oversize frame. */
@@ -98,19 +101,29 @@ int32_t sangui_shm_acp_next(uint64_t h){
             else if(!hasid||hasresult==haserror)return -2;
             return 1;}
         if(p->used>=FRAME)return -2;if(p->eof)return p->used?-2:-1;
-        ssize_t n=read(p->rd,p->in+p->used,FRAME-p->used);if(n<0){if(errno==EINTR)continue;if(errno==EAGAIN)return 0;return -1;}if(!n)p->eof=true;else p->used+=(size_t)n;
+        if(p->used==p->icap){size_t cap=p->icap*2;char*v=realloc(p->in,cap);if(!v)return -1;p->in=v;p->icap=cap;}
+        ssize_t n=read(p->rd,p->in+p->used,p->icap-p->used);if(n<0){if(errno==EINTR)continue;if(errno==EAGAIN)return 0;return -1;}if(!n)p->eof=true;else p->used+=(size_t)n;
     }
 }
 /* slash-separated fixed keys, numeric array indices; strings are serialized JSON
  * too (used safely for ids and outbound payloads); missing is distinct from null. */
-int32_t sangui_shm_acp_get(uint64_t h,const uint8_t*path,uint64_t n,uint8_t*buf,uint64_t cap){
-    struct acp_pipe*p=ptr(h);if(!p||!p->msg||n>256||!cap)return -1;char key[257];memcpy(key,path,n);key[n]=0;
+static bool lookup(uint64_t h,const uint8_t*path,uint64_t n,json_object**out){
+    struct acp_pipe*p=ptr(h);if(!p||!p->msg||n>256||memchr(path,0,n))return false;char key[257];memcpy(key,path,n);key[n]=0;
     json_object*v=p->msg;char*save=NULL;
     for(char*part=strtok_r(key,"/",&save);part;part=strtok_r(NULL,"/",&save)){
-        if(json_object_is_type(v,json_type_object)){if(!json_object_object_get_ex(v,part,&v))return -1;}
-        else if(json_object_is_type(v,json_type_array)){char*end;unsigned long i=strtoul(part,&end,10);if(!*part||*end||i>=json_object_array_length(v))return -1;v=json_object_array_get_idx(v,i);}else return -1;
+        if(json_object_is_type(v,json_type_object)){if(!json_object_object_get_ex(v,part,&v))return false;}
+        else if(json_object_is_type(v,json_type_array)){char*end;unsigned long i=strtoul(part,&end,10);if(!*part||*end||i>=json_object_array_length(v))return false;v=json_object_array_get_idx(v,i);}else return false;
     }
+    *out=v;return true;
+}
+int32_t sangui_shm_acp_has(uint64_t h,const uint8_t*path,uint64_t n){json_object*v;return lookup(h,path,n,&v);}
+int32_t sangui_shm_acp_get(uint64_t h,const uint8_t*path,uint64_t n,uint8_t*buf,uint64_t cap){
+    json_object*v;if(!cap||!lookup(h,path,n,&v))return -1;
     const char*s=json_object_to_json_string_ext(v,JSON_C_TO_STRING_PLAIN|JSON_C_TO_STRING_NOSLASHESCAPE);size_t len=strlen(s);if(len>=cap)return -2;memcpy(buf,s,len);return (int32_t)len;
+}
+int32_t sangui_shm_acp_cwd(const uint8_t*cwd,uint64_t n,uint8_t*out,uint64_t cap){
+    if(!n||n>4096||cwd[0]!='/'||memchr(cwd,0,n))return -1;char*orig=g_strndup((const char*)cwd,n);char*path=realpath(orig,NULL);g_free(orig);if(!path)return -1;
+    struct stat st;size_t len=strlen(path);int r=-1;if(len<cap&&!stat(path,&st)&&S_ISDIR(st.st_mode)&&g_utf8_validate(path,len,NULL)){memcpy(out,path,len);r=(int)len;}free(path);return r;
 }
 
 /* Single opt-in resume bookmark. Only preset index and opaque session id,
@@ -146,3 +159,53 @@ int acp_poll_prepare(uint64_t h,struct pollfd out[2],int*timeout){
  if(p->eof||memchr(p->in,'\n',p->used))*timeout=0;
  out[0]=(struct pollfd){p->rd,POLLIN,0};out[1]=(struct pollfd){p->wr,p->queued>p->sent?POLLOUT:0,0};return 2;
 }
+
+/* Private profile settings are solely launch metadata. Never read an agent's
+ * settings, environment dumps, credential files, prompts or session storage. */
+#define PROFILE_COUNT 12
+#define PROFILE_MAX 32768
+static bool safe_profile_arg(const char*s){
+    if(!s||strlen(s)>255||!g_utf8_validate(s,-1,NULL))return false;
+    for(const unsigned char*p=(const unsigned char*)s;*p;p++)if(*p<32||*p==127)return false;
+    /* Do not support credential arguments/environment assignments in stored profiles. */
+    char*low=g_ascii_strdown(s,-1);bool ok=!strstr(low,"token")&&!strstr(low,"password")&&!strstr(low,"secret")&&!strstr(low,"api_key")&&!strstr(low,"api-key")&&!strstr(low,"authorization")&&!strstr(low,"bearer")&&!strstr(low,"sk-")&&!strstr(low,"ghp_")&&!strstr(low,"github_pat_")&&!strstr(low,"://")&&!strchr(low,'=');g_free(low);return ok;
+}
+static bool profile_argv(const char*s){
+    json_object*a=parse(s,strlen(s));bool ok=a&&json_object_is_type(a,json_type_array);size_t n=ok?json_object_array_length(a):0;ok=ok&&n&&n<=16;
+    for(size_t i=0;ok&&i<n;i++){json_object*v=json_object_array_get_idx(a,i);const char*t=json_object_get_string(v);ok=json_object_is_type(v,json_type_string)&&t&&strlen(t)==(size_t)json_object_get_string_len(v)&&safe_profile_arg(t);if(!i)ok=ok&&*t&&(!strchr(t,'/')||t[0]=='/');}
+    json_object_put(a);return ok;
+}
+static bool profile_cwd(const char*s){if(!s||s[0]!='/'||strlen(s)>255||!g_utf8_validate(s,-1,NULL))return false;for(const unsigned char*p=(const unsigned char*)s;*p;p++)if(*p<32||*p==127)return false;return true;}
+static int profile_dir(bool create){
+    const char*root=g_get_user_config_dir();if(!root||root[0]!='/')return -1;
+    if(create&&g_mkdir_with_parents(root,0700)<0)return -1;
+    int d=open(root,O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);if(d<0)return -1;
+    if(create&&mkdirat(d,"sangui",0700)<0&&errno!=EEXIST){close(d);return -1;}
+    int f=openat(d,"sangui",O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);close(d);if(f<0)return -1;
+    struct stat s;if(fstat(f,&s)||s.st_uid!=getuid()||(s.st_mode&0022)){close(f);return -1;}return f;
+}
+static GKeyFile*profile_read(int d){
+    GKeyFile*k=g_key_file_new();if(d<0)return k;int f=openat(d,"agent-hub.ini",O_RDONLY|O_NONBLOCK|O_NOFOLLOW|O_CLOEXEC);if(f<0)return k;
+    struct stat s;char data[PROFILE_MAX+1];ssize_t n=-1;if(!fstat(f,&s)&&S_ISREG(s.st_mode)&&s.st_uid==getuid()&&!(s.st_mode&0077)&&s.st_size<=PROFILE_MAX&&s.st_size>0)n=read(f,data,PROFILE_MAX);close(f);
+    if(n<=0||memchr(data,0,n)||!g_key_file_load_from_data(k,data,n,G_KEY_FILE_NONE,NULL)){g_key_file_unref(k);return g_key_file_new();}
+    GKeyFile*safe=g_key_file_new();int selected=g_key_file_get_integer(k,"hub","selected",NULL),left=g_key_file_get_integer(k,"hub","left",NULL);
+    if(selected>=0&&selected<PROFILE_COUNT)g_key_file_set_integer(safe,"hub","selected",selected);g_key_file_set_integer(safe,"hub","left",left==1);
+    for(int i=0;i<PROFILE_COUNT;i++){char g[32];snprintf(g,sizeof g,"profile-%d",i);char*c=g_key_file_get_string(k,g,"cwd",NULL),*a=g_key_file_get_string(k,g,"argv",NULL);if(profile_cwd(c)&&a&&strlen(a)<=255&&profile_argv(a)){g_key_file_set_string(safe,g,"cwd",c);g_key_file_set_string(safe,g,"argv",a);}g_free(c);g_free(a);}
+    g_key_file_unref(k);return safe;
+}
+static int profile_lock(int d){int f=openat(d,"agent-hub.lock",O_CREAT|O_RDWR|O_NONBLOCK|O_CLOEXEC|O_NOFOLLOW,0600);struct stat s;if(f<0||fstat(f,&s)||!S_ISREG(s.st_mode)||s.st_uid!=getuid()||(s.st_mode&0077)||flock(f,LOCK_EX|LOCK_NB)){if(f>=0)close(f);return -1;}return f;}
+static int profile_write(int d,GKeyFile*k){gsize n=0;char*data=g_key_file_to_data(k,&n,NULL);if(n>PROFILE_MAX){g_free(data);return -1;}char tmp[64];snprintf(tmp,sizeof tmp,".agent-hub-%ld.tmp",(long)getpid());int f=openat(d,tmp,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);if(f<0){g_free(data);return -1;}
+    bool ok=write(f,data,n)==(ssize_t)n&&fsync(f)==0;close(f);g_free(data);if(ok)ok=renameat(d,tmp,d,"agent-hub.ini")==0;if(!ok)unlinkat(d,tmp,0);else (void)fsync(d);return ok?0:-1;}
+static bool valid_profile(int32_t i){return i>=0&&i<PROFILE_COUNT;}
+int32_t sangui_shm_acp_profile_selected(void){int d=profile_dir(false);GKeyFile*k=profile_read(d);if(d>=0)close(d);int i=g_key_file_get_integer(k,"hub","selected",NULL);g_key_file_unref(k);return valid_profile(i)?i:0;}
+int32_t sangui_shm_acp_profile_load(int32_t i,int32_t field,uint8_t*out,uint64_t cap){
+    if(!valid_profile(i)||field<0||field>1)return -1;int d=profile_dir(false);GKeyFile*k=profile_read(d);if(d>=0)close(d);char g[32];snprintf(g,sizeof g,"profile-%d",i);char*v=g_key_file_get_string(k,g,field?"argv":"cwd",NULL);g_key_file_unref(k);int r=-1;if(v&&(field?profile_argv(v):profile_cwd(v))&&strlen(v)<cap){r=(int)strlen(v);memcpy(out,v,r);}g_free(v);return r;
+}
+int32_t sangui_shm_acp_profile_save(int32_t i,const uint8_t*cwd,uint64_t n,const uint8_t*argv,uint64_t m){
+    if(!valid_profile(i)||!n||n>255||!m||m>255||memchr(cwd,0,n)||memchr(argv,0,m))return -1;char*c=g_strndup((const char*)cwd,n),*a=g_strndup((const char*)argv,m);int r=-1;
+    if(profile_cwd(c)&&profile_argv(a)){int d=profile_dir(true);if(d>=0){int l=profile_lock(d);if(l>=0){GKeyFile*k=profile_read(d);char g[32];snprintf(g,sizeof g,"profile-%d",i);g_key_file_set_string(k,g,"cwd",c);g_key_file_set_string(k,g,"argv",a);g_key_file_set_integer(k,"hub","selected",i);r=profile_write(d,k);g_key_file_unref(k);close(l);}close(d);}}
+    g_free(c);g_free(a);return r;
+}
+int32_t sangui_shm_acp_profile_choose(int32_t i){if(!valid_profile(i))return -1;int d=profile_dir(true);if(d<0)return -1;int l=profile_lock(d),r=-1;if(l>=0){GKeyFile*k=profile_read(d);g_key_file_set_integer(k,"hub","selected",i);r=profile_write(d,k);g_key_file_unref(k);close(l);}close(d);return r;}
+int32_t sangui_shm_acp_profile_side(int32_t side){int d=profile_dir(side>=0);GKeyFile*k=profile_read(d);if(side<0){int v=g_key_file_get_integer(k,"hub","left",NULL);g_key_file_unref(k);if(d>=0)close(d);return v==1?1:0;}
+    int r=-1;if(d>=0){int l=profile_lock(d);if(l>=0){g_key_file_unref(k);k=profile_read(d);g_key_file_set_integer(k,"hub","left",side==1);r=profile_write(d,k);close(l);}close(d);}g_key_file_unref(k);return r;}

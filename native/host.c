@@ -4,6 +4,7 @@
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
 #include "focus_grab.h"
+#include "lock_bridge.h"
 #include <errno.h>
 #include <math.h>
 #include <time.h>
@@ -237,7 +238,7 @@ static int settings_origin(struct host*s){return s->width>=780?180+(s->width-780
 static int settings_rows(struct host*s){int n=(s->height-164-56)/40;return n<1?1:n>16?16:n;}
 static int wallpaper_preview_height(struct host*s){int h=s->height-456;return h<130?130:h>224?224:h;}
 static int settings_total(struct host*s){
- return s->settings_tab==0?10+cfg_plugin_count():s->settings_tab==1?cfg_theme_count():s->settings_tab==2?8:s->settings_tab==3?3:s->settings_tab==4?1:s->settings_tab==5?cfg_plugin_count():s->settings_tab==6?6:5;
+ return s->settings_tab==0?10+cfg_plugin_count():s->settings_tab==1?cfg_theme_count():s->settings_tab==2?8:s->settings_tab==3?3:s->settings_tab==4?1:s->settings_tab==5?cfg_plugin_count():s->settings_tab==6?6:s->settings_tab==8?9:5;
 }
 static int widget_hit_at(struct host*s,int x,int y){
  for(int i=0;i<s->widget_hits_count;i++){struct widget_hit*r=&s->widget_hits[i];if(x>=r->x&&x<r->x+r->w&&y>=r->y&&y<r->y+r->h)return i;}return -1;
@@ -270,15 +271,16 @@ static int zone(struct host*s,int x,int y){
  if(s->app_context==2){if(x>=s->context_x&&x<s->context_x+320&&y>=s->context_y&&y<s->context_y+248)return 920+(y-s->context_y)/40;return -1;}
  if(s->mode==1){
    if(x>=s->width-126&&y>=20&&y<54)return 90;
+   if(cfg_lock_setting(8)&&x>=s->width-210&&x<s->width-134&&y>=20&&y<54)return 91;
    if(x>=16&&x<604&&y>=146&&y<562&&(x-16)%147<140&&(y-146)%104<96)return 100+(y-146)/104*4+(x-16)/147;
  }else if(s->mode==2){
    if(x>=8&&x<s->width-8)for(int j=0;j<s->runner_hit_count;j++)if(y>=s->runner_hits[j].y&&y<s->runner_hits[j].y+s->runner_hits[j].h)return 200+s->runner_hits[j].index;
  }else if(s->mode==3){
-   if(s->width>=780&&x>=12&&x<172&&y>=84&&y<436)return 300+(y-84)/44;
+   if(s->width>=780&&x>=12&&x<172&&y>=84&&y<480)return 300+(y-84)/44;
    if(x>=s->width-44&&y>=8&&y<44)return 310;
    if(s->settings_tab==0){int i=widget_hit_at(s,x,y);if(i>=0)return 10000+i;}
    x-=settings_origin(s);
-   if(s->width<780&&y>=70&&y<106&&x>=20&&x<584)return 300+(x-20)/70;
+   if(s->width<780&&y>=70&&y<106&&x>=20&&x<584)return 300+(x-20)/62;
    if(y>=164&&y<164+settings_rows(s)*40)return 320+(y-164)/40*4+(x<85?0:x>=510?3:x>=440?2:1);
  }else if(s->mode==4){
    int t=tray_menu_pick(s,x,y);if(t>=0)return 400+t;
@@ -1082,6 +1084,7 @@ void sangui_shm_apps(uint64_t h){
  bool command=false;
  section_header(s,"Start","Installed apps and folders");
  if(s->mode==1){ui_fill(s->cr,s->width-126,20,110,34,10,hover(s,s->width-126,20,110,34)?cfg_color(C_HOVER):card);ui_sliders(s->cr,s->width-116,28,muted);ui_text(s->cr,"Settings",s->width-88,20,34,13,1,fg);}
+ if(cfg_lock_setting(8)){ui_fill(s->cr,s->width-210,20,76,34,8,cfg_color(C_CARD));ui_center(s->cr,"Lock",s->width-210,20,76,34,13,1,fg);}
  search_box(s,command);
  int total=s->folder_count+s->result_count;
  char count[64];snprintf(count,sizeof count,"%d %s",total,total==1?"result":"results");
@@ -1124,6 +1127,7 @@ int32_t sangui_shm_menu_event(uint64_t h,int32_t event){
     if(s->mode==2)return runner_event(s,event);
     if(s->mode==1&&((event&KEY)&&s->keycode==6))return 2;
     if(s->mode==1&&((event&CLICK)&&s->click_button==0x110&&s->click_x>=s->width-126&&s->click_y>=20&&s->click_y<54))return 2;
+    if(s->mode==1&&cfg_lock_setting(8)&&(event&CLICK)&&s->click_button==0x110&&s->click_x>=s->width-210&&s->click_x<s->width-134&&s->click_y>=20&&s->click_y<54){if(!sangui_lock_launch())return 1;snprintf(s->notice,sizeof s->notice,"Locker unavailable. Run sangui lock --check.");return 0;}
     int pick=-1;
     int total=s->result_count+s->folder_count,step=s->mode==1?4:1;
     int old_selected=s->selected;
@@ -1484,20 +1488,20 @@ static void toggle_pill(struct host*s,int x,int y,bool on){
 void sangui_shm_settings(uint64_t h){
  struct host*s=host(h);int actual_width=s->width,original_x=s->px,origin=settings_origin(s);bool wide=actual_width>=780;
  uint32_t fg=cfg_color(C_TEXT),accent=cfg_color(C_ACCENT),card=cfg_color(C_CARD),muted=cfg_color(C_MUTED);
- const char*tabs[]={"Panel","Themes",wide?"Appearance":"Look",wide?"Language":"Lang","Tray","Plugins",wide?"Transparency":"Opacity",wide?"Wallpaper":"Wall"};
+ const char*tabs[]={"Panel","Themes",wide?"Appearance":"Look",wide?"Language":"Lang","Tray","Plugins",wide?"Transparency":"Opacity",wide?"Wallpaper":"Wall","Lock"};
  if(wide){
    ui_fill(s->cr,0,0,180,s->height,0,cfg_color(C_PANEL));ui_fill(s->cr,179,0,1,s->height,0,cfg_color(C_LINE));
    ui_mark(s->cr,18,18,28,accent);ui_text(s->cr,"Settings",54,14,38,19,1,fg);
-   for(int i=0;i<8;i++){int yy=84+i*44;if(i==s->settings_tab||hover(s,12,yy,160,40))ui_fill(s->cr,12,yy,160,40,9,i==s->settings_tab?cfg_color(C_SELECTED):cfg_color(C_HOVER));if(i==s->settings_tab)ui_fill(s->cr,12,yy+8,3,24,1,accent);ui_text(s->cr,tabs[i],28,yy,40,14,i==s->settings_tab,fg);}
+   for(int i=0;i<9;i++){int yy=84+i*44;if(i==s->settings_tab||hover(s,12,yy,160,40))ui_fill(s->cr,12,yy,160,40,9,i==s->settings_tab?cfg_color(C_SELECTED):cfg_color(C_HOVER));if(i==s->settings_tab)ui_fill(s->cr,12,yy+8,3,24,1,accent);ui_text(s->cr,tabs[i],28,yy,40,14,i==s->settings_tab,fg);}
  }
  cairo_save(s->cr);cairo_translate(s->cr,origin,0);s->width=600;s->px-=origin;
- const char*titles[]={"Panel designer","Themes","Appearance","Keyboard language","System tray","Local plugins","Transparency","Wallpaper"};
- const char*descriptions[]={"Arrange your panel","Choose a fixed color palette","Make the shell yours","Choose how layouts are displayed","Organize visible and hidden icons","Manage installed local widgets","Adjust surface opacity","Choose a background and adaptive colors"};
+ const char*titles[]={"Panel designer","Themes","Appearance","Keyboard language","System tray","Local plugins","Transparency","Wallpaper","Lock screen"};
+ const char*descriptions[]={"Arrange your panel","Choose a fixed color palette","Make the shell yours","Choose how layouts are displayed","Organize visible and hidden icons","Manage installed local widgets","Adjust surface opacity","Choose a background and adaptive colors","Optional secure locker"};
  if(wide){ui_text(s->cr,titles[s->settings_tab],20,12,30,22,1,fg);ui_text(s->cr,descriptions[s->settings_tab],20,40,22,12,0,muted);}
  else section_header(s,titles[s->settings_tab],descriptions[s->settings_tab]);
- if(!wide)for(int i=0;i<8;i++){int x=20+i*70;ui_fill(s->cr,x,70,66,36,9,s->settings_tab==i?cfg_color(C_SELECTED):card);
-   if(s->settings_tab==i)ui_outline(s->cr,x,70,66,36,9,1.3,accent);
-   ui_center(s->cr,tabs[i],x,70,66,36,11,s->settings_tab==i,fg);}
+ if(!wide)for(int i=0;i<9;i++){int x=20+i*62;ui_fill(s->cr,x,70,58,36,9,s->settings_tab==i?cfg_color(C_SELECTED):card);
+   if(s->settings_tab==i)ui_outline(s->cr,x,70,58,36,9,1.3,accent);
+   ui_center(s->cr,tabs[i],x,70,58,36,10,s->settings_tab==i,fg);}
  if(s->settings_tab==0){
    /* The Blood layout emits the constructor after the shared window chrome. */
  }else if(s->settings_tab==1){
@@ -1544,6 +1548,16 @@ void sangui_shm_settings(uint64_t h){
      ui_text(s->cr,names[i],36,y,48,14,1,fg);ui_fill(s->cr,336,y+15,100,18,8,cfg_color(C_BG));ui_fill(s->cr,336,y+15,cfg_surface_opacity(i),18,8,accent);ui_center(s->cr,"−",448,y,32,48,17,1,fg);ui_center(s->cr,value,480,y,48,48,13,1,fg);ui_center(s->cr,"+",528,y,36,48,17,1,fg);
    }
    ui_text(s->cr,"Text and icons keep their own opacity.",20,s->height-55,22,12,0,muted);
+ }else if(s->settings_tab==8){
+   const char*labels[]={"Clock","Date","Alignment","Background","Wallpaper dim","Wallpaper blur","Motion","Motion duration","Start lock action"};
+   const char*z[]={"Center","Left","Right"};char values[9][40];
+   for(int i=0;i<9;i++){int v=cfg_lock_setting(i);if(i==2)snprintf(values[i],40,"%s",z[v]);else if(i==3)snprintf(values[i],40,"%s",v?"Solid":"Wallpaper");else if(i==4)snprintf(values[i],40,"%d%%",v);else if(i==5)snprintf(values[i],40,"%d px",v);else if(i==7)snprintf(values[i],40,"%d ms",v);else snprintf(values[i],40,"%s",v?"On":"Off");
+     int y=116+i*44;ui_fill(s->cr,20,y,560,40,8,hover(s,20,y,560,40)?cfg_color(C_HOVER):card);
+     ui_text(s->cr,labels[i],34,y,40,13,0,fg);ui_text(s->cr,values[i],390,y,40,13,0,muted);
+     if(i==0||i==1||i==6||i==8)toggle_pill(s,526,y+9,v!=0);
+     else ui_center(s->cr,"›",534,y,30,40,18,0,muted);
+   }
+   ui_text(s->cr,s->notice[0]?s->notice:"Experimental. Review PAM policy and recovery before enabling.",20,s->height-70,24,11,0,muted);
  }else{
    int preview_height=wallpaper_preview_height(s),delta=preview_height-224;
    char*path=cfg_wallpaper_path();ui_text(s->cr,"Selected image",20,112,30,15,1,fg);
@@ -1569,10 +1583,19 @@ static void settings_scroll_to(struct host*s){
  if(s->selected>=s->settings_scroll+rows)s->settings_scroll=s->selected-rows+1;
 }
 static void appearance_change(int i){if(i==0)cfg_next_bg();else if(i==1)cfg_toggle_labels();else if(i==2)cfg_toggle_motion();else if(i==3)cfg_cycle_dock_zone();else if(i==4)cfg_toggle_runner_position();else if(i==5)cfg_cycle_padding();else if(i==6)cfg_cycle_gap();else if(i==7)cfg_cycle_preview_delay();}
+static void lock_setting_change(struct host*s,int i){
+ if(i<0||i>8)return;
+ if(i<8){cfg_lock_cycle(i);return;}
+ if(cfg_lock_setting(8)){cfg_lock_set_action(0);return;}
+ if(!sangui_lock_check()){cfg_lock_set_action(1);snprintf(s->notice,sizeof s->notice,"Prerequisite check passed; review PAM policy before use.");}
+ else snprintf(s->notice,sizeof s->notice,"Run sangui lock --check after installing the optional locker and reviewing PAM.");
+}
+int32_t sangui_shm_lock_cli(int32_t check){return sangui_lock_cli(check!=0);}
+void sangui_shm_preview_lock_settings(uint64_t h){host(h)->settings_tab=8;}
 int32_t sangui_shm_settings_event(uint64_t h,int32_t event){
  struct host*s=host(h);
  if(event&KEY){
-   if(s->keycode==6){s->settings_tab=(s->settings_tab+1)%8;s->settings_scroll=s->selected=0;transition(s);return 1;}
+   if(s->keycode==6){s->settings_tab=(s->settings_tab+1)%9;s->settings_scroll=s->selected=0;transition(s);return 1;}
    if(s->settings_tab==0){
       int n=sangui_shm_designer_library_count(),i=0;while(i<n&&sangui_shm_designer_library_id(i)!=s->widget_selected)i++;
       if(i>=n)i=0;
@@ -1585,14 +1608,15 @@ int32_t sangui_shm_settings_event(uint64_t h,int32_t event){
    if(s->keycode==2||s->keycode==3){s->selected+=s->keycode==2?-1:1;settings_scroll_to(s);transition(s);return 1;}
    if(s->settings_tab==6&&(s->keycode==4||s->keycode==5)&&s->selected>0){cfg_change_opacity(s->selected-1,s->keycode==4?-5:5);return 1;}
    if(s->keycode==1){if(s->settings_tab==1){cfg_set_theme(s->selected);icons_clear();}else if(s->settings_tab==2)appearance_change(s->selected);else if(s->settings_tab==3)cfg_set_lang(s->selected);else if(s->settings_tab==4)return 2;else if(s->settings_tab==5)cfg_toggle(M_PLUGIN+s->selected);else if(s->settings_tab==6){if(s->selected==0)cfg_cycle_effect_preset();else cfg_change_opacity(s->selected-1,5);}
+      else if(s->settings_tab==8)lock_setting_change(s,s->selected);
       else{if(s->selected==0)cfg_next_wallpaper();else if(s->selected==1)cfg_toggle_wallpaper();else if(s->selected==2)cfg_toggle_auto_palette();else if(s->selected==3)cfg_toggle_theme_export();else export_requested=true;}return 1;}
  }
  if(!(event&CLICK)||s->click_button!=0x110)return 0;
  int x=s->click_x,y=s->click_y,origin=settings_origin(s);
  if((s->toplevel||s->width>=780)&&x>=s->width-44&&y>=8&&y<44&&!s->pressed_widget&&!s->widget_dragged){s->pending|=CLOSED;return 0;}
- if(s->width>=780&&x>=12&&x<172&&y>=84&&y<436&&!s->pressed_widget&&!s->widget_dragged){s->settings_tab=(y-84)/44;s->settings_scroll=s->selected=0;return 1;}
+ if(s->width>=780&&x>=12&&x<172&&y>=84&&y<480&&!s->pressed_widget&&!s->widget_dragged){s->settings_tab=(y-84)/44;s->settings_scroll=s->selected=0;return 1;}
  x-=origin;
- if(s->width<780&&y>=70&&y<106&&x>=20&&x<584&&!s->pressed_widget&&!s->widget_dragged){s->settings_tab=(x-20)/70;s->settings_scroll=s->selected=0;transition(s);return 1;}
+ if(s->width<780&&y>=70&&y<106&&x>=20&&x<578&&!s->pressed_widget&&!s->widget_dragged){s->settings_tab=(x-20)/62;s->settings_scroll=s->selected=0;transition(s);return 1;}
  if(s->settings_tab==0){
    int pressed=s->pressed_widget,z=widget_zone_at(s,s->click_x,y),hit=widget_hit_at(s,s->click_x,y),origin_zone=s->widget_zone;
    bool drag=s->widget_dragged||abs(s->press_x-s->click_x)>6||abs(s->press_y-y)>6;s->pressed_widget=0;s->widget_dragged=false;s->widget_zone=-1;
@@ -1612,6 +1636,7 @@ int32_t sangui_shm_settings_event(uint64_t h,int32_t event){
  if(s->settings_tab==2&&y>=128&&y<528){int i=(y-128)/50;if(i>=0&&i<8){appearance_change(i);s->selected=i;return 1;}}
  if(s->settings_tab==3&&y>=168&&y<372){int i=(y-168)/68;if(i<3){cfg_set_lang(i);s->selected=i;return 1;}}
  if(s->settings_tab==4&&y>=232&&y<280)return 2;
+ if(s->settings_tab==8&&y>=116&&y<116+9*44){int i=(y-116)/44;lock_setting_change(s,i);s->selected=i;return 1;}
  if(s->settings_tab==7){
    y-=wallpaper_preview_height(s)-224;
    if(y>=378&&y<414){cfg_next_wallpaper();s->selected=0;return 1;}

@@ -1,3 +1,5 @@
 * text=auto eol=lf
 native/*-protocol.c linguist-generated=true
 native/*-protocol.h linguist-generated=true
+lockscreen/native/*-protocol.c linguist-generated=true
+lockscreen/native/*-protocol.h linguist-generated=true

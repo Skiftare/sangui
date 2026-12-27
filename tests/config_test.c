@@ -27,6 +27,7 @@ int main(void){
   assert(cfg_place_widget(M_SETTINGS,1,M_START)==0&&cfg_zone(M_SETTINGS)==1&&cfg_panel_undo_available());assert(cfg_panel_undo()==0);
   assert(cfg_place_widget(M_SPACER,1,0)==0&&cfg_zone(M_SPACER)==1);assert(cfg_remove_widget(M_SPACER)==0);assert(cfg_panel_undo()==0);
   cfg_cycle_widget_width(M_START);assert(cfg_widget_width(M_START)==48);
+  assert(cfg_lock_setting(0)&&cfg_lock_setting(1)&&cfg_lock_setting(4)==60&&!cfg_lock_setting(8));cfg_lock_cycle(4);assert(cfg_lock_setting(4)==64);cfg_lock_cycle(2);assert(cfg_lock_setting(2)==1);
   cfg_close();
   char*base=g_build_filename(dir,"sangui",NULL),*config=g_build_filename(base,"config.ini",NULL);
   assert(g_file_set_contents(config,"[panel]\nmodules=workspaces;spacer;start;tasks;wm-layout;language;tray;clock;screenshot;settings;\n",-1,NULL));

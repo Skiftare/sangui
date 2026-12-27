@@ -183,7 +183,7 @@ cc tests/ipc_test.c -ljson-c -o ipc-test && ./ipc-test
 cc tests/control_test.c -o control-test && ./control-test
 cc tests/config_test.c native/config.c $(pkg-config --cflags --libs glib-2.0) -o config-test && ./config-test
 cc tests/tray_test.c native/icons.c native/config.c $(pkg-config --cflags --libs gio-unix-2.0 gio-2.0 glib-2.0 gobject-2.0 cairo gdk-pixbuf-2.0) -o tray-test && ./tray-test
-cc tests/ui_test.c native/{ipc,control,config,icons,tray,screenshot,editor,ui,search,taskbar,focus_grab,wallpaper,window_preview,wlr-layer-shell-unstable-v1-protocol,xdg-shell-protocol}.c $(pkg-config --cflags --libs wayland-client cairo xkbcommon gio-unix-2.0 json-c gdk-pixbuf-2.0) -lm -o ui-test && ./ui-test
+cc tests/ui_test.c native/{ipc,control,config,icons,tray,screenshot,editor,ui,search,taskbar,focus_grab,lock_bridge,wallpaper,window_preview,wlr-layer-shell-unstable-v1-protocol,xdg-shell-protocol}.c $(pkg-config --cflags --libs wayland-client cairo xkbcommon gio-unix-2.0 json-c gdk-pixbuf-2.0) -lm -o ui-test && ./ui-test
 python3 tests/mock_wayland.py ./sangui
 ```
 
@@ -344,3 +344,16 @@ gdbus call --session --dest SERVICE --object-path OBJECT --method org.freedeskto
 ```
 
 A missing list entry means the application has not registered an SNI item, not that its icon was drawn incorrectly. See the [SNI specification](https://specifications.freedesktop.org/status-notifier-item/latest-single/) and [Electron Tray documentation](https://www.electronjs.org/docs/latest/api/tray). No live D-Bus/compositor test was possible in the cloud sandbox.
+
+
+## Optional secure lock screen
+
+The separate [locker](lockscreen/README.md) is not built or enabled by the default shell install. It requires the system PAM development package, a compositor supporting `ext-session-lock-v1`, an administrator-reviewed local PAM service, and a tested recovery path.
+
+```sh
+(cd lockscreen && blood build --release -o ../sangui-lock)
+install -Dm755 sangui-lock "$HOME/.local/bin/sangui-lock"
+sangui lock --check
+```
+
+Only after reviewing the separate [security and verification guidance](lockscreen/README.md#secure-lock-experimental) and testing in a disposable session, invoke `sangui lock`. The optional Lock tab manages the shared `[lockscreen]` configuration and lets you enable a Start action after the prerequisite check. No default lock binding, no PAM writes, no automatic lock or fallback overlay. Actual PAM password authentication and a real compositor lock have not been verified.

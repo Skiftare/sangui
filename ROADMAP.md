@@ -17,6 +17,15 @@ Use small conventional commits and integrate verified checkpoints into main grad
 
 All items above need actual compositor interaction tests. The cloud sandbox denies AF_UNIX sockets and has no running Hyprland, so PNG/native tests are not live verification. In particular test rapid Super toggle/reload, scale and output geometry, focus loss/outside clicks, actual disabled vs available window preview export and cancellation, SNI D-BusMenu and cross-surface drag, Print and region Print with Start open, and actual clipboard.
 
+## Recent live feedback
+
+- Correct menu background selection and actual Start surface pixels; provide useful local options rather than a silent empty list.
+- Quick Run also needs a Top position alongside default Center and Bottom.
+- Replace cyclic enum controls with compact dropdowns, keyboard selection and outside-close; numeric padding/gap and similar settings get editable bounded values with stepper. Transparency needs draggable slider, numeric %, keyboard and one persistence write per completed gesture.
+- Use measured natural width for full keyboard layout name; maintain true active-workspace tiled/scrolling indicator with native invalidation and no slow idle polling. Avoid text-symbol tofu in control glyphs (draw arrows/checks/close with native paths) and keep hint text within bounds.
+- Investigate global screenshot hotkey ordering separately from headless capture: freeze the desktop before any selection/focus loss, retain current menus, route documented command through the daemon when possible. Never rewrite a user's external keybinding.
+- The panel designer must evolve from type IDs to stable per-instance IDs. Generic widgets can repeat with independent zone/order/size/gap/display format/source and selected-instance inspector, drag/remove/Undo/persistence. Migrate existing arrays and keep explicit singleton semantics only where required. Share service state/sampling/watcher across views. Verify duplicate widgets with different config and independent operations.
+
 ## Next UI milestones
 
 1. **Drag feedback and per-widget refinements**: retain the visual panel designer, add fuller per-block options, gap and icon sizes. Ghost follows pointer, source fades, insertion mark and surrounding displacement retarget without restarting; settle or cancel. Apply consistent gesture thresholds and stable identity to taskbar, Start grid/folders, tray and constructor. Reduced motion still shows destination; no unintended launch, focus or drop outside the surface.
@@ -49,7 +58,7 @@ The project moves actual domain, geometry, event transitions, config policy, tas
 ## Desktop services
 
 - Opt-in local clipboard history using compositor data-control or a supported adapter. Event-based, bounded text/images, deduplicate/expire, search/pin/clear, explicit restore; no guessed paste keystrokes or network. RAM-only by default, disk persistence opt-in, filter sensitive MIME/password-manager hints, don't log secrets. Verify against an actual compositor.
-- Multi-output bars selectable all/primary/specific, one shared state/config/watcher with per-output layer surface, scale, name, workspace/windows and exclusive zone, originating monitor popups. Handle display hotplug and mixed scale, avoid duplicate D-Bus/clock processes.
+- Multi-output bars selectable all/primary/specific, with Settings listing actual output names/IDs to select a primary display and a separate all-displays switch, one shared state/config/watcher with per-output layer surface, scale, name, workspace/windows and exclusive zone, originating monitor popups. Handle display hotplug and mixed scale, avoid duplicate D-Bus/clock processes.
 - Optional integrated animated wallpaper backend (mpvpaper or supported equivalent): choose local files, muted looping playback, optional verified hwdec, process lifecycle per output, static fallback when unavailable. Never automatically install software, change global wallpaper configuration or replace an unmanaged wallpaper. Sample a frame only during explicit palette selection or use fixed fallback.
 - Screenshot redaction remains opaque; if blur is independently requested, label and implement actual blur, not a transparency effect. Niri parity follows Hyprland.
 

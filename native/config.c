@@ -240,6 +240,29 @@ static int bounded_option(const char*keyname,int def,int max){if(!g_key_file_has
 int cfg_padding(void){return bounded_option("padding",4,24);}
 int cfg_gap(void){return bounded_option("gap",2,12);}
 
+static int lock_bounded(const char*n,int def,int lo,int hi){GError*err=NULL;int v=g_key_file_get_integer(key,"lockscreen",n,&err);if(err){g_error_free(err);return def;}return CLAMP(v,lo,hi);}
+int cfg_lock_setting(int i){
+ const char*names[]={"clock","date","alignment","background","dim","blur","motion","duration","start-action"};
+ if(i<0||i>8)return 0;const char*n=names[i];
+ if(i==2){char*v=g_key_file_get_string(key,"lockscreen",n,NULL);int z=v&&!strcmp(v,"left")?1:v&&!strcmp(v,"right")?2:0;g_free(v);return z;}
+ if(i==3){char*v=g_key_file_get_string(key,"lockscreen",n,NULL);int z=v&&!strcmp(v,"solid");g_free(v);return z;}
+ if(i==4)return lock_bounded(n,60,58,90);
+ if(i==5)return lock_bounded(n,0,0,16);
+ if(i==7)return lock_bounded(n,140,120,160);
+ GError*err=NULL;int v=g_key_file_get_boolean(key,"lockscreen",n,&err);if(err){g_error_free(err);return i!=8;}return v;
+}
+void cfg_lock_set_action(int on){g_key_file_set_boolean(key,"lockscreen","start-action",on!=0);cfg_save();}
+void cfg_lock_cycle(int i){
+ const char*names[]={"clock","date","alignment","background","dim","blur","motion","duration","start-action"};if(i<0||i>=8)return;
+ int value=cfg_lock_setting(i);const char*n=names[i];
+ if(i==2){const char*z[]={"center","left","right"};g_key_file_set_string(key,"lockscreen",n,z[(value+1)%3]);}
+ else if(i==3)g_key_file_set_string(key,"lockscreen",n,value?"wallpaper":"solid");
+ else if(i==4)g_key_file_set_integer(key,"lockscreen",n,value>=90?58:MIN(90,value+4));
+ else if(i==5)g_key_file_set_integer(key,"lockscreen",n,(value+4)%20);
+ else if(i==7)g_key_file_set_integer(key,"lockscreen",n,value>=160?120:value+10);
+ else g_key_file_set_boolean(key,"lockscreen",n,!value);
+ cfg_save();
+}
 int cfg_runner_bottom(void){return g_key_file_get_boolean(key,"runner","bottom",NULL);}
 void cfg_toggle_runner_position(void){g_key_file_set_boolean(key,"runner","bottom",!cfg_runner_bottom());cfg_save();}
 void cfg_cycle_padding(void){g_key_file_set_integer(key,"panel","padding",(cfg_padding()+2)%26);cfg_save();}

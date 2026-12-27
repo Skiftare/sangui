@@ -25,6 +25,13 @@ int main(void){
  struct damage d=frame_damage(&before,&after);assert(d.w==0&&d.h==0);
  b[5]=0xffffff;b[10]=0x123456;d=frame_damage(&before,&after);assert(d.x==1&&d.y==1&&d.w==2&&d.h==2);
  d=frame_damage(&after,&after);assert(d.w==4&&d.h==4);
+ open_app_context(s,"org.example.App.desktop",540,580);assert(s->app_context==1&&s->context_x+236<=s->width&&s->context_y+180<=s->height);
+ s->click_x=s->context_x+18;s->click_y=s->context_y+36+36+12;s->click_button=0x110;
+ assert(app_context_event(s,CLICK)==3&&cfg_is_pin("org.example.App.desktop")&&s->app_context==0);
+ open_app_context(s,"org.example.App.desktop",20,180);s->context_selection=3;s->keycode=1;
+ assert(app_context_event(s,KEY)==0&&s->app_context==2);
+ strcpy(s->edit_value,"Custom label");assert(app_context_event(s,KEY)==3);
+ char*name=cfg_shortcut_field("org.example.App.desktop",0);assert(name&&!strcmp(name,"Custom label"));g_free(name);
  sangui_shm_close(h);cfg_close();
  char*dir=g_build_filename(root,"sangui",NULL),*path=g_build_filename(dir,"config.ini",NULL);g_remove(path);g_rmdir(dir);g_rmdir(root);g_free(path);g_free(dir);g_free(root);
  puts("PASS: actual hover selects without click, stable-region motion stays idle, settings entry, bounded animation/reduced-motion");

@@ -14,6 +14,12 @@ int main(void){
   assert(cfg_module(2)==M_START && cfg_zone(M_START)==2 && cfg_nmodules()==7 && !strcmp(cfg_theme(),"Tundra") && cfg_lang_mode()==2 && !cfg_motion());
   char**pins=cfg_pins();assert(pins && !strcmp(pins[0],"org.example.App.desktop") && !pins[1]);g_strfreev(pins);
   assert(cfg_toggle_pin("org.example.App.desktop")==0);
+  assert(cfg_shortcut_set("org.example.App.desktop",0,"Custom name")==0);
+  assert(cfg_shortcut_set("org.example.App.desktop",2,"\"unfinished")==-1);
+  assert(cfg_shortcut_hide("org.example.App.desktop",1)==0);
+  cfg_close();cfg_load();
+  char*custom=cfg_shortcut_field("org.example.App.desktop",0);assert(custom&&!strcmp(custom,"Custom name"));g_free(custom);
+  assert(cfg_shortcut_hidden("org.example.App.desktop"));assert(cfg_shortcut_hide("org.example.App.desktop",0)==0);
   cfg_close();
   char*base=g_build_filename(dir,"sangui",NULL),*config=g_build_filename(base,"config.ini",NULL);
   assert(g_file_set_contents(config,"[panel]\nmodules=start;screenshot;tray;clock;\n",-1,NULL));

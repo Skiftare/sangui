@@ -93,3 +93,10 @@ int image_background(cairo_t*cr,const char*path,int w,int h){
  cairo_scale(cr,(double)w/iw,(double)h/ih);cairo_set_source_surface(cr,s,0,0);cairo_paint_with_alpha(cr,0.12);cairo_restore(cr);return 1;
 }
 void icons_clear(void){if(cache)g_hash_table_destroy(cache);cache=NULL;if(paths)g_hash_table_destroy(paths);paths=NULL;background_clear();}
+
+GIcon *icon_override(const char*id){
+ char*name=cfg_shortcut_field(id,1);if(!name)return NULL;GIcon*icon=NULL;
+ if(g_path_is_absolute(name)){GFile*f=g_file_new_for_path(name);icon=g_file_icon_new(f);g_object_unref(f);}
+ else if(!strchr(name,'/')&&!strstr(name,".."))icon=g_themed_icon_new(name);
+ g_free(name);return icon;
+}

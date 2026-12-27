@@ -49,8 +49,9 @@ static Task* append(Task**list,int*n,const char*key,const char*id,const char*cl)
  Task*t=find_in(list,*n,key);if(t)return t;if(*n>=TASKBAR_LIMIT)return NULL;
  t=g_new0(Task,1);t->active=-1;snprintf(t->key,sizeof t->key,"%s",key);snprintf(t->id,sizeof t->id,"%s",id);snprintf(t->class_name,sizeof t->class_name,"%s",cl);
  GDesktopAppInfo*a=*id?g_desktop_app_info_new(id):NULL;
- snprintf(t->name,sizeof t->name,"%s",a?g_app_info_get_display_name(G_APP_INFO(a)):*cl?cl:*id?id:"Window");
- if(a){GIcon*icon=g_app_info_get_icon(G_APP_INFO(a));if(icon)t->icon=g_object_ref(icon);g_object_unref(a);}
+ char*name=cfg_shortcut_field(id,0);snprintf(t->name,sizeof t->name,"%s",name?name:a?g_app_info_get_display_name(G_APP_INFO(a)):*cl?cl:*id?id:"Window");g_free(name);
+ t->icon=icon_override(id);
+ if(a){GIcon*icon=g_app_info_get_icon(G_APP_INFO(a));if(icon&&!t->icon)t->icon=g_object_ref(icon);g_object_unref(a);}
  list[(*n)++]=t;return t;
 }
 static void task_free(Task*t){if(t->icon)g_object_unref(t->icon);g_free(t);}
@@ -113,7 +114,10 @@ int taskbar_move(const char*source,const char*target){
  return n?cfg_order_pins(ids,n):0;
 }
 int taskbar_launch(const char*id){
- if(!cfg_valid_desktop_id(id))return -1;GDesktopAppInfo*a=g_desktop_app_info_new(id);if(!a)return -1;
+ if(!cfg_valid_desktop_id(id))return -1;
+ char*command=cfg_shortcut_field(id,2);
+ if(command){char**argv=NULL;int n=0;GError*err=NULL;gboolean ok=g_shell_parse_argv(command,&n,&argv,&err)&&n>0&&g_spawn_async(NULL,argv,NULL,G_SPAWN_SEARCH_PATH,NULL,NULL,NULL,&err);g_strfreev(argv);g_free(command);if(err){fprintf(stderr,"sangui: %s\n",err->message);g_error_free(err);}return ok?0:-1;}
+ GDesktopAppInfo*a=g_desktop_app_info_new(id);if(!a)return -1;
  GAppLaunchContext*ctx=g_app_launch_context_new();GError*err=NULL;gboolean ok=g_app_info_launch(G_APP_INFO(a),NULL,ctx,&err);g_object_unref(ctx);g_object_unref(a);
  if(err){fprintf(stderr,"sangui: %s\n",err->message);g_error_free(err);}return ok?0:-1;
 }

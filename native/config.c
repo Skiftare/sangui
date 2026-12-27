@@ -119,6 +119,28 @@ int cfg_is_pin(const char*id){char**pins=cfg_pins();int found=0;if(pins&&id)for(
 char**cfg_folders(void){return g_key_file_get_keys(key,"folders",NULL,NULL);}
 char**cfg_folder_apps(const char*n){return g_key_file_get_string_list(key,"folders",n,NULL,NULL);}
 
+static const char*shortcut_fields[]={"name","icon","command"};
+static char*shortcut_group(const char*id){return cfg_valid_desktop_id(id)?g_strdup_printf("shortcut:%s",id):NULL;}
+char*cfg_shortcut_field(const char*id,int field){
+ char*g=shortcut_group(id);if(!g||field<0||field>2){g_free(g);return NULL;}
+ char*v=g_key_file_get_string(key,g,shortcut_fields[field],NULL);g_free(g);
+ if(v&&(!*v||strlen(v)>255||!g_utf8_validate(v,-1,NULL))){g_free(v);return NULL;}return v;
+}
+int cfg_shortcut_set(const char*id,int field,const char*value){
+ char*g=shortcut_group(id);
+ if(!g||field<0||field>2||!value||strlen(value)>255||!g_utf8_validate(value,-1,NULL)){g_free(g);return -1;}
+ if(field==2&&*value){char**args=NULL;int n=0;if(!g_shell_parse_argv(value,&n,&args,NULL)||!n){g_strfreev(args);g_free(g);return -1;}g_strfreev(args);}
+ if(*value)g_key_file_set_string(key,g,shortcut_fields[field],value);else g_key_file_remove_key(key,g,shortcut_fields[field],NULL);
+ g_free(g);return cfg_save();
+}
+int cfg_shortcut_hidden(const char*id){char*g=shortcut_group(id);if(!g)return 0;int hidden=g_key_file_get_boolean(key,g,"hidden",NULL);g_free(g);return hidden;}
+int cfg_shortcut_hide(const char*id,int hidden){char*g=shortcut_group(id);if(!g)return -1;g_key_file_set_boolean(key,g,"hidden",hidden!=0);g_free(g);return cfg_save();}
+int cfg_remove_from_folder(const char*folder,const char*id){
+ if(!folder||!*folder||!cfg_valid_desktop_id(id))return -1;
+ char**list=cfg_folder_apps(folder);if(!list)return -1;GPtrArray*a=g_ptr_array_new();
+ for(int i=0;list[i];i++)if(strcmp(list[i],id))g_ptr_array_add(a,list[i]);
+ g_key_file_set_string_list(key,"folders",folder,(const char*const*)a->pdata,a->len);g_ptr_array_free(a,TRUE);g_strfreev(list);return cfg_save();
+}
 int cfg_toggle_pin(const char*id){
  if(!cfg_valid_desktop_id(id))return -1;
  char**pins=cfg_pins();GPtrArray*a=g_ptr_array_new_with_free_func(g_free);bool found=false;

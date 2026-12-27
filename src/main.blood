@@ -55,6 +55,7 @@ priv extern service ShmHost {
     fn profile_settings(h:u64) = "sangui_shm_profile_settings"
     fn home_place_icon(h:u64,i:i32,x:i32,y:i32,size:i32) = "sangui_shm_home_place_icon"
     fn home_hover(h:u64,x:i32,y:i32,w:i32,height:i32)->i32 = "sangui_shm_home_hover"
+    fn start_scroll_fixture(h:u64,offset:i32)->i32 = "sangui_shm_start_scroll_fixture"
     fn home_fixture_click(h:u64,x:i32,y:i32)->i32 = "sangui_shm_home_fixture_click"
     fn home_view(h:u64)->i32 = "sangui_shm_home_view"
     fn home_set_view(h:u64,view:i32) = "sangui_shm_home_set_view"
@@ -572,6 +573,13 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         if p==0 {return 2u8};defer ShmHost.close(p)
         ShmHost.mode(p,1);ShmHost.preview_open(p,ShmHost.parse_int(std.bytes.of_str(args[1])))
         if draw_menu(p,1)!=1||ShmHost.save(p,std.bytes.of_str(args[3]))!=0 {return 3u8};return 0u8
+    }
+    if args.len()==6&&args[0]=="--preview-start-scroll" {
+        let p=ShmHost.preview_scaled(ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])))
+        if p==0 {return 2u8};defer ShmHost.close(p)
+        ShmHost.mode(p,1);ShmHost.query(p,std.bytes.of_str(""));refresh_app_catalog(p)
+        if ShmHost.start_scroll_fixture(p,ShmHost.parse_int(std.bytes.of_str(args[4])))!=0 {return 3u8}
+        if draw_menu(p,1)!=1||ShmHost.save(p,std.bytes.of_str(args[5]))!=0 {return 4u8};return 0u8
     }
     if args.len()==6&&args[0]=="--preview-start-design" {
         let p=ShmHost.preview_scaled(ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])))

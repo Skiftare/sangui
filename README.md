@@ -6,8 +6,8 @@ A native, customizable Wayland desktop shell written in Blood. Hyprland first; a
 
 ## Current development build
 
-- **Panel:** bottom layer-shell bar with compact icon-only app dock, left/center/right zones, configurable modules, native workspace tabs, open Hyprland windows (click to focus), actual themed app icons, active-workspace/general layout indicator, language (full name / two letters / keyboard-layout flag), clock. Empty task lists and unavailable IPC are not replaced with dummy data. No Quit button.
-- **Start:** paged four-column application grid, live UTF-8 search with Cyrillic/Latin transliteration and Russian physical-key fallback; Ctrl+Backspace deletes a word, Ctrl+A selects the query, XDG application icon lookup, pinned apps (right-click a card to toggle), folders from config, click or Enter to launch. Right-click does not launch. Arrows navigate; Escape backs out of folders/closes.
+- **Panel:** bottom layer-shell bar with compact icon-only app dock, left/center/right zones, configurable modules, native workspace tabs, grouped Hyprland windows and persistent pinned launchers (click to focus/cycle or launch, drag to reorder, right-click for window actions), actual themed app icons, active-workspace layout indicator, language (full name / two letters / keyboard-layout flag), clock. Empty task lists and unavailable IPC are not replaced with dummy data. No Quit button.
+- **Start:** paged four-column application grid, live UTF-8 search with Cyrillic/Latin transliteration and Russian physical-key fallback; Ctrl+Backspace deletes a word, Ctrl+A selects the query, XDG application icon lookup, panel pin badges (right-click a card to pin), folders from config, click or Enter to launch. Right-click does not launch. Arrows navigate; Escape backs out of folders/closes.
 - **Runner:** separate application list; type `>` for explicit command mode (shell-style quoting, no shell expansion/pipelines). Only Enter runs the command; typing/preview never executes.
 - **Constructor:** dedicated settings opened from Start, CLI or optional keybind, live schematic, toggleable modules, persistent drag-to-zone and reorder, separate Themes, Appearance, Language, Tray and Plugins sections. Select an installed theme to apply, cycle local menu-background images, choose language representation. `sangui reload` rereads manually edited configuration.
 - **Tray:** StatusNotifierItem/AppIndicator host, starts a watcher only if none owns the standard name; uses existing watcher otherwise. Visible and hidden groups, drag reorder and drag between groups (SNI Id based, persisted), item icon theme/pixmap, dynamic registration/removal/status, click Activate, middle SecondaryActivate, right ContextMenu or basic D-BusMenu popup (submenu, enabled/visible, toggle indicators). No XEmbed fallback. The full D-Bus protocol has not been live-tested.
@@ -60,7 +60,7 @@ bind = SUPER, SPACE, exec, sangui runner
 bind = SUPER SHIFT, SPACE, exec, sangui settings
 ```
 
-Use the absolute binary path if it isn't installed in PATH. The release bind is documented to avoid triggering on another Super combination; verify this with your compositor/version and existing binds. Sangui attempts current Lua focus dispatch then legacy focus dispatch, using only validated numeric workspace IDs and hexadecimal window addresses. No config edits are performed automatically.
+Use the absolute binary path if it isn't installed in PATH. The release bind is documented to avoid triggering on another Super combination; verify this with your compositor/version and existing binds. Sangui attempts current Lua focus dispatch then legacy focus dispatch, using only validated numeric workspace IDs and hexadecimal window addresses. No config edits are performed automatically. Hyprland currently offers no documented per-focus-dispatch no-warp flag. To disable pointer warps globally yourself, consult the official `cursor.no_warps` option (legacy `cursor:no_warps`); Sangui never changes it.
 
 ## Configuration
 
@@ -90,7 +90,7 @@ theme=Sangui
 icons=breeze
 background=
 
-[start]
+[taskbar]
 pins=org.telegram.desktop.desktop;firefox.desktop;
 
 [folders]
@@ -98,7 +98,7 @@ Development=code.desktop;org.gnome.Builder.desktop;
 Media=org.videolan.VLC.desktop;org.gimp.GIMP.desktop;
 ```
 
-Desktop IDs must match installed .desktop filenames (examples may not exist on your machine). Right-click grid items toggles pins; folders are configured locally and their names appear as grid cards. The grid pages automatically as arrow selection advances. Language 0=full, 1=two letters (default), 2=flag when known; otherwise two-letter or neutral fallback. Flags indicate keyboard-layout conventions, not nationality. Change format in the Language settings; clicking the indicator does not change it. Labels are off by default. Zones 0/1/2 mean left/center/right. Move a module by clicking its L/C/R selector or dragging its grip into a zone in the panel preview; the Appearance tab moves Start, Run, and tasks together. Panel padding and gap are logical pixels. Settings changes apply and persist immediately. Animations can be disabled in Appearance; transitions are frame-callback driven and do not continuously redraw while idle.
+Desktop IDs must match installed .desktop filenames (examples may not exist on your machine). Pins belong to the panel, not the Start sort order. Existing `[start] pins` are read as taskbar pins until saved in the new `[taskbar]` section. Right-click a grid item to pin or unpin it; folders are configured locally and their names appear as grid cards. The grid pages automatically as arrow selection advances. Language 0=full, 1=two letters (default), 2=flag when known; otherwise two-letter or neutral fallback. Flags indicate keyboard-layout conventions, not nationality. Change format in the Language settings; clicking the indicator does not change it. Labels are off by default. Zones 0/1/2 mean left/center/right. Move a module by clicking its L/C/R selector or dragging its grip into a zone in the panel preview; the Appearance tab moves Start, Run, and tasks together. Panel padding and gap are logical pixels. Settings changes apply and persist immediately. Animations can be disabled in Appearance; transitions are frame-callback driven and do not continuously redraw while idle.
 
 ### Themes and menu backgrounds
 
@@ -142,12 +142,13 @@ Reload, then enable `notes` in the constructor. The plugin identifier is the fil
 ./sangui --preview-surface start 2 start-2x.png
 ./sangui --preview-surface tray-overflow 1 tray.png
 python3 tests/preview.py ./sangui
+cc tests/taskbar_test.c native/{taskbar,config,icons}.c $(pkg-config --cflags --libs json-c gio-unix-2.0 cairo gdk-pixbuf-2.0) -o taskbar-test && ./taskbar-test
 cc tests/search_test.c native/search.c $(pkg-config --cflags --libs glib-2.0) -o search-test && ./search-test
 cc tests/ipc_test.c -ljson-c -o ipc-test && ./ipc-test
 cc tests/control_test.c -o control-test && ./control-test
 cc tests/config_test.c native/config.c $(pkg-config --cflags --libs glib-2.0) -o config-test && ./config-test
 cc tests/tray_test.c native/icons.c native/config.c $(pkg-config --cflags --libs gio-unix-2.0 gio-2.0 glib-2.0 gobject-2.0 cairo gdk-pixbuf-2.0) -o tray-test && ./tray-test
-cc tests/ui_test.c native/{ipc,control,config,icons,tray,screenshot,editor,ui,search,wlr-layer-shell-unstable-v1-protocol,xdg-shell-protocol}.c $(pkg-config --cflags --libs wayland-client cairo xkbcommon gio-unix-2.0 json-c gdk-pixbuf-2.0) -lm -o ui-test && ./ui-test
+cc tests/ui_test.c native/{ipc,control,config,icons,tray,screenshot,editor,ui,search,taskbar,wlr-layer-shell-unstable-v1-protocol,xdg-shell-protocol}.c $(pkg-config --cflags --libs wayland-client cairo xkbcommon gio-unix-2.0 json-c gdk-pixbuf-2.0) -lm -o ui-test && ./ui-test
 python3 tests/mock_wayland.py ./sangui
 ```
 
@@ -157,7 +158,7 @@ The bar preview uses explicitly deterministic preview workspace/window/layout da
 
 Two owned CPU pixel buffers per layer surface, released/reused only after compositor release; no GPU renderer. Surface transitions use compositor frame callbacks only for the ~140 ms transition window; pointer motion within a single hit region does not request another frame. Dynamic system libraries handle fonts, SVG/PNG icon loading, D-Bus and application launch. No Qt/GTK/browser runtime. Icons have a bounded 96-image cache; only active menu resources are retained. The event loop sleeps on the Wayland/control/compositor sockets and clock timeout; GDBus callbacks are serviced on that loop (up to ~1 second idle delay). Hyprland refreshes relevant snapshots on socket2 events, rather than polling every frame.
 
-Still experimental: real compositor testing, output selection/per-monitor bars, fractional scale, window minimize/grouping, tray tooltips and full D-BusMenu edge cases, full IME/Compose, drag/drop folder editing, native desktop wallpaper service, notification center, quick settings, accessibility and rich plugin widgets are not complete. Per-workspace layout is used if exposed by IPC; otherwise the glyph reflects the global layout option. Niri retains workspace/title/layout, not full taskbar parity.
+Still experimental: real compositor testing, output selection/per-monitor bars, fractional scale, window minimize/grouping, tray tooltips and full D-BusMenu edge cases, full IME/Compose, drag/drop folder editing, native desktop wallpaper service, notification center, quick settings, accessibility and rich plugin widgets are not complete. The layout icon reads the active workspace’s `tiledLayout` (or legacy `layout`) property. It shows a neutral dash if the compositor does not expose a recognized layout, not the global default. Niri retains workspace/title/layout, not full taskbar parity.
 
 ## Architecture
 

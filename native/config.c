@@ -113,16 +113,18 @@ void cfg_next_bg(void){int i=0;while(i<cfg_bg_count()&&strcmp(background,cfg_bg_
 const char*cfg_plugin_label(int id){return id>=M_PLUGIN&&id<M_PLUGIN+np?plugins[id-M_PLUGIN].label:"";}
 const char*cfg_plugin_command(int id){return id>=M_PLUGIN&&id<M_PLUGIN+np?plugins[id-M_PLUGIN].command:NULL;}
 int cfg_plugin_count(void){return np;}
-char**cfg_pins(void){return g_key_file_get_string_list(key,"start","pins",NULL,NULL);}
+int cfg_valid_desktop_id(const char*id){return id&&*id&&strlen(id)<256&&g_str_has_suffix(id,".desktop")&&!strpbrk(id,"/\\[];\r\n")&&g_utf8_validate(id,-1,NULL);}
+char**cfg_pins(void){return g_key_file_get_string_list(key,g_key_file_has_key(key,"taskbar","pins",NULL)?"taskbar":"start","pins",NULL,NULL);}
+int cfg_is_pin(const char*id){char**pins=cfg_pins();int found=0;if(pins&&id)for(int i=0;pins[i];i++)if(!strcmp(pins[i],id)){found=1;break;}g_strfreev(pins);return found;}
 char**cfg_folders(void){return g_key_file_get_keys(key,"folders",NULL,NULL);}
 char**cfg_folder_apps(const char*n){return g_key_file_get_string_list(key,"folders",n,NULL,NULL);}
 
 int cfg_toggle_pin(const char*id){
- if(!id||!*id||strlen(id)>256)return -1;
+ if(!cfg_valid_desktop_id(id))return -1;
  char**pins=cfg_pins();GPtrArray*a=g_ptr_array_new_with_free_func(g_free);bool found=false;
  if(pins)for(int i=0;pins[i];i++){if(!strcmp(pins[i],id))found=true;else g_ptr_array_add(a,g_strdup(pins[i]));}
  if(!found)g_ptr_array_add(a,g_strdup(id));g_strfreev(pins);
- g_key_file_set_string_list(key,"start","pins",(const char*const*)a->pdata,a->len);g_ptr_array_free(a,TRUE);return cfg_save();
+ g_key_file_set_string_list(key,"taskbar","pins",(const char*const*)a->pdata,a->len);g_key_file_remove_key(key,"start","pins",NULL);g_ptr_array_free(a,TRUE);return cfg_save();
 }
 
 int cfg_labels(void){return labels;}
@@ -142,6 +144,13 @@ uint32_t cfg_theme_swatch(int i,int r){
  if(g_key_file_load_from_file(k,p,G_KEY_FILE_NONE,NULL)){char*v=g_key_file_get_string(k,"colors",color_names[r],NULL);c=parse_color(v,c);g_free(v);}g_key_file_unref(k);g_free(p);return c;
 }
 
+int cfg_order_pins(const char*const*ids,int n){
+ if(n<0||n>128)return -1;
+ char**pins=cfg_pins();GPtrArray*a=g_ptr_array_new_with_free_func(g_free);
+ for(int i=0;i<n;i++)if(cfg_valid_desktop_id(ids[i])&&cfg_is_pin(ids[i])&&!g_ptr_array_find_with_equal_func(a,ids[i],g_str_equal,NULL))g_ptr_array_add(a,g_strdup(ids[i]));
+ if(pins)for(int i=0;pins[i];i++)if(cfg_valid_desktop_id(pins[i])&&!g_ptr_array_find_with_equal_func(a,pins[i],g_str_equal,NULL))g_ptr_array_add(a,g_strdup(pins[i]));
+ g_key_file_set_string_list(key,"taskbar","pins",(const char*const*)a->pdata,a->len);g_key_file_remove_key(key,"start","pins",NULL);g_ptr_array_free(a,TRUE);g_strfreev(pins);return cfg_save();
+}
 int cfg_tray_rank(const char*id,int hidden){if(!id||!*id||hidden<0||hidden>1||!tray_lists[hidden])return 10000;for(int i=0;tray_lists[hidden][i];i++)if(!strcmp(tray_lists[hidden][i],id))return i;return 10000;}
 int cfg_tray_hidden(const char*id){return cfg_tray_rank(id,1)<10000;}
 static bool has_id(const char*const*ids,int n,const char*id){for(int i=0;i<n;i++)if(ids[i]&&!strcmp(ids[i],id))return true;return false;}

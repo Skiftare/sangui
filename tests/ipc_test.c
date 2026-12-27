@@ -18,5 +18,8 @@ int main(void){
  read_ws(a,4,false);assert(ipc_count()==2 && ipc_active(1) && !strcmp(ipc_label(0),"2"));json_object_put(a);
  a=json_tokener_parse("[{\"address\":\"0x2a\",\"mapped\":true,\"class\":\"telegram\",\"title\":\"Test\"},{\"address\":\"0x2b\",\"mapped\":true,\"hidden\":true},{\"address\":\"invalid\",\"mapped\":true}]");
  read_tasks(a,"0x2a");assert(ipc_task_count()==1 && ipc_task_active(0) && !strcmp(ipc_task_class(0),"telegram"));json_object_put(a);
+ a=json_tokener_parse("{\"id\":4,\"tiledLayout\":\"scrolling\"}");read_wm_layout(a);assert(!strcmp(ipc_wm_layout(),"scrolling"));json_object_put(a);
+ a=json_tokener_parse("{\"id\":5,\"tiledLayout\":\"dwindle\",\"layout\":\"scrolling\"}");read_wm_layout(a);assert(!strcmp(ipc_wm_layout(),"dwindle"));json_object_put(a);
+ a=json_tokener_parse("{\"id\":6,\"tiledLayout\":\"unknown\"}");read_wm_layout(a);assert(!*ipc_wm_layout());json_object_put(a);
  puts("PASS: Niri events and Hyprland workspace/task snapshot parser");
 }

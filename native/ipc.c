@@ -12,12 +12,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
+#include <time.h>
 #define MAX_WS 32
 static struct ws { long long id; char label[32]; bool active; } workspaces[MAX_WS];
 static int count, kind, eventfd=-1;
 static char title[256], wm_layout[32]="";
-static struct task {char address[40],title[256],class_name[128];bool active;} tasks[64];
-static int nt;
+static struct task {char address[40],title[256],class_name[128],initial_class[128];bool active;} tasks[64];
+static int nt;static unsigned task_revision;static uint64_t layout_checked;
 static bool address_ok(const char*a){if(!a||strncmp(a,"0x",2)||!a[2]||strlen(a)>35)return false;for(a+=2;*a;a++)if(!strchr("0123456789abcdefABCDEF",*a))return false;return true;}
 static struct {long long id; char title[256];} windows[128];
 static int nw;static long long focused;
@@ -53,14 +54,27 @@ static void read_ws(struct json_object*a,long long active,bool is_niri){
     }qsort(workspaces,count,sizeof workspaces[0],cmp);
 }
 static void read_tasks(struct json_object*a,const char*active){
-    nt=0;if(!a||!json_object_is_type(a,json_type_array))return;
+    struct task old[64];int old_count=nt;memcpy(old,tasks,sizeof old);nt=0;task_revision++;
+    if(!a||!json_object_is_type(a,json_type_array))return;
     for(size_t i=0;i<json_object_array_length(a)&&nt<64;i++){
        struct json_object*v=json_object_array_get_idx(a,i);const char*addr=str(v,"address");
        if(!address_ok(addr)||!yes(v,"mapped")||yes(v,"hidden"))continue;
+       bool duplicate=false;for(int j=0;j<nt;j++)if(!strcmp(addr,tasks[j].address))duplicate=true;if(duplicate)continue;
        struct task*t=&tasks[nt++];snprintf(t->address,sizeof t->address,"%s",addr);
        snprintf(t->title,sizeof t->title,"%s",str(v,"title"));snprintf(t->class_name,sizeof t->class_name,"%s",str(v,"class"));
+       snprintf(t->initial_class,sizeof t->initial_class,"%s",str(v,"initialClass"));
        t->active=!strcmp(addr,active);
     }
+    int pos=0;
+    for(int i=0;i<old_count;i++)for(int j=pos;j<nt;j++)if(!strcmp(old[i].address,tasks[j].address)){
+       struct task t=tasks[j];memmove(tasks+pos+1,tasks+pos,(j-pos)*sizeof tasks[0]);tasks[pos++]=t;break;
+    }
+}
+static uint64_t monotonic_ms(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return (uint64_t)t.tv_sec*1000+t.tv_nsec/1000000;}
+static bool read_wm_layout(struct json_object*a){
+    const char*l=str(a,"tiledLayout");if(!*l)l=str(a,"layout");
+    if(!strcmp(l,"unknown")||strlen(l)>=sizeof wm_layout)l="";
+    bool changed=strcmp(wm_layout,l)!=0;snprintf(wm_layout,sizeof wm_layout,"%s",l);layout_checked=monotonic_ms();return changed;
 }
 static void hypr_refresh(unsigned flags){
     if(flags&1){
@@ -71,13 +85,7 @@ static void hypr_refresh(unsigned flags){
     if(flags&2){struct json_object*a=request(hyprpath,"j/activeworkspace",false);
     struct json_object*w=request(hyprpath,"j/workspaces",false);
     if(w)read_ws(w,num(a,"id"),false);
-    const char*wl=str(a,"layout");
-    if(wl&&*wl)snprintf(wm_layout,sizeof wm_layout,"%s",wl);
-    else {
-        struct json_object*opt=request(hyprpath,"j/getoption general.layout",false);
-        if(!opt||!*str(opt,"str")){if(opt)json_object_put(opt);opt=request(hyprpath,"j/getoption general:layout",false);}
-        snprintf(wm_layout,sizeof wm_layout,"%s",str(opt,"str"));if(opt)json_object_put(opt);
-    }
+    if(a)read_wm_layout(a);
     if(a)json_object_put(a);if(w)json_object_put(w);}
     if(flags&4){struct json_object*d=request(hyprpath,"j/devices",false);
     struct json_object*k=field(d,"keyboards");
@@ -146,7 +154,7 @@ int ipc_events(void){
           *end=0;if(kind==1){changed |= niri_event(start);}
           else if(!strncmp(start,"activelayout",12)){refresh|=4;}
           else if(!strncmp(start,"configreloaded",14)){refresh|=7;}
-          else if(!strncmp(start,"workspace",9)||!strncmp(start,"focusedmon",10)||!strncmp(start,"createworkspace",15)||!strncmp(start,"destroyworkspace",16)||!strncmp(start,"moveworkspace",13)||!strncmp(start,"renameworkspace",15))refresh|=3;
+          else if(!strncmp(start,"activespecial",13)||!strncmp(start,"workspace",9)||!strncmp(start,"focusedmon",10)||!strncmp(start,"createworkspace",15)||!strncmp(start,"destroyworkspace",16)||!strncmp(start,"moveworkspace",13)||!strncmp(start,"renameworkspace",15))refresh|=3;
           else if(!strncmp(start,"activewindow",12)||!strncmp(start,"openwindow",10)||!strncmp(start,"closewindow",11)||!strncmp(start,"movewindow",10)||!strncmp(start,"windowtitle",11))refresh|=1;
           start=end+1;
         }
@@ -154,7 +162,13 @@ int ipc_events(void){
     }
     if(refresh){hypr_refresh(refresh);changed=true;}return changed;
 }
-void ipc_close(void){if(eventfd>=0)close(eventfd);eventfd=-1;count=0;used=0;nw=0;focused=0;nt=0;wm_layout[0]=0;title[0]=0;strcpy(layout,"—");if(layouts)json_object_put(layouts);layouts=NULL;}
+void ipc_close(void){if(eventfd>=0)close(eventfd);eventfd=-1;count=0;used=0;nw=0;focused=0;nt=0;task_revision++;wm_layout[0]=0;title[0]=0;strcpy(layout,"—");if(layouts)json_object_put(layouts);layouts=NULL;}
+int ipc_layout_tick(void){
+    if(kind!=2||eventfd<0||monotonic_ms()-layout_checked<3000)return 0;
+    layout_checked=monotonic_ms();
+    struct json_object*a=request(hyprpath,"j/activeworkspace",false);if(!a)return 0;
+    int changed=read_wm_layout(a);json_object_put(a);return changed;
+}
 int ipc_count(void){return count;}
 int ipc_active(int i){return i>=0&&i<count&&workspaces[i].active;}
 const char*ipc_label(int i){return i>=0&&i<count?workspaces[i].label:"";}
@@ -188,13 +202,25 @@ int ipc_task_count(void){return nt;}
 const char *ipc_task_title(int i){return i>=0&&i<nt?tasks[i].title:"";}
 const char *ipc_task_class(int i){return i>=0&&i<nt?tasks[i].class_name:"";}
 int ipc_task_active(int i){return i>=0&&i<nt&&tasks[i].active;}
-int ipc_task_focus(int i){
-    if(kind!=2||i<0||i>=nt||!address_ok(tasks[i].address))return -1;
-    char q[180];snprintf(q,sizeof q,"/dispatch hl.dsp.focus({ window = \"address:%s\" })",tasks[i].address);if(hypr_dispatch(q))return 0;
-    snprintf(q,sizeof q,"/dispatch focuswindow address:%s",tasks[i].address);return hypr_dispatch(q)?0:-1;
+const char *ipc_task_address(int i){return i>=0&&i<nt?tasks[i].address:"";}
+const char *ipc_task_initial_class(int i){return i>=0&&i<nt?tasks[i].initial_class:"";}
+unsigned ipc_task_revision(void){return task_revision;}
+int ipc_task_index(const char*address){
+ if(!address_ok(address))return -1;for(int i=0;i<nt;i++)if(!strcmp(address,tasks[i].address))return i;return -1;
 }
+int ipc_task_focus_address(const char*address){
+    if(kind!=2||ipc_task_index(address)<0)return -1;
+    char q[180];snprintf(q,sizeof q,"/dispatch hl.dsp.focus({ window = \"address:%s\" })",address);if(hypr_dispatch(q))return 0;
+    snprintf(q,sizeof q,"/dispatch focuswindow address:%s",address);return hypr_dispatch(q)?0:-1;
+}
+int ipc_task_close_address(const char*address){
+    if(kind!=2||ipc_task_index(address)<0)return -1;
+    char q[180];snprintf(q,sizeof q,"/dispatch hl.dsp.window.close({ window = \"address:%s\" })",address);if(hypr_dispatch(q))return 0;
+    snprintf(q,sizeof q,"/dispatch closewindow address:%s",address);return hypr_dispatch(q)?0:-1;
+}
+int ipc_task_focus(int i){return ipc_task_focus_address(ipc_task_address(i));}
 
 void ipc_preview_count(int count){
- ipc_preview();if(count<0)count=0;if(count>64)count=64;nt=count;
- for(int i=0;i<nt;i++){snprintf(tasks[i].address,sizeof tasks[i].address,"0x%x",i+1);snprintf(tasks[i].title,sizeof tasks[i].title,"Preview: App %d",i+1);snprintf(tasks[i].class_name,sizeof tasks[i].class_name,"%s",i%2?"chromium":"blender");tasks[i].active=i==0;}
+ ipc_preview();task_revision++;if(count<0)count=0;if(count>64)count=64;nt=count;
+ for(int i=0;i<nt;i++){snprintf(tasks[i].address,sizeof tasks[i].address,"0x%x",i+1);snprintf(tasks[i].title,sizeof tasks[i].title,"Preview: App %d",i+1);snprintf(tasks[i].class_name,sizeof tasks[i].class_name,"%s",i%2?"chromium":"blender");tasks[i].initial_class[0]=0;tasks[i].active=i==0;}
 }

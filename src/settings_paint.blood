@@ -1,6 +1,8 @@
 namespace sangui
 
 priv fn setting_text_value(code:i32,value:i32,kind:i32)->str needs {ShmHost} {
+    if kind==1 {return setting_policy_unit(code)}
+    if kind==0&&setting_fixed_options(code)>0 {return setting_fixed_label(code,value)}
     let b:[u8;4096]=[0;4096]
     let n=ShmHost.setting_string(code,value,kind,mut b)
     if n<=0||n>4096 {return ""}

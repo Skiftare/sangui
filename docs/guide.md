@@ -393,3 +393,17 @@ Only after a successful explicit auth probe, reviewing the separate [security an
 ### Displays
 
 Choose a primary connector or Automatic and optionally show the panel on all displays. See [per-output panels](output-view.md) for configuration, fallback and native protocol tests.
+
+For the pure Settings option/label/step ABI fixture, link the verbatim Blood
+policy library (also includes the Start geometry policy for host fixtures):
+
+```sh
+sh tests/build_blood_test_abi.sh /tmp/libsangui-blood-abi.a
+cc tests/settings_policy_test.c native/{settings_controls,config}.c /tmp/libsangui-blood-abi.a $(pkg-config --cflags --libs glib-2.0) -lm -pthread -ldl -o /tmp/settings-policy-test
+/tmp/settings-policy-test
+```
+
+The stable control code-to-label/step mapping lives in
+`src/settings_policy.blood`; dynamic output, background and animation values,
+configuration reads/writes and provider validation remain native. No file
+picker default or configuration schema changes accompany that migration.

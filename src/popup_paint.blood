@@ -1,0 +1,126 @@
+namespace sangui
+
+priv fn popup_text(h:u64,kind:i32,i:i32)->str needs {ShmHost} {
+    let b:[u8;4096]=[0;4096];let n=ShmHost.popup_string(h,kind,i,mut b)
+    if n<=0||n>4096 {return ""}
+    std.text.from_utf8_lossy(b[0..n.to_u64()])
+}
+priv fn popup_separator(h:u64,y:i32) needs {ShmHost} {ShmHost.paint_round(h,16,y,ShmHost.width(h)-32,1,0,ShmHost.color(6))}
+priv fn paint_tray_menu(h:u64) needs {ShmHost} {
+    let s:[i32;8]=[0;8];ShmHost.popup_state(h,4,mut s)
+    let n=s[0];let w=ShmHost.width(h);let ht=ShmHost.height(h);let i=s[1];let y=6i32
+    let fg=ShmHost.color(4);let muted=ShmHost.color(5)
+    while i<n&&i<s[1]+12 {
+        let flags=ShmHost.popup_tray_row(i);let separator=(flags&1)!=0;let row=if separator {8} else {26}
+        if y+row>ht-6 {break}
+        if separator {ShmHost.paint_round(h,12,y+3,w-24,1,0,ShmHost.color(6))}
+        else {
+            let enabled=(flags&2)!=0;let toggle=(flags>>3)-1
+            if enabled&&(i==s[2]||panel_hot(h,6,y,w-12,row)) {ShmHost.paint_round(h,6,y,w-12,row,12,ShmHost.color(7))}
+            if toggle>=0 {ShmHost.paint_outline(h,12,y+6,13,13,6,13,muted);if toggle!=0 {ShmHost.popup_mark(h,0,14,y+8,fg)}}
+            paint_fit(h,popup_text(h,4,i),Rect{x:34,y:y,w:w-57,h:row},13,0,if enabled {fg} else {muted})
+            if (flags&4)!=0 {ShmHost.popup_mark(h,1,w-20,y+row/2,muted)}
+        }
+        y=y+row;i=i+1
+    }
+    if n==0 {panel_center(h,"No actions available",Rect{x:8,y:0,w:w-16,h:ht},12,0,muted)}
+}
+priv fn paint_screenshot_menu(h:u64) needs {ShmHost} {
+    let s:[i32;8]=[0;8];ShmHost.popup_state(h,5,mut s)
+    let fg=ShmHost.color(4);let muted=ShmHost.color(5);let accent=ShmHost.color(3)
+    if ShmHost.semantic_icon(h,std.bytes.of_str("camera"),24,21,26,accent)==0 {ShmHost.panel_glyph(h,1,20,17,34,accent)}
+    panel_text(h,"Screenshot",66,12,30,22,1,fg);panel_text(h,"Choose what to capture",66,40,22,12,0,muted)
+    for i in 0..2i32 {
+        let y=70+i*48;let selected=i==s[0]
+        ShmHost.paint_round(h,16,y,328,42,22,ShmHost.color(if selected {8} else if panel_hot(h,16,y,328,42) {7} else {2}))
+        if selected {ShmHost.paint_outline(h,16,y,328,42,22,14,accent)}
+        panel_text(h,if i==0 {"Select a region"} else {"Entire screen(s)"},34,y,42,15,1,fg)
+        panel_center(h,"›",Rect{x:308,y:y,w:28,h:42},19,0,muted)
+    }
+    paint_toggle(h,24,170,s[1]!=0);panel_text(h,"Copy PNG to clipboard",78,160,40,13,0,fg)
+    let ht=ShmHost.height(h);popup_separator(h,ht-34);panel_text(h,"Pictures/Screenshots  ·  Space toggles copy",20,ht-30,26,12,0,muted)
+}
+priv fn paint_tray_overflow(h:u64) needs {ShmHost} {
+    let s:[i32;8]=[0;8];ShmHost.popup_state(h,6,mut s)
+    let n=s[0];let w=ShmHost.width(h);let ht=ShmHost.height(h);let cols=std.num.max(1,(w-16)/32);let rows=(ht-16)/32
+    if n==0 {panel_center(h,"No hidden icons",Rect{x:4,y:0,w:w-8,h:ht},12,0,ShmHost.color(5));return}
+    let source=s[1];let target=s[2];let scroll=s[3];let slot=if target>=0&&target<n {target} else {source}
+    let j=0i32;while j<rows*cols&&j+scroll<n {
+        let i=j+scroll;let bx=8+j%cols*32;let by=8+j/cols*32
+        let dest=task_drag_slot(i,source,slot)-scroll
+        let gx=8+dest%cols*32;let gy=8+dest/cols*32
+        let pos:[i32;2]=[0;2];ShmHost.popup_tray_position(h,i,bx,by,gx,gy,if source>=0 {1} else {0},mut pos)
+        let x=pos[0];let y=pos[1]
+        if source<0&&panel_hot(h,bx,by,32,32) {ShmHost.paint_round(h,x+1,y+1,30,30,12,ShmHost.color(7))}
+        if (s[5]&2)!=0&&i==s[4] {ShmHost.paint_outline(h,x+1,y+1,30,30,12,13,ShmHost.color(4))}
+        if i==source {ShmHost.paint_group(h,-1)}
+        ShmHost.popup_icon(h,1,i,x+7,y+7,18)
+        if i==source {ShmHost.paint_group(h,22)}
+        j=j+1
+    }
+    if source>=0&&slot>=scroll&&slot<scroll+rows*cols {let k=slot-scroll;ShmHost.paint_outline(h,9+k%cols*32,9+k/cols*32,30,30,12,12,ShmHost.color(5))}
+    if source>=0&&(s[5]&1)!=0 {ShmHost.paint_round(h,s[6]-12,s[7]-12,24,24,12,ShmHost.color(2));ShmHost.popup_icon(h,1,source,s[6]-9,s[7]-9,18)}
+}
+priv fn paint_task_menu(h:u64) needs {ShmHost} {
+    let s:[i32;8]=[0;8];ShmHost.popup_state(h,8,mut s)
+    let w=ShmHost.width(h);let fg=ShmHost.color(4);let muted=ShmHost.color(5)
+    paint_fit(h,popup_text(h,8,0),Rect{x:16,y:8,w:w-32,h:28},16,1,fg)
+    paint_fit(h,popup_text(h,8,1),Rect{x:16,y:36,w:w-32,h:26},12,0,muted)
+    popup_separator(h,65)
+    let labels=["Focus window","Open new instance",if s[3]!=0 {"Unpin from panel"} else {"Pin to panel"},"Close window"]
+    for j in 0..4i32 {
+        let y=70+j*38;let enabled=if j==0||j==3 {s[1]!=0} else {s[2]!=0}
+        if panel_hot(h,8,y,w-16,34)||s[0]==j {ShmHost.paint_round(h,8,y,w-16,34,16,ShmHost.color(7))}
+        paint_fit(h,labels[j.to_u64()],Rect{x:20,y:y,w:w-36,h:34},14,0,if enabled {fg} else {muted})
+    }
+}
+priv fn paint_task_preview(h:u64) needs {ShmHost} {
+    let s:[i32;8]=[0;8];ShmHost.popup_state(h,10,mut s)
+    let i=s[1];if i<0 {return}
+    let w=ShmHost.width(h);let fg=ShmHost.color(4);let muted=ShmHost.color(5)
+    if s[0]!=0 {ShmHost.popup_icon(h,s[2],i,12,12,18);paint_fit(h,popup_text(h,10,i),Rect{x:38,y:5,w:w-48,h:32},12,0,fg);return}
+    ShmHost.popup_icon(h,-1,i,14,12,24);paint_fit(h,popup_text(h,10,i),Rect{x:46,y:8,w:w-58,h:28},13,1,fg)
+    if s[4]>0&&s[5]>0 {ShmHost.popup_hover_image(h,(w-s[4])/2,38+(146-s[5])/2);panel_text(h,"Window preview",14,ShmHost.height(h)-26,20,11,0,muted)}
+    else {paint_fit(h,if s[3]>0 {"Window title · preview unavailable"} else {"Pinned launcher"},Rect{x:46,y:38,w:w-58,h:24},11,0,muted)}
+}
+
+priv fn task_menu_pick(w:i32,x:i32,y:i32)->i32 {
+    if x>=8&&x<w-8&&y>=70&&y<222&&(y-70)%38<34 {(y-70)/38} else {-1}
+}
+priv fn task_menu_event(h:u64,event:i32)->i32 needs {ShmHost} {
+    let a:[i32;6]=[0;6];ShmHost.popup_input(h,mut a)
+    let pick=-1i32
+    if (event&8)!=0 {
+        if a[0]==1 {pick=a[4]}
+        else if a[0]==2&&a[4]>0 {ShmHost.popup_select(h,a[4]-1,0)}
+        else if a[0]==3&&a[4]<3 {ShmHost.popup_select(h,a[4]+1,0)}
+    }
+    if (event&4)!=0&&a[1]==272 {pick=task_menu_pick(ShmHost.width(h),a[2],a[3])}
+    if pick>=0 {ShmHost.task_menu_action(h,pick)} else {0}
+}
+priv fn screenshot_pick(x:i32,y:i32)->i32 {
+    if x<16||x>=344 {0} else if y>=160&&y<194 {3} else if y>=70&&y<112 {1} else if y>=118&&y<160 {2} else {0}
+}
+priv fn screenshot_menu_event(h:u64,event:i32)->i32 needs {ShmHost} {
+    let a:[i32;6]=[0;6];ShmHost.popup_input(h,mut a)
+    if (event&8)!=0 {
+        if a[0]==7 {ShmHost.popup_copy(h,1-a[5]);return 0}
+        if a[0]==2||a[0]==3 {ShmHost.popup_select(h,1-a[4],1);return 0}
+        if a[0]==1 {return ShmHost.popup_capture(h,a[4]+1)}
+    }
+    if (event&4)!=0&&a[1]==272 {
+        let mode=screenshot_pick(a[2],a[3])
+        if mode==3 {ShmHost.popup_copy(h,1-a[5]);return 0}
+        if mode!=0 {return ShmHost.popup_capture(h,mode)}
+    }
+    0
+}
+
+test "context menu uses painted rows and excludes gaps" {
+    assert task_menu_pick(300,8,70)==0&&task_menu_pick(300,291,103)==0
+    assert task_menu_pick(300,20,104)==-1&&task_menu_pick(300,20,108)==1
+    assert task_menu_pick(300,20,184)==3&&task_menu_pick(300,20,218)==-1
+    assert task_menu_pick(300,292,70)==-1
+    assert screenshot_pick(20,70)==1&&screenshot_pick(20,112)==0&&screenshot_pick(20,118)==2
+    assert screenshot_pick(20,160)==3&&screenshot_pick(344,170)==0
+}

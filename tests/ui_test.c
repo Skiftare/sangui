@@ -39,7 +39,7 @@ int main(int argc,char**argv){
  s->pending=0;uint64_t deadline=s->home_tip_at;s->px+=3;hover_update(s);assert(s->pending==0&&s->home_tip_at==deadline);
  s->home_tip_at=millis();caret_tick(s);assert(s->home_tip_ready&&(s->pending&REDRAW));s->pending=0;caret_tick(s);assert(!s->pending);
  /* The All Apps grid and search list share hit geometry with their painter. */
- home_view_set(s,-1);s->pending=0;s->px=12+start_grid_width(s)*2+10;s->py=62+start_cell_height(s)+10;
+ home_view_set(s,-1);s->pending=0;s->px=12+start_layout(s).cell_w*2+10;s->py=62+start_layout(s).cell_h+10;
  hover_update(s);assert(s->selected==start_cols(s)+2&&(s->pending&REDRAW));
  s->pending=0;s->px+=3;hover_update(s);assert(s->pending==0);
  strcpy(s->query,"test");assert(start_cols(s)==1&&start_grid_pick(s,20,62+48+5)==1);assert(start_content_height(420,true,1)==160&&start_content_height(420,true,10)==420&&start_content_height(420,false,1)==420);s->query[0]=0;

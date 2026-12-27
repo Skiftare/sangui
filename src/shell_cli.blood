@@ -1,0 +1,419 @@
+namespace sangui
+
+priv fn run_command(args:[str]) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, AcpPipe, WidgetHost, ClipboardHost, NoticeBus, CcHost, VideoHost } {
+    if args.len()==1&&(args[0]=="agent-hub-window"||args[0]=="agent-hub") {return run_agent_hub(0)}
+    if args.len()==2&&args[0]=="agent-hub-drawer" {return run_agent_hub(ShmHost.parse_int(std.bytes.of_str(args[1])))}
+    if args.len()==3&&args[0]=="--preview-system-widget" {return widget_preview(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))}
+    if args.len()==2&&args[0]=="--preview-widget-bar" {
+        let p=ShmHost.preview(820,BAR_HEIGHT)
+        if p==0 {return 2u8}
+        defer ShmHost.close(p)
+        let drag=task_drag_new()
+        let demand=WidgetDemand{metrics:0,media:false}
+        let date=std.time.at_offset(std.time.Timestamp{ns:1798372800000000000},0)
+        if draw_panel_widgets(p,.Unknown,"09:41",date,widget_resource_fixture(),31,"Example track","Example artist",mut demand,mut drag,0,cc_fixture())!=1||ShmHost.save(p,std.bytes.of_str(args[1]))!=0 {return 2u8}
+        return 0u8
+    }
+    if args.len()==4&&args[0]=="--preview-clipboard-size" {
+        let w=ShmHost.parse_int(std.bytes.of_str(args[1]));let scale=ShmHost.parse_int(std.bytes.of_str(args[2]))
+        let c=ShmHost.clip_fixture_sized(1,w,scale)
+        if c==0{return 2u8};defer ClipboardHost.close(c)
+        clipboard_draw(c,w)
+        return if ClipboardHost.save(c,std.bytes.of_str(args[3]))==0 {0u8} else {2u8}
+    }
+    if args.len()==2&&(args[0]=="--preview-clipboard"||args[0]=="--preview-clipboard-disabled") {
+        let c=ShmHost.clip_fixture(if args[0]=="--preview-clipboard" {1} else {0})
+        if c==0{return 2u8}
+        defer ClipboardHost.close(c)
+        clipboard_draw(c,CLIP_WIDTH)
+        return if ClipboardHost.save(c,std.bytes.of_str(args[1]))==0 {0u8} else {2u8}
+    }
+    if args.len()==6&&args[0]=="--preview-agent-drawer" {return preview_agent_drawer(args[5],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])))}
+    if args.len()==2&&args[0]=="--preview-agent-hub" {return preview_agent_hub(args[1],false)}
+    if args.len()==2&&args[0]=="--preview-agent-permission" {return preview_agent_hub(args[1],true)}
+    if args.len()==5&&args[0]=="--agent-hub-fixture" {return agent_fixture(args[1],args[2],args[3],args[4])}
+    if args.len()==2&&args[0]=="--preview-notification-center" {return notice_preview(args[1],false)}
+    if args.len()==2&&args[0]=="--preview-notification-toast" {return notice_preview(args[1],true)}
+    if args.len()==3&&args[0]=="--preview-notification-motion" {return notice_preview_motion(args[2],args[1])}
+    if args.len()==2&&args[0]=="--preview-control-strip" {return cc_strip_preview(args[1])}
+    if args.len()==2&&args[0]=="--preview-control-osd" {return cc_osd_preview(args[1])}
+    if args.len()==3&&args[0]=="--control-pointer-fixture" {return cc_pointer_fixture(ShmHost.parse_int(std.bytes.of_str(args[1])),args[2])}
+    if args.len()==3&&args[0]=="--preview-control-center" {return cc_preview(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))}
+    if args.len()==2&&args[0]=="--preview-video-wallpaper" {return preview_video_wallpaper(args[1])}
+    if args.len()==5&&args[0]=="--start-drag-fixture" {return home_drag_fixture_live(args[4],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])))}
+    if args.len()==3&&args[0]=="--start-home-native-fixture" {return home_native_fixture(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))}
+    if args.len()==4&&args[0]=="--preview-start-motion" {
+        let p=ShmHost.preview_scaled(480,380,ShmHost.parse_int(std.bytes.of_str(args[2])))
+        if p==0 {return 2u8};defer ShmHost.close(p)
+        ShmHost.mode(p,1);ShmHost.preview_open(p,ShmHost.parse_int(std.bytes.of_str(args[1])))
+        if draw_menu(p,1)!=1||ShmHost.save(p,std.bytes.of_str(args[3]))!=0 {return 3u8};return 0u8
+    }
+    if args.len()==6&&args[0]=="--preview-start-scroll" {
+        let p=ShmHost.preview_scaled(ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])))
+        if p==0 {return 2u8};defer ShmHost.close(p)
+        ShmHost.mode(p,1);ShmHost.query(p,std.bytes.of_str(""));refresh_app_catalog(p)
+        if ShmHost.start_scroll_fixture(p,ShmHost.parse_int(std.bytes.of_str(args[4])))!=0 {return 3u8}
+        if draw_menu(p,1)!=1||ShmHost.save(p,std.bytes.of_str(args[5]))!=0 {return 4u8};return 0u8
+    }
+    if args.len()==6&&args[0]=="--preview-start-design" {
+        let p=ShmHost.preview_scaled(ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])))
+        if p==0 {return 2u8};defer ShmHost.close(p)
+        ShmHost.mode(p,1);if args[1]=="power" {ShmHost.home_set_view(p,HOME_POWER_VIEW)} else if args[1]=="folder" {let apps=home_catalog_live(p);for i in 0..apps.len() {if apps[i].folder!="" {ShmHost.home_folder_open(p,1000+i.to_i32(),40,90,1);break}}} else if args[1]!="home" {ShmHost.query(p,std.bytes.of_str(if args[1]=="all" {""} else {args[1]}))}
+        if draw_menu(p,1)!=1||ShmHost.save(p,std.bytes.of_str(args[5]))!=0 {return 3u8};return 0u8
+    }
+    if args.len()==6&&args[0]=="--preview-start-home" {
+        return home_preview(args[5],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])))
+    }
+    if args.len()==3&&args[0]=="--preview-group-live" {return group_live_fixture(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))}
+    if args.len()==4&&args[0]=="--preview-window-group" {
+        return group_preview_fixture(args[3],args[1]!="list",args[1]=="tip",ShmHost.parse_int(std.bytes.of_str(args[2])))
+    }
+    if args.len()==3&&args[0]=="--preview-widget" {
+        return widget_preview(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))
+    }
+    if args.len()==1&&args[0]=="lock" {return ShmHost.lock_cli(0).to_u8()}
+    if args.len()==2&&args[0]=="lock"&&args[1]=="--check" {return ShmHost.lock_cli(1).to_u8()}
+    if args.len()==1&&args[0]=="--pulse-breaker" {return run_breaker()}
+    if args.len()==3&&args[0]=="--preview-breaker" {return preview_breaker(args[2],args[1]=="playing")}
+    if args.len()==4&&args[0]=="--preview-caret" {
+        let p=ShmHost.preview_scaled(620,620,ShmHost.parse_int(std.bytes.of_str(args[1])))
+        if p==0 {return 2u8}
+        defer ShmHost.close(p)
+        ShmHost.mode(p,1)
+        ShmHost.query(p,std.bytes.of_str("Привет world"))
+        ShmHost.preview_caret_queue(p)
+        apply_text_input(p)
+        ShmHost.preview_caret_phase(p,if args[2]=="on" {1} else {0})
+        if draw_menu(p,1)!=1||ShmHost.save(p,std.bytes.of_str(args[3]))!=0 {return 2u8}
+        return 0u8
+    }
+    if args.len()==2 && args[0]=="--preview-hover-fallback" {
+        let p=ShmHost.preview(300,72)
+        if p==0 { return 2u8 }
+        defer ShmHost.close(p)
+        ShmHost.mode(p,10)
+        ShmHost.ipc_preview()
+        ShmHost.preview_hover_fixture(p)
+        defer ShmHost.ipc_close()
+        if draw_menu(p,10)!=1||ShmHost.save(p,std.bytes.of_str(args[1]))!=0 { return 2u8 }
+        return 0u8
+    }
+    if args.len()==3 && args[0]=="--preview-tray-panel" {
+        ShmHost.tray_overflow_preview()
+        defer ShmHost.tray_close()
+        let p=ShmHost.preview_scaled(1280,BAR_HEIGHT,ShmHost.parse_int(std.bytes.of_str(args[1])))
+        if p==0 {return 2u8}
+        defer ShmHost.close(p)
+        ShmHost.ipc_preview_count(3)
+        defer ShmHost.ipc_close()
+        if draw(p,.Hyprland,"09:41")!=1||ShmHost.save(p,std.bytes.of_str(args[2]))!=0 {return 2u8}
+        return 0u8
+    }
+    if args.len()==4&&args[0]=="--preview-task-drag" {
+        let p=ShmHost.preview_scaled(1280,BAR_HEIGHT,ShmHost.parse_int(std.bytes.of_str(args[1])))
+        if p==0 {return 2u8};defer ShmHost.close(p)
+        ShmHost.ipc_preview_drag();defer ShmHost.ipc_close()
+        let drag=task_drag_new()
+        let stage=args[2]
+        if draw_panel(p,.Hyprland,"09:41",mut drag,0)!=1 {return 2u8}
+        if stage=="bench-rest"||stage=="bench-drag" {
+            let i=0u64
+            if stage=="bench-drag" {ShmHost.task_drag_fixture(p,0)}
+            while i<240 {
+                if stage=="bench-drag"&&i%15==0 {ShmHost.task_drag_fixture(p,if (i/15)%2==0 {1} else {4})}
+                if draw_panel(p,.Hyprland,"09:41",mut drag,10+i*8)!=1 {return 2u8};i=i+1
+            }
+        } else if stage!="rest" {
+            ShmHost.task_drag_fixture(p,0)
+            if draw_panel(p,.Hyprland,"09:41",mut drag,10)!=1 {return 2u8}
+            if stage!="lift" {
+                if draw_panel(p,.Hyprland,"09:41",mut drag,70)!=1 {return 2u8}
+                if stage=="retarget" {ShmHost.task_drag_fixture(p,1);if draw_panel(p,.Hyprland,"09:41",mut drag,70)!=1 {return 2u8}}
+                if stage=="drop"||stage=="cancel" {ShmHost.task_drag_fixture(p,if stage=="drop" {2} else {3});if draw_panel(p,.Hyprland,"09:41",mut drag,70)!=1||draw_panel(p,.Hyprland,"09:41",mut drag,190)!=1 {return 2u8}}
+                else if stage=="settled" {if draw_panel(p,.Hyprland,"09:41",mut drag,130)!=1 {return 2u8}}
+            }
+        }
+        if ShmHost.save(p,std.bytes.of_str(args[3]))!=0 {return 2u8};return 0u8
+    }
+    if args.len()==2&&(args[0]=="--search-fixture"||args[0]=="--provider-action-fixture") {
+        let h=ShmHost.preview(580,362);if h==0 {return 2u8};defer ShmHost.close(h)
+        ShmHost.mode(h,2);ShmHost.query(h,std.bytes.of_str(args[1]));refresh_app_catalog(h)
+        if args[0]=="--provider-action-fixture" {return if ShmHost.provider_fixture_click(h)==4&&run_provider_action(h)==1 {0u8} else {2u8}}
+        let out:[u8;512]=[0;512];let i=0i32
+        let pn=ShmHost.provider_id(h,mut out)
+        if pn>0 {
+            let line="provider:${std.text.from_utf8_lossy(out[0..pn.to_u64()])}\n"
+            try {std.sys.Stdio.write_out(std.bytes.of_str(line))?} catch {std.sys.IoError {..}=>return 2u8};return 0u8
+        }
+        while i<512 {
+            let n=ShmHost.catalog_result(h,i,mut out);if n<0 {break}
+            let line="${std.text.from_utf8_lossy(out[0..n.to_u64()])}\n"
+            try {std.sys.Stdio.write_out(std.bytes.of_str(line))?} catch {std.sys.IoError {..}=>return 2u8};i=i+1
+        }
+        return 0u8
+    }
+    if args.len()==3 && args[0]=="--preview-taskbar" {
+        let scale=ShmHost.parse_int(std.bytes.of_str(args[1]))
+        let p=ShmHost.preview_scaled(1280,BAR_HEIGHT,scale)
+        if p==0 { return 2u8 }
+        defer ShmHost.close(p)
+        ShmHost.ipc_preview_count(3)
+        ShmHost.ipc_preview_attention()
+        defer ShmHost.ipc_close()
+        if draw(p,.Hyprland,"09:41")!=1||ShmHost.save(p,std.bytes.of_str(args[2]))!=0 { return 2u8 }
+        return 0u8
+    }
+    if (args.len() == 4 || args.len() == 5) && args[0] == "--preview-panel" {
+        let w = ShmHost.parse_int(std.bytes.of_str(args[1]))
+        let scale = ShmHost.parse_int(std.bytes.of_str(args[2]))
+        let preview = ShmHost.preview_scaled(w, BAR_HEIGHT, scale)
+        if preview == 0 { return 2u8 }
+        defer ShmHost.close(preview)
+        if args.len() == 5 { ShmHost.ipc_preview_count(ShmHost.parse_int(std.bytes.of_str(args[3]))) } else { ShmHost.ipc_preview() }
+        defer ShmHost.ipc_close()
+        if draw(preview, .Niri, "09:41") != 1 || ShmHost.save(preview, std.bytes.of_str(args[args.len() - 1])) != 0 { return 2u8 }
+        return 0u8
+    }
+    if args.len() == 4 && args[0] == "--preview-surface" {
+        let mode: i32 = if args[1] == "start" { 1 } else if args[1] == "runner" { 2 } else if args[1] == "settings" { 3 } else if args[1] == "tray" { 4 } else if args[1] == "screenshot" { 5 } else if args[1] == "tray-overflow" { 6 } else { 0 }
+        if mode == 0 { return 2u8 }
+        if mode==6 {ShmHost.tray_overflow_preview()}
+        if mode==4 {ShmHost.tray_preview()}
+        let grid=fit_tray(ShmHost.tray_hidden_count(),1280)
+        let scale = ShmHost.parse_int(std.bytes.of_str(args[2]))
+        let w: i32 = if mode == 1 { 620 } else if mode == 2 { RUNNER_WIDTH } else if mode == 3 { 600 } else if mode == 6 { grid.width } else if mode==4 {ShmHost.tray_menu_width()} else { 360 }
+        let height: i32 = if mode == 1 || mode == 3 { 620 } else if mode == 2 { RUNNER_FIELD } else if mode == 4 { ShmHost.tray_menu_height() } else if mode == 6 { grid.height } else { 240 }
+        let preview = ShmHost.preview_scaled(w, height, scale)
+        if preview == 0 { return 2u8 }
+        defer ShmHost.close(preview)
+        ShmHost.mode(preview, mode)
+        defer ShmHost.tray_close()
+        if draw_menu(preview, mode) != 1 || ShmHost.save(preview, std.bytes.of_str(args[3])) != 0 { return 2u8 }
+        return 0u8
+    }
+    if args.len() == 2 && args[0] == "--preview" {
+        let preview = ShmHost.preview(1920, BAR_HEIGHT)
+        if preview == 0 { return 2u8 }
+        defer ShmHost.close(preview)
+        ShmHost.ipc_preview()
+        defer ShmHost.ipc_close()
+        if draw(preview, .Niri, "09:41") != 1 || ShmHost.save(preview, std.bytes.of_str(args[1])) != 0 {
+            std.sys.Stdio.eprintln("sangui: could not write preview PNG")
+            return 2u8
+        }
+        return 0u8
+    }
+    if args.len() == 2 && args[0] == "theme" && args[1] == "export" {
+        if export_hyprland(true)!=0 { return 2u8 }
+        let config=(std.sys.Env.var("XDG_CONFIG_HOME") ?? "")
+        let root=if config=="" { "${std.sys.Env.var("HOME") ?? "~"}/.config" } else { config }
+        std.sys.Stdio.eprintln("Generated ${root}/sangui/generated/hyprland-theme.conf and hyprland-theme.lua")
+        return 0u8
+    }
+    if args.len() == 2 && args[0] == "--preview-wallpaper" {
+        let p=ShmHost.preview(1920,1080)
+        if p==0 { return 2u8 }
+        defer ShmHost.close(p)
+        ShmHost.mode(p,9)
+        if draw_wallpaper(p)!=1||ShmHost.save(p,std.bytes.of_str(args[1]))!=0 { return 2u8 }
+        return 0u8
+    }
+    if args.len()==2&&args[0]=="--preview-settings-ranks" {return settings_search_fixture(args[1])}
+    if args.len()==5&&args[0]=="--preview-settings-search" {
+        let width=ShmHost.parse_int(std.bytes.of_str(args[3]))
+        let p=ShmHost.preview_scaled(width,if width<780 {620} else {680},ShmHost.parse_int(std.bytes.of_str(args[2])))
+        if p==0 {return 2u8};defer ShmHost.close(p)
+        ShmHost.mode(p,3);ShmHost.preview_settings_search(p,std.bytes.of_str(args[1]))
+        if draw_menu(p,3)!=1||ShmHost.save(p,std.bytes.of_str(args[4]))!=0 {return 2u8}
+        return 0u8
+    }
+    if (args.len()==5||args.len()==6)&&args[0]=="--preview-settings-tab" {
+        let width=if args.len()==6 {ShmHost.parse_int(std.bytes.of_str(args[4]))} else {900}
+        let p=ShmHost.preview_scaled(width,if width<780 {620} else {680},ShmHost.parse_int(std.bytes.of_str(args[3])))
+        if p==0 {return 2u8}
+        defer ShmHost.close(p)
+        ShmHost.mode(p,3);ShmHost.preview_settings_tab(p,ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])))
+        if draw_menu(p,3)!=1||ShmHost.save(p,std.bytes.of_str(args[args.len()-1]))!=0 {return 2u8}
+        return 0u8
+    }
+    if args.len() == 2 && (args[0] == "--preview-settings-window" || args[0] == "--preview-wallpaper-settings" || args[0] == "--preview-video-settings" || args[0] == "--preview-lock-settings") {
+        let preview = ShmHost.preview(900, 680)
+        if preview == 0 { return 2u8 }
+        defer ShmHost.close(preview)
+        ShmHost.mode(preview, 3)
+        if args[0]=="--preview-wallpaper-settings" { ShmHost.preview_wallpaper_settings(preview) }
+        if args[0]=="--preview-video-settings" { ShmHost.preview_video_settings(preview) }
+        if args[0]=="--preview-lock-settings" {ShmHost.preview_lock_settings(preview)}
+        if draw_menu(preview, 3) != 1 || ShmHost.save(preview, std.bytes.of_str(args[1])) != 0 { return 2u8 }
+        return 0u8
+    }
+    if args.len() == 2 && (args[0] == "--preview-menu" || args[0] == "--preview-settings") {
+        let pm = if args[0] == "--preview-settings" { 3 } else { 1 }
+        let preview = ShmHost.preview(if pm == 3 { 600 } else { 620 }, 620)
+        if preview == 0 { return 2u8 }
+        defer ShmHost.close(preview)
+        ShmHost.mode(preview, pm)
+        if draw_menu(preview, pm) != 1 || ShmHost.save(preview, std.bytes.of_str(args[1])) != 0 { return 2u8 }
+        return 0u8
+    }
+    if args.len()==4&&(args[0]=="--preview-runner-context"||args[0]=="--preview-runner-aliases") {
+        let p=ShmHost.preview_scaled(RUNNER_WIDTH,runner_envelope(600),ShmHost.parse_int(std.bytes.of_str(args[1])))
+        if p==0 {return 2u8}
+        defer ShmHost.close(p)
+        ShmHost.mode(p,2);ShmHost.query(p,std.bytes.of_str(args[2]));refresh_app_catalog(p)
+        ShmHost.runner_frame(p,110,0);ShmHost.runner_set_capacity(p,1)
+        if args[0]=="--preview-runner-aliases" {ShmHost.preview_runner_aliases(p)} else {ShmHost.preview_runner_context(p)}
+        if draw_menu(p,2)!=1||ShmHost.save(p,std.bytes.of_str(args[3]))!=0 {return 2u8}
+        return 0u8
+    }
+    if args.len()==4&&args[0]=="--preview-tray-overflow" {
+        ShmHost.tray_overflow_count(ShmHost.parse_int(std.bytes.of_str(args[1])))
+        defer ShmHost.tray_close()
+        let grid=fit_tray(ShmHost.tray_hidden_count(),1280)
+        let p=ShmHost.preview_scaled(grid.width,grid.height,ShmHost.parse_int(std.bytes.of_str(args[2])))
+        if p==0 {return 2u8}
+        defer ShmHost.close(p)
+        ShmHost.mode(p,6)
+        if draw_menu(p,6)!=1||ShmHost.save(p,std.bytes.of_str(args[3]))!=0 {return 2u8}
+        return 0u8
+    }
+    if args.len()==3&&args[0]=="--preview-tray-tooltip" {
+        ShmHost.tray_overflow_count(1)
+        defer ShmHost.tray_close()
+        let p=ShmHost.preview_scaled(180,42,ShmHost.parse_int(std.bytes.of_str(args[1])))
+        if p==0 {return 2u8}
+        defer ShmHost.close(p)
+        ShmHost.mode(p,10);ShmHost.preview_tray_tooltip(p)
+        ShmHost.preview_resize(p,ShmHost.hover_width(p),42)
+        if draw_menu(p,10)!=1||ShmHost.save(p,std.bytes.of_str(args[2]))!=0 {return 2u8}
+        return 0u8
+    }
+    if args.len()==5&&args[0]=="--preview-runner-frame" {
+        let p=ShmHost.preview_scaled(RUNNER_WIDTH,RUNNER_FIELD,ShmHost.parse_int(std.bytes.of_str(args[1])))
+        if p==0 {return 2u8}
+        defer ShmHost.close(p)
+        ShmHost.mode(p,2);ShmHost.query(p,std.bytes.of_str(args[3]));refresh_app_catalog(p)
+        let desired=runner_desired(p,600)
+        ShmHost.preview_resize(p,RUNNER_WIDTH,runner_envelope(600))
+        ShmHost.runner_set_capacity(p,runner_capacity(desired))
+        ShmHost.runner_frame(p,runner_motion_height(RUNNER_FIELD,desired,ShmHost.parse_int(std.bytes.of_str(args[2])).to_u64(),true),0)
+        if draw_menu(p,2)!=1||ShmHost.save(p,std.bytes.of_str(args[4]))!=0 {return 2u8}
+        return 0u8
+    }
+    if args.len() == 3 && (args[0] == "--preview-menu-search" || args[0] == "--preview-runner") {
+        let preview_mode = if args[0] == "--preview-runner" { 2 } else { 1 }
+        let preview = ShmHost.preview(if preview_mode == 2 { RUNNER_WIDTH } else { 620 }, if preview_mode == 2 { RUNNER_FIELD } else { 620 })
+        if preview == 0 { return 2u8 }
+        defer ShmHost.close(preview)
+        ShmHost.mode(preview, preview_mode)
+        ShmHost.query(preview, std.bytes.of_str(args[1]))
+        if preview_mode==2 {refresh_app_catalog(preview);let desired=runner_desired(preview,600);ShmHost.preview_resize(preview,RUNNER_WIDTH,desired);ShmHost.runner_set_capacity(preview,runner_capacity(desired));ShmHost.runner_frame(preview,desired,0)}
+        if draw_menu(preview, preview_mode) != 1 || ShmHost.save(preview, std.bytes.of_str(args[2])) != 0 { return 2u8 }
+        return 0u8
+    }
+    if args.len()==2&&args[0]=="--frozen-capture" {
+        if args[1]!="region"&&args[1]!="screen"&&args[1]!="region-save"&&args[1]!="region-copy" {return 2u8}
+        let image=ShmHost.editor_load(std.bytes.of_str("/proc/self/fd/3"))
+        if image==0 {return 2u8}
+        defer ShmHost.editor_free(image)
+        if args[1]=="region-save"||args[1]=="region-copy" {return run_region_capture(image,if args[1]=="region-copy" {1} else {0})}
+        return run_editor(image,args[1]=="region")
+    }
+    if args.len()==2&&args[0]=="capture" {
+        let mode:i32=if args[1]=="region" {1} else if args[1]=="screen" {2} else {0}
+        if mode==0 {return 2u8}
+        let direct=ShmHost.screenshot_option(1)!=0
+        let copy=ShmHost.screenshot_option(2)
+        let command=if !direct {if mode==1 {"capture-region"} else {"capture-screen"}} else if mode==1 {if copy!=0 {"capture-region-copy"} else {"capture-region-save"}} else {if copy!=0 {"capture-screen-copy"} else {"capture-screen-save"}}
+        let live=(std.sys.Env.var("WAYLAND_DISPLAY") ?? "")!=""
+        if live&&ShmHost.ctl_send(std.bytes.of_str(command))==0 {return 0u8}
+        if direct&&(mode==2||!live) {return if ShmHost.screenshot(mode,copy)==0 {0u8} else {2u8}}
+        if !live {return 2u8}
+        let image=ShmHost.editor_capture(2)
+        if image==0||image==1 {return 2u8}
+        defer ShmHost.editor_free(image)
+        if direct {return run_region_capture(image,copy)}
+        return run_editor(image,mode==1)
+    }
+    if args.len() == 3 && args[0] == "screenshot" && args[1] == "edit" {
+        let mode: i32 = if args[2] == "region" { 1 } else if args[2] == "screen" { 2 } else { 0 }
+        if mode == 0 { return 2u8 }
+        if (std.sys.Env.var("WAYLAND_DISPLAY") ?? "") == "" { return 2u8 }
+        let command=if mode==1 {"capture-region"} else {"capture-screen"}
+        if ShmHost.ctl_send(std.bytes.of_str(command))==0 {return 0u8}
+        let image = ShmHost.editor_capture(2)
+        if image == 1 { return 0u8 }
+        if image == 0 { return 2u8 }
+        defer ShmHost.editor_free(image)
+        return run_editor(image, mode == 1)
+    }
+    if args.len() == 2 && args[0] == "edit" {
+        let image = ShmHost.editor_load(std.bytes.of_str(args[1]))
+        if image == 0 { return 2u8 }
+        defer ShmHost.editor_free(image)
+        return run_editor(image, false)
+    }
+    if args.len() == 3 && args[0] == "--editor-crop-fixture" {
+        let image = ShmHost.editor_load(std.bytes.of_str(args[1]))
+        if image == 0 { return 2u8 }
+        defer ShmHost.editor_free(image)
+        let crop = ShmHost.editor_crop(image,20,30,100,80)
+        if crop == 0 { return 2u8 }
+        defer ShmHost.editor_free(crop)
+        let marks: Vec<Mark> = []
+        let labels: Vec<str> = []
+        return editor_output(crop,marks.view_of(),labels.view_of(),0,args[2],0).to_u8()
+    }
+    if args.len()==4&&args[0]=="--editor-viewport-fixture" {
+        if args[1]!="0"&&args[1]!="1"&&args[1]!="2" {return 2u8}
+        let image=ShmHost.editor_load(std.bytes.of_str(args[2]))
+        if image==0 {return 2u8}
+        defer ShmHost.editor_free(image)
+        return editor_viewport_fixture(image,args[3],ShmHost.parse_int(std.bytes.of_str(args[1])))
+    }
+    if args.len()==4&&args[0]=="--preview-shot-output" {
+        if args[1]!="0"&&args[1]!="1" {return 2u8}
+        let image=ShmHost.editor_load(std.bytes.of_str(args[2]))
+        if image==0 {return 2u8}
+        defer ShmHost.editor_free(image)
+        return shot_preview_fixture(image,args[3],ShmHost.parse_int(std.bytes.of_str(args[1])))
+    }
+    if args.len() == 3 && (args[0] == "--preview-editor" || args[0] == "--editor-fixture" || args[0]=="--editor-save-as-fixture") {
+        let image = ShmHost.editor_load(std.bytes.of_str(args[1]))
+        if image == 0 { return 2u8 }
+        defer ShmHost.editor_free(image)
+        return editor_fixture(image,args[2],args[0]=="--preview-editor",args[0]=="--editor-save-as-fixture")
+    }
+    if (args.len() == 2 || args.len() == 3) && args[0] == "screenshot" {
+        if args.len() == 3 && args[2] != "--copy" { return 2u8 }
+        let mode: i32 = if args[1] == "region" { 1 } else if args[1] == "screen" { 2 } else { 0 }
+        if mode == 0 { std.sys.Stdio.eprintln("sangui: screenshot supports region or screen (window capture not yet implemented)"); return 2u8 }
+        let copy: i32 = if args.len() == 3 { 1 } else { 0 }
+        if mode == 1 && (std.sys.Env.var("WAYLAND_DISPLAY") ?? "") != "" {
+            let image = ShmHost.editor_capture(2)
+            if image == 0 || image == 1 { return 2u8 }
+            defer ShmHost.editor_free(image)
+            return run_region_capture(image, copy)
+        }
+        let result = ShmHost.screenshot(mode, copy)
+        if result == 0 { return 0u8 }
+        return 2u8
+    }
+    if args.len() == 2 && args[0] == "--preview-screenshot" {
+        let preview = ShmHost.preview(360, 240)
+        if preview == 0 { return 2u8 }
+        defer ShmHost.close(preview)
+        ShmHost.mode(preview, 5)
+        if draw_menu(preview, 5) != 1 || ShmHost.save(preview, std.bytes.of_str(args[1])) != 0 { return 2u8 }
+        return 0u8
+    }
+    if args.len() == 1 && (args[0] == "toggle" || args[0] == "runner" || args[0] == "stop" || args[0] == "reload" || args[0] == "settings" || args[0] == "tray" || args[0] == "layout-refresh" || args[0] == "clipboard") {
+        if ShmHost.ctl_send(std.bytes.of_str(args[0])) != 0 {
+            std.sys.Stdio.eprintln("sangui: no reachable shell instance in this Wayland session")
+            return 2u8
+        }
+        return 0u8
+    }
+    std.sys.Stdio.eprintln("usage: sangui [--preview OUTPUT.png | --preview-menu OUTPUT.png]")
+    2u8
+}

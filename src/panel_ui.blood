@@ -1,0 +1,100 @@
+namespace sangui
+
+priv fn current_time() -> str needs { std.sys.Clock } {
+    let t = std.sys.Clock.wall()
+    try { clock_label(std.time.local(t)?) } catch {
+        std.sys.IoError { .. } => "${clock_label(std.time.utc(t))} UTC"
+    }
+}
+
+priv fn draw(h:u64,compositor:Compositor,clock:str)->i32 needs {ShmHost} {
+    let drag=task_drag_new()
+    draw_panel(h,compositor,clock,mut drag,ShmHost.now_ms())
+}
+priv fn draw_panel(h:u64,compositor:Compositor,clock:str,mut drag:TaskDragMotion,now:u64)->i32 needs {ShmHost} {
+    let demand=WidgetDemand{metrics:0,media:false}
+    let date=std.time.at_offset(std.time.Timestamp{ns:1798372800000000000},0)
+    draw_panel_widgets(h,compositor,clock,date,widget_resources_new(),0,"","",mut demand,mut drag,now,cc_empty())
+}
+priv fn draw_panel_widgets(h:u64,_compositor:Compositor,clock:str,date:std.time.DateTime,resources:WidgetResources,media:i32,media_title:str,media_artist:str,mut demand:WidgetDemand,mut drag:TaskDragMotion,now:u64,controls:[i32;12])->i32 needs {ShmHost} {
+    let ready = ShmHost.begin(h)
+    if ready <= 0 { return ready }
+    let w = ShmHost.width(h)
+    demand=WidgetDemand{metrics:0,media:false}
+    ShmHost.fill(h, ShmHost.color(1))
+    ShmHost.rect(h, 0, 0, w, 1, ShmHost.color(6))
+    ShmHost.module_reset(h)
+    let media_full=if media_artist!="" {"${media_artist} · ${media_title}"} else {""}
+    let data=panel_data()
+    let slots=panel_specs(data)
+    let count=slots.len().to_i32()
+    let pad = std.num.min(ShmHost.panel_padding(), w / 2)
+    let last=[0i32,0,0]
+    let left: i32 = 0
+    let center: i32 = 0
+    let right: i32 = 0
+    let i: i32 = 0
+    while i < count {
+        let slot=slots[i.to_u64()];let mw=slot.width;let z=slot.zone
+        if mw > 0 {
+            let gap=slot.gap;last[z.to_u64()]=gap
+            if z == 0 { left = left + mw + gap } else if z == 1 { center = center + mw + gap } else { right = right + mw + gap }
+        }
+        i = i + 1
+    }
+    let zones = fit_zones(w - 2 * pad, std.num.max(0, left - last[0]), std.num.max(0, center - last[1]), std.num.max(0, right - last[2]))
+    let z: i32 = 0
+    let tasks=false
+    while z < 3 {
+        let x = pad + if z == 0 { 0 } else if z == 1 { zones.center_x } else { zones.right_x }
+        let end = x + if z == 0 { zones.left } else if z == 1 { zones.center } else { zones.right }
+        i = 0
+        while i < count {
+            let slot=slots[i.to_u64()]
+            if slot.zone == z {
+                let preferred=slot.width
+                let slot_width = std.num.min(preferred, std.num.max(0, end - x))
+                if slot_width > 0&&slot_width>=slot.min_width {
+                    let width=std.num.min(slot_width,slot.natural)
+                    let extra=slot_width-width
+                    let align=slot.align
+                    let draw_x=x+if align==2 {extra} else if align==1 {extra/2} else {0}
+                    if slot.kind==3 {prepare_task_drag(h,mut drag,draw_x,width,now,data);tasks=true}
+                    panel_paint_module(h,slot,draw_x,width,data)
+                    let kind=slot.kind
+                    let bit=widget_metric_bit(kind)
+                    if kind==6||bit!=0||kind==19 {
+                        ShmHost.widget_clip(h,draw_x,width)
+                        if kind==6 {
+                            let option=slot.option
+                            let cw=if width>=72 {width-36} else {width}
+                            let cx=draw_x+if width>=72&&ShmHost.notice_bell_left()!=0 {36} else {0}
+                            if option==1||option==3 {widget_draw_clock_label(h,widget_clock_text(date,option),date,false,0,cx,cw)}
+                            else {widget_draw_clock_label(h,clock,date,option!=0,if option==2 {1} else if option==5 {2} else {0},cx,cw)}
+                        }
+                        else if bit!=0 {
+                            if width>=24 {demand.metrics=demand.metrics|bit}
+                            if slot.option==1 {widget_center(h,widget_metric_label(resources,bit),draw_x,0,width,40,12,1,ShmHost.color(4))} else {widget_draw_metric(h,resources,bit,draw_x,width)}
+                        }
+                        else {
+                            if width>=24 {demand.media=true}
+                            let option=slot.option
+                            if option==3 {widget_center(h,if (media&2)!=0 {"Playing"} else if (media&1)!=0 {"Paused"} else {"Media"},draw_x,0,width,40,12,1,ShmHost.color(4))}
+                            else if option==1&&media_full!="" {widget_draw_media_bar(h,media,media_full,draw_x,width)}
+                            else if option==2 {widget_draw_media_bar(h,media,"",draw_x,width)}
+                            else {widget_draw_media_bar(h,media,media_title,draw_x,width)}
+                        }
+                        ShmHost.widget_unclip(h)
+                    }
+                    if kind==CC_MODULE {cc_draw_strip(h,controls,draw_x,width,ShmHost.height(h))}
+                    x = x + slot_width + slot.gap
+                }
+            }
+            i = i + 1
+        }
+        z = z + 1
+    }
+    if !tasks {drag.slots=[]}
+    if ShmHost.present(h) < 0 { return -1 }
+    1
+}

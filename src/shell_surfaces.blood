@@ -1,0 +1,93 @@
+namespace sangui
+
+priv fn draw_designer(h:u64) needs {ShmHost} {
+    ShmHost.designer_begin(h)
+    let z:i32=0
+    while z<3 {
+        let zone=designer_zone(z)
+        ShmHost.designer_zone(h,z,zone.x,zone.y,zone.w,zone.h)
+        let i:i32=0
+        let n:i32=0
+        let start=ShmHost.designer_zone_scroll(h,z)
+        while i<ShmHost.modules() {
+            if ShmHost.module_zone(i)==z {
+                if n>=start&&n<start+6 {
+                    let r=designer_tile(z,n-start)
+                    ShmHost.designer_module(h,ShmHost.designer_module_id(i),z,r.x,r.y,r.w,r.h)
+                }
+                n=n+1
+            }
+            i=i+1
+        }
+        ShmHost.designer_zone_count(h,z,n)
+        z=z+1
+    }
+    let off=ShmHost.designer_library_scroll(h)
+    let i:i32=0
+    while i<10&&i+off<ShmHost.designer_library_count() {
+        let r=designer_library(i)
+        ShmHost.designer_module(h,ShmHost.designer_library_id(i+off),-1,r.x,r.y,r.w,r.h)
+        i=i+1
+    }
+    ShmHost.designer_end(h)
+}
+
+priv fn draw_menu(h: u64, mode: i32) -> i32 needs { ShmHost, ClipboardHost } {
+    if mode==1&&ShmHost.home_view(h)>=0 {return home_render_live(h)}
+    if mode==1||mode==2 {refresh_app_catalog(h)}
+    if mode==3 {settings_search_prepare(h)}
+    let ready = ShmHost.begin(h)
+    if ready <= 0 { return ready }
+    ShmHost.fill(h, ShmHost.color(0))
+    if mode==1 {ShmHost.background(h)}
+    if mode!=1 && mode!=2 && mode!=4 && mode!=6 && mode!=10 {ShmHost.header_rule(h)}
+    if mode == 3 { ShmHost.settings(h); if ShmHost.designer_active(h)!=0 {draw_designer(h)};draw_settings_controls(h) }
+    else if mode == 4 { paint_tray_menu(h) }
+    else if mode == 5 { paint_screenshot_menu(h) }
+    else if mode == 6 { paint_tray_overflow(h) }
+    else if mode == 8 { paint_task_menu(h) }
+    else if mode == 10 { paint_task_preview(h) }
+    else if mode == 72 {
+        let c=ShmHost.clip_frame(h)
+        if c==0 {return -1}
+        clipboard_draw(c,ShmHost.width(h));ShmHost.clip_entry(h)
+    }
+    else if mode==2 {paint_runner(h)}
+    else { paint_start_legacy(h) }
+    if ShmHost.present(h) < 0 { return -1 }
+    1
+}
+
+priv fn open_popup(h: u64, mode: i32) -> u64 needs { ShmHost } {
+    let grid=fit_tray(ShmHost.tray_hidden_count(),std.num.max(48,ShmHost.width(h)-12))
+    let width: i32 = if mode==2 {RUNNER_WIDTH} else if mode == 6 {grid.width} else if mode == 1 { 480 } else if mode == 3 { 600 } else if mode == 4 {ShmHost.tray_menu_width()} else if mode == 5 { 360 } else if mode == 10 {ShmHost.hover_width(h)} else if mode==72 {CLIP_WIDTH} else if mode == 8 ||mode>=WIDGET_CAL_MODE&&mode<=WIDGET_MEDIA_MODE { 300 } else { 440 }
+    let height: i32 = if mode == 2 { runner_envelope(runner_limit(h)) } else if mode == 4 { ShmHost.tray_menu_height() } else if mode == 5 { 240 } else if mode == 6 { grid.height } else if mode == 8 { 232 } else if mode == 10 { ShmHost.hover_height() } else if mode==72 {CLIP_HEIGHT} else if mode==WIDGET_CAL_MODE {WIDGET_CAL_H} else if mode==WIDGET_RESOURCE_MODE {WIDGET_DETAIL_H} else if mode==WIDGET_MEDIA_MODE {WIDGET_MEDIA_H} else if mode==1 {std.num.min(home_popup_height(h),ShmHost.start_limit(h))} else { 620 }
+    let popup=if ShmHost.width(h)<=0 {ShmHost.menu(height,mode)} else {
+        let placement=fit_popup(ShmHost.width(h),width,ShmHost.popup_center(h,mode))
+        ShmHost.menu_at(h,height,mode,placement.x,placement.width)
+    }
+    if mode==2 {runner_commit(popup)} else {popup}
+}
+
+priv fn draw_wallpaper(h:u64) -> i32 needs { ShmHost } {
+    let ready=ShmHost.begin(h)
+    if ready<=0 { return ready }
+    ShmHost.fill(h,ShmHost.color(0))
+    ShmHost.wallpaper_draw(h)
+    if ShmHost.present(h)<0 { return -1 }
+    1
+}
+priv fn clipboard_event(h:u64,event:i32)->i32 needs {ShmHost} {
+    if (event&4)!=0 {
+        return ShmHost.clip_apply(h,ShmHost.clip_click_action(h),1)
+    }
+    if (event&8)!=0 {
+        let key=ShmHost.clip_key(h)
+        if key==1 {return ShmHost.clip_apply(h,5,0)}
+        if key==2||key==3 {
+            ShmHost.clip_select(h,clip_move(ShmHost.clip_selected(h),if key==2 {-1} else {1},ShmHost.clip_count(h)))
+            return 3
+        }
+    }
+    0
+}

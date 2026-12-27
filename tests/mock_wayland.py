@@ -110,7 +110,7 @@ class Server:
                 self.pending_buffer = None
             elif not self.frames:
                 assert self.layer_props[0] == (0, 36)
-                assert self.layer_props[1] == (13,)
+                assert self.layer_props[1] == (14,)
                 assert self.layer_props[2] == (36,)
                 assert self.layer_props[4] == (0,)
                 if self.output: self.send(self.surface, 0, words(self.output))
@@ -184,16 +184,16 @@ class Server:
 def validate(frame, logical_width):
     ident, w, h, stride, pixels, scale = frame
     assert (w, h) == (logical_width * scale, 36 * scale)
-    bg = bytes((0x1B, 0x14, 0x18))  # BGRA on little-endian Linux, ignore X byte
+    bg = bytes((0x14, 0x10, 0x12))  # BGRA on little-endian Linux, ignore X byte
     accent = bytes((0x7A, 0x62, 0xED))
-    quitbg = bytes((0x3B, 0x30, 0x37))
+    quitbg = bytes((0x2d, 0x25, 0x29))
     def sample(x, y):
         off = (y*scale)*stride + x*scale*4
         return pixels[off:off+3]
-    assert sample(0, 0) == bg and sample(logical_width//2, 18) == bg
+    assert sample(0, 0) == bytes((0x42,0x38,0x40)) and sample(logical_width//4,18) == bg
     assert sample(logical_width-54, 7) == quitbg
     # Verify anti-aliased glyph coverage in all current text regions, not merely a flat buffer.
-    regions = [(10, 78), (78, 165), (logical_width-160, logical_width-60), (logical_width-52, logical_width-10)]
+    regions = [(logical_width//2-38,logical_width//2+38), (logical_width//2+50, logical_width//2+120), (logical_width-130, logical_width-60), (logical_width-52, logical_width-10)]
     for i, (start, end) in enumerate(regions):
         color = quitbg if i == 3 else bg
         non_bg = sum(sample(x, y) != color for y in range(10, 26) for x in range(start, end))

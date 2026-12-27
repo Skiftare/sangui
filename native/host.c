@@ -3,6 +3,14 @@
 #include <wayland-client.h>
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
 #include <errno.h>
+#include <xkbcommon/xkbcommon.h>
+#include <gio/gio.h>
+#include <gio/gdesktopappinfo.h>
+#include "ipc.h"
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <fcntl.h>
+#include <stdio.h>
 #include <poll.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -13,7 +21,7 @@
 
 /* The protocol and pixel operations live here; Blood owns the panel model,
  * layout, colors, button hit-testing, clock and event loop. No GPU runtime. */
-enum { CLOSED = 1, REDRAW = 2, CLICK = 4, BUFFER_COUNT = 2, OUTPUT_COUNT = 16 };
+enum { CLOSED = 1, REDRAW = 2, CLICK = 4, KEY = 8, BUFFER_COUNT = 2, OUTPUT_COUNT = 16 };
 struct host;
 struct buffer {
     struct host *owner;
@@ -41,6 +49,16 @@ struct host {
     struct wl_surface *surface;
     struct wl_seat *seat;
     struct wl_pointer *pointer;
+    struct wl_keyboard *keyboard;
+    struct xkb_context *xkb;
+    struct xkb_keymap *keymap;
+    struct xkb_state *keys;
+    bool menu;
+    int keycode;
+    char query[256];
+    GList *apps;
+    GAppInfo *results[9];
+    int result_count, selected;
     uint32_t seat_name;
     struct output outputs[OUTPUT_COUNT];
     struct buffer buffers[BUFFER_COUNT];
@@ -111,8 +129,41 @@ static void pointer_button(void *d, struct wl_pointer *p, uint32_t serial, uint3
 }
 static void pointer_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t axis, wl_fixed_t value) { (void)d; (void)p; (void)t; (void)axis; (void)value; }
 static const struct wl_pointer_listener pointer_listener = { .enter = pointer_enter, .leave = pointer_leave, .motion = pointer_motion, .button = pointer_button, .axis = pointer_axis };
+static void keymap(void *d, struct wl_keyboard *k, uint32_t format, int fd, uint32_t size) {
+    (void)k; struct host *s=d;
+    if (format!=WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1 || !size || size>16*1024*1024) { close(fd); return; }
+    char *map=mmap(NULL,size,PROT_READ,MAP_PRIVATE,fd,0); close(fd);
+    if(map==MAP_FAILED) return;
+    if(!s->xkb) s->xkb=xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+    struct xkb_keymap *km=s->xkb && map[size-1]==0 ? xkb_keymap_new_from_string(s->xkb,map,XKB_KEYMAP_FORMAT_TEXT_V1,XKB_KEYMAP_COMPILE_NO_FLAGS):NULL;
+    munmap(map,size);
+    if(!km) return;
+    if(s->keys) xkb_state_unref(s->keys);
+    if(s->keymap) xkb_keymap_unref(s->keymap);
+    s->keymap=km; s->keys=xkb_state_new(km);
+}
+static void key_enter(void *d, struct wl_keyboard *k,uint32_t serial,struct wl_surface *surf,struct wl_array *keys){(void)d;(void)k;(void)serial;(void)surf;(void)keys;}
+static void key_leave(void *d,struct wl_keyboard *k,uint32_t serial,struct wl_surface *surf){(void)k;(void)serial;(void)surf; struct host*s=d;if(s->menu)s->pending|=CLOSED;}
+static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,uint32_t key,uint32_t state){
+    (void)k;(void)serial;(void)time;struct host*s=d;
+    if(!s->menu || !s->keys || state!=WL_KEYBOARD_KEY_STATE_PRESSED)return;
+    xkb_keysym_t sym=xkb_state_key_get_one_sym(s->keys,key+8);
+    s->keycode=0;
+    if(sym==XKB_KEY_Escape){s->pending|=CLOSED;return;}
+    if(sym==XKB_KEY_Return || sym==XKB_KEY_KP_Enter)s->keycode=1;
+    else if(sym==XKB_KEY_Up)s->keycode=2;
+    else if(sym==XKB_KEY_Down)s->keycode=3;
+    else if(sym==XKB_KEY_BackSpace){size_t n=strlen(s->query);if(n){char*prev=g_utf8_find_prev_char(s->query,s->query+n);if(prev)*prev=0;}s->selected=0;}
+    else {size_t n=strlen(s->query);char utf[16];int len=xkb_state_key_get_utf8(s->keys,key+8,utf,sizeof utf);
+      if(len>0 && len<(int)sizeof utf && n+(size_t)len<sizeof s->query && !g_unichar_iscntrl(g_utf8_get_char(utf)) && !xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_CTRL,XKB_STATE_MODS_EFFECTIVE)){memcpy(s->query+n,utf,len+1);s->selected=0;}}
+    s->pending|=KEY|REDRAW;
+}
+static void mods(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t dep,uint32_t lat,uint32_t lock,uint32_t group){(void)k;(void)serial;struct host*s=d;if(s->keys)xkb_state_update_mask(s->keys,dep,lat,lock,0,0,group);}
+static const struct wl_keyboard_listener keyboard_listener={.keymap=keymap,.enter=key_enter,.leave=key_leave,.key=key_event,.modifiers=mods};
 static void seat_caps(void *d, struct wl_seat *seat, uint32_t caps) {
     struct host *s = d;
+    if(s->menu && (caps&WL_SEAT_CAPABILITY_KEYBOARD) && !s->keyboard){s->keyboard=wl_seat_get_keyboard(seat);if(s->keyboard)wl_keyboard_add_listener(s->keyboard,&keyboard_listener,s);}
+    if(!(caps&WL_SEAT_CAPABILITY_KEYBOARD) && s->keyboard){wl_keyboard_destroy(s->keyboard);s->keyboard=NULL;}
     if ((caps & WL_SEAT_CAPABILITY_POINTER) && !s->pointer) {
         s->pointer = wl_seat_get_pointer(seat);
         if (s->pointer) wl_pointer_add_listener(s->pointer, &pointer_listener, s);
@@ -155,6 +206,7 @@ static void global_remove(void *d, struct wl_registry *reg, uint32_t name) {
         recompute_scale(s);
     }
     if (s->seat && s->seat_name == name) {
+        if(s->keyboard) {wl_keyboard_destroy(s->keyboard);s->keyboard=NULL;}
         if (s->pointer) wl_pointer_destroy(s->pointer);
         wl_seat_destroy(s->seat);
         s->pointer = NULL; s->seat = NULL; s->inside = false;
@@ -203,6 +255,11 @@ static bool new_buffer(struct host *s, struct buffer *b, int w, int h) {
 static void destroy(struct host *s) {
     if (!s) return;
     if (s->cr) cairo_destroy(s->cr);
+    if(s->keyboard) wl_keyboard_destroy(s->keyboard);
+    if(s->keys) xkb_state_unref(s->keys);
+    if(s->keymap) xkb_keymap_unref(s->keymap);
+    if(s->xkb) xkb_context_unref(s->xkb);
+    g_list_free_full(s->apps,g_object_unref);
     for (int i = 0; i < BUFFER_COUNT; ++i) free_buffer(&s->buffers[i]);
     if (s->pointer) wl_pointer_destroy(s->pointer);
     if (s->seat) wl_seat_destroy(s->seat);
@@ -216,11 +273,11 @@ static void destroy(struct host *s) {
     if (s->display) wl_display_disconnect(s->display);
     free(s);
 }
-uint64_t sangui_shm_open(int32_t height) {
+static uint64_t open_layer(int32_t height, bool menu) {
     if (height <= 0 || height > 1024) return 0;
     struct host *s = calloc(1, sizeof(*s));
     if (!s) return 0;
-    s->scale = 1; s->bar_height = height;
+    s->scale = 1; s->bar_height = height; s->menu=menu;
     s->display = wl_display_connect(NULL);
     if (!s->display) { destroy(s); return 0; }
     s->registry = wl_display_get_registry(s->display);
@@ -231,17 +288,21 @@ uint64_t sangui_shm_open(int32_t height) {
     s->layer = zwlr_layer_shell_v1_get_layer_surface(s->layer_shell, s->surface, NULL, ZWLR_LAYER_SHELL_V1_LAYER_TOP, "sangui");
     if (!s->layer) { destroy(s); return 0; }
     zwlr_layer_surface_v1_add_listener(s->layer, &layer_listener, s);
-    zwlr_layer_surface_v1_set_size(s->layer, 0, (uint32_t)height);
-    zwlr_layer_surface_v1_set_anchor(s->layer, ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT | ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT);
-    zwlr_layer_surface_v1_set_exclusive_zone(s->layer, height);
-    zwlr_layer_surface_v1_set_keyboard_interactivity(s->layer, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);
+    zwlr_layer_surface_v1_set_size(s->layer, menu?440:0, (uint32_t)height);
+    zwlr_layer_surface_v1_set_anchor(s->layer, ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM | (menu?0:(ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT|ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT)));
+    zwlr_layer_surface_v1_set_exclusive_zone(s->layer, menu?0:height);
+    if(menu) zwlr_layer_surface_v1_set_margin(s->layer,0,0,6,0);
+    zwlr_layer_surface_v1_set_keyboard_interactivity(s->layer, menu?ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE:ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);
     wl_surface_commit(s->surface); /* initial commit must have no buffer */
     return (uint64_t)(uintptr_t)s;
 }
+uint64_t sangui_shm_open(int32_t height){return open_layer(height,false);}
+uint64_t sangui_shm_menu(int32_t height){return open_layer(height,true);}
 void sangui_shm_close(uint64_t h) { destroy(host(h)); }
 int32_t sangui_shm_poll(uint64_t h, int32_t timeout) {
     struct host *s = host(h);
     if (wl_display_dispatch_pending(s->display) < 0) return CLOSED;
+    if(!s->menu && ipc_events()) s->pending |= REDRAW;
     if (!s->pending) {
         struct pollfd fd = { .fd = wl_display_get_fd(s->display), .events = POLLIN };
         if (wl_display_flush(s->display) < 0) {
@@ -294,7 +355,7 @@ void sangui_shm_rect(uint64_t h, int32_t x, int32_t y, int32_t w, int32_t height
 static bool text_setup(cairo_t *cr, const uint8_t *text, uint64_t len, int size, int bold, char out[256]) {
     if (len >= 256 || memchr(text, '\0', (size_t)len)) return false;
     memcpy(out, text, (size_t)len); out[len] = '\0';
-    cairo_select_font_face(cr, "sans-serif", CAIRO_FONT_SLANT_NORMAL, bold ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
+    cairo_select_font_face(cr, "monospace", CAIRO_FONT_SLANT_NORMAL, bold ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
     cairo_set_font_size(cr, size);
     return true;
 }
@@ -349,4 +410,92 @@ int32_t sangui_shm_save(uint64_t h, const uint8_t *path, uint64_t len) {
         return cairo_surface_write_to_png(s->buffers[i].image, name) == CAIRO_STATUS_SUCCESS ? 0 : -1;
     }
     return -1;
+}
+
+static gint app_compare(gconstpointer a,gconstpointer b){return g_utf8_collate(g_app_info_get_display_name((GAppInfo*)a),g_app_info_get_display_name((GAppInfo*)b));}
+static void app_filter(struct host*s){
+    if(!s->apps)s->apps=g_list_sort(g_app_info_get_all(),app_compare);
+    s->result_count=0;char*q=g_utf8_casefold(s->query,-1);
+    /* Physical-key fallback for common Russian QWERTY layout. */
+    const char*ru="йцукенгшщзхъфывапролджэячсмитьбюё";
+    const char*en="qwertyuiop[]asdfghjkl;'zxcvbnm,.`";
+    GString*alt=g_string_new(NULL);
+    for(const char*p=q;*p;p=g_utf8_next_char(p)){
+        gunichar c=g_utf8_get_char(p);const char*r=g_utf8_strchr(ru,-1,c);
+        if(r)g_string_append_c(alt,en[g_utf8_pointer_to_offset(ru,r)]);
+        else if(c<128)g_string_append_c(alt,(char)c);
+        else g_string_append_unichar(alt,c);
+    }
+    for(GList*l=s->apps;l && s->result_count<9;l=l->next){
+        GAppInfo*a=l->data;if(!g_app_info_should_show(a))continue;
+        char*n=g_utf8_casefold(g_app_info_get_display_name(a),-1);
+        const char*id=g_app_info_get_id(a);char*i=g_utf8_casefold(id?id:"",-1);
+        if(strstr(n,q)||strstr(i,q)||strstr(n,alt->str)||strstr(i,alt->str))s->results[s->result_count++]=a;
+        g_free(n);g_free(i);
+    }
+    g_free(q);g_string_free(alt,TRUE);if(s->selected>=s->result_count)s->selected=s->result_count? s->result_count-1:0;
+}
+static void label(uint64_t h,const char*t,int x,int y,int height,int size,int bold,uint32_t color){
+    if(!t || !g_utf8_validate(t,-1,NULL))return;
+    sangui_shm_text(h,(const uint8_t*)t,strlen(t),x,y,height,size,bold,color);
+}
+void sangui_shm_apps(uint64_t h){
+    struct host*s=host(h);app_filter(s);
+    cairo_save(s->cr);cairo_rectangle(s->cr,26,64,388,42);cairo_clip(s->cr);
+    label(h,s->query[0]?s->query:"Search applications",28,64,42,16,0,s->query[0]?0xf4eef3:0x9b8e9e);cairo_restore(s->cr);
+    for(int i=0;i<s->result_count;i++){int y=134+i*36;
+      if(i==s->selected)sangui_shm_rect(h,16,y,408,34,0x29272b);
+      sangui_shm_rect(h,26,y+9,16,16,0xb26b72);
+      cairo_save(s->cr);cairo_rectangle(s->cr,54,y,358,34);cairo_clip(s->cr);
+      label(h,g_app_info_get_display_name(s->results[i]),54,y,34,14,0,0xf4eef3);cairo_restore(s->cr);
+    }
+    if(!s->result_count)label(h,"No applications found",26,134,34,14,0,0xb7a8b7);
+}
+int32_t sangui_shm_menu_event(uint64_t h,int32_t event){
+    if(!(event&(KEY|CLICK)))return 0;struct host*s=host(h);app_filter(s);int pick=-1;
+    if(event&KEY){if(s->keycode==1)pick=s->selected;else if(s->keycode==2 && s->selected>0)s->selected--;else if(s->keycode==3 && s->selected+1<s->result_count)s->selected++;}
+    if((event&CLICK)&&s->click_x>=16&&s->click_x<424&&s->click_y>=134)pick=(s->click_y-134)/36;
+    if(pick>=0 && pick<s->result_count){
+        GError*err=NULL;GAppLaunchContext*ctx=g_app_launch_context_new();
+        bool ok=g_app_info_launch(s->results[pick],NULL,ctx,&err);g_object_unref(ctx);
+        if(err){fprintf(stderr,"sangui: %s\n",err->message);g_error_free(err);}
+        return ok?1:0;
+    }return 0;
+}
+
+int32_t sangui_shm_ipc_open(void){return ipc_open();}
+void sangui_shm_ipc_close(void){ipc_close();}
+int32_t sangui_shm_workspace_count(void){return ipc_count();}
+int32_t sangui_shm_workspace_focus(int32_t i){return ipc_focus(i);}
+void sangui_shm_workspace(uint64_t h,int32_t i,int32_t x,int32_t y,int32_t width,int32_t height){
+    sangui_shm_rect(h,x,y,width,height,ipc_active(i)?0xe4d8da:0x242126);
+    const char*t=ipc_label(i);int tw=sangui_shm_text_width(h,(const uint8_t*)t,strlen(t),13,1);
+    label(h,t,x+(width-tw)/2,y,height,13,1,ipc_active(i)?0x211c24:0xf4eef3);
+}
+void sangui_shm_layout(uint64_t h,int32_t x,int32_t y,int32_t width,int32_t height){
+    struct host*s=host(h);cairo_save(s->cr);cairo_rectangle(s->cr,x,y,width,height);cairo_clip(s->cr);
+    label(h,ipc_layout(),x,y,height,13,0,0xcac0ce);cairo_restore(s->cr);
+}
+
+void sangui_shm_ipc_preview(void){ipc_preview();}
+void sangui_shm_title(uint64_t h,int32_t x,int32_t y,int32_t width,int32_t height){
+    if(width<=0)return;struct host*s=host(h);cairo_save(s->cr);cairo_rectangle(s->cr,x,y,width,height);cairo_clip(s->cr);
+    label(h,ipc_title(),x,y,height,13,0,0xcac0ce);cairo_restore(s->cr);
+}
+void sangui_shm_query(uint64_t h,const uint8_t*q,uint64_t n){
+    struct host*s=host(h);if(n<sizeof s->query&&g_utf8_validate((const char*)q,(gssize)n,NULL)){memcpy(s->query,q,n);s->query[n]=0;}
+}
+
+void sangui_shm_wait(uint64_t main_handle,uint64_t menu_handle,int32_t timeout){
+    struct host*a=host(main_handle),*b=host(menu_handle);
+    struct host*hosts[]={a,b};struct pollfd fds[3];int n=0;
+    for(int i=0;i<2;i++){
+      struct host*s=hosts[i];if(!s)continue;
+      if(wl_display_dispatch_pending(s->display)<0){s->pending|=CLOSED;return;}
+      if(s->pending)return;
+      short events=POLLIN;if(wl_display_flush(s->display)<0){if(errno!=EAGAIN){s->pending|=CLOSED;return;}events|=POLLOUT;}
+      fds[n++]=(struct pollfd){.fd=wl_display_get_fd(s->display),.events=events};
+    }
+    int fd=ipc_fd();if(fd>=0)fds[n++]=(struct pollfd){.fd=fd,.events=POLLIN};
+    if(poll(fds,n,timeout)<0&&errno!=EINTR)a->pending|=CLOSED;
 }

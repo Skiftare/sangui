@@ -57,14 +57,35 @@ def main():
         peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
         w,h,rows = load_png(png)
         assert (w,h) == (1920,36)
-        bg = (24,20,27); accent = (237,98,122); quitbg = (55,48,59)
+        bg = (18,16,20); accent = (237,98,122)
         def pixel(x,y): return tuple(rows[y][3*x:3*x+3])
-        assert pixel(0,0) == bg and pixel(960,18) == bg
-        assert pixel(1866,7) == quitbg
-        assert accent in collections.Counter(pixel(x,y) for y in range(h) for x in range(10,65))
-        for start,end,color in [(10,67,bg),(68,135,bg),(1800,1860,bg),(1870,1905,quitbg)]:
-            assert sum(pixel(x,y) != color for y in range(10,26) for x in range(start,end)) > 15
-        print(f'PASS: 1920×36 actual CPU render (brand, compositor, clock, Quit); child max RSS: {peak} KiB')
+        assert pixel(0,0) == (64,56,66) and pixel(600,18) == bg
+        assert pixel(36+6,5) == (228,216,218)
+        assert accent in collections.Counter(pixel(x,y) for y in range(h) for x in range(920,1000))
+        for start,end in [(6,110),(920,1000),(1650,1800),(1800,1860)]:
+            assert sum(pixel(x,y)!=bg for y in range(8,28) for x in range(start,end))>15
+        # A controlled XDG application directory: the actual GIO catalog, not production user data.
+        data=Path(temp)/"data"; apps=data/"applications"; apps.mkdir(parents=True)
+        for name,extra in [("Telegram",""),("Blender",""),("Hidden App","NoDisplay=true\n")]:
+            (apps/(name+".desktop")).write_text("[Desktop Entry]\nType=Application\nName="+name+"\nExec=/bin/true\n"+extra)
+        env.update(XDG_DATA_HOME=str(data),XDG_DATA_DIRS=str(data))
+        def render(args, name):
+            target=Path(temp)/name
+            subprocess.run([str(binary),*args,str(target)],env=env,check=True)
+            w,h,rows=load_png(target);assert (w,h)==(440,500)
+            return rows
+        all_apps=render(["--preview-menu"],"all.png")
+        latin=render(["--preview-menu-search","tel"],"latin.png")
+        russian=render(["--preview-menu-search","еуд"],"russian.png")
+        none=render(["--preview-menu-search","impossible-match"],"none.png")
+        # Layout-independent physical key mapping must produce the identical result row.
+        assert latin[134:168]==russian[134:168]
+        assert latin[134:168]!=none[134:168]
+        # The visible list contains two, not three, applications (NoDisplay honored).
+        assert all_apps[170:204]!=latin[170:204]
+        assert all_apps[206:240]==latin[206:240]
+        print(f"PASS: actual CPU panel, XDG search, Russian-layout fallback and NoDisplay filtering; bar preview max RSS {peak} KiB")
+
 
 
 if __name__ == '__main__': main()

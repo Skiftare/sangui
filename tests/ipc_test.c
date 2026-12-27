@@ -1,0 +1,20 @@
+#include "../native/ipc.c"
+#include <assert.h>
+int main(void){
+ niri_event("{\"WorkspacesChanged\":{\"workspaces\":[{\"id\":42,\"idx\":1,\"is_focused\":true},{\"id\":43,\"idx\":2,\"is_focused\":false}]}}");
+ assert(ipc_count()==2 && ipc_active(0) && !strcmp(ipc_label(1),"2"));
+ niri_event("{\"WorkspaceActivated\":{\"id\":43,\"focused\":true}}");
+ assert(ipc_active(1) && !ipc_active(0));
+ niri_event("{\"KeyboardLayoutsChanged\":{\"keyboard_layouts\":{\"names\":[\"English (US)\",\"Russian\"],\"current_idx\":0}}}");
+ assert(!strcmp(ipc_layout(),"English (US)"));
+ niri_event("{\"KeyboardLayoutSwitched\":{\"idx\":1}}");
+ assert(!strcmp(ipc_layout(),"Russian"));
+ niri_event("{\"WindowsChanged\":{\"windows\":[{\"id\":7,\"title\":\"Test Window\",\"is_focused\":true}]}}");
+ assert(!strcmp(ipc_title(),"Test Window"));
+ niri_event("{\"WindowClosed\":{\"id\":7}}");assert(!strcmp(ipc_title(),""));
+ assert(!niri_event("{\"UnknownFutureEvent\":{}}")); assert(ipc_count()==2);
+ ipc_close();assert(ipc_count()==0 && !strcmp(ipc_layout(),"—"));
+ struct json_object*a=json_tokener_parse("[{\"id\":4},{\"id\":2}]");
+ read_ws(a,4,false);assert(ipc_count()==2 && ipc_active(1) && !strcmp(ipc_label(0),"2"));json_object_put(a);
+ puts("PASS: Niri events and Hyprland workspace snapshot parser");
+}

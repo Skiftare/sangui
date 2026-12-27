@@ -2,7 +2,7 @@
 
 <img src="assets/sangui.svg" alt="Sangui" width="72">
 
-A native, customizable Wayland desktop shell written in Blood. Hyprland first; a partial Niri adapter is retained. The renderer uses Wayland shared memory and Cairo, not wgpu, Vulkan, Qt, GTK or a webview. Inspired by [RSHELL](https://github.com/krimax409/RSHELL), [Noctalia](https://noctalia.dev/shell) and [Omarchy](https://learn.omacom.io/2/the-omarchy-manual/); the source and visual assets here are independent.
+A native, customizable Wayland desktop shell with a Blood event loop and layout model. Native platform bindings and remaining UI paths use C and are being migrated toward Blood. Hyprland first; a partial Niri adapter is retained. The renderer uses Wayland shared memory and Cairo, not wgpu, Vulkan, Qt, GTK or a webview. Sangui has its own source and visual assets.
 
 ## Current development build
 
@@ -27,7 +27,7 @@ blood build --release -o ./sangui
 ./sangui
 ```
 
-SVG decoding uses the installed GdkPixbuf loader. GLib/GdkPixbuf are not GTK. Icon search handles the configured theme and inheritance, XDG directories, hicolor/Adwaita/Breeze and pixmaps; missing icons fall back to a monogram. Other distributions with different GLib/GdkPixbuf header directories may need a Clang wrapper with `pkg-config --cflags gio-unix-2.0 gdk-pixbuf-2.0`.
+For readable English and Cyrillic text, install at least one system sans and mono font supporting both scripts (for example Noto Sans and Noto Sans Mono or DejaVu Sans). The renderer checks glyph coverage before selecting a face. SVG decoding uses the installed GdkPixbuf loader. GLib/GdkPixbuf are not GTK. Icon search handles the configured theme and inheritance, XDG directories, hicolor/Adwaita/Breeze and pixmaps; missing icons fall back to a monogram. Other distributions with different GLib/GdkPixbuf header directories may need a Clang wrapper with `pkg-config --cflags gio-unix-2.0 gdk-pixbuf-2.0`.
 
 For user-local installation (including the Settings application's official icon), from the built checkout:
 
@@ -315,3 +315,6 @@ Hover a task for 350 ms by default. Change the preview delay in Settings → App
 
 
 The tray shows 18px icons in compact 26px panel slots. The chevron opens only hidden items in a fitted grid just above the button. Drag a visible icon to the chevron to hide it; drag a hidden icon onto the tray area of the panel to show it. In the hidden grid, arrow keys select, Enter activates and Space moves the selected item to the panel. Ordering and visibility persist by SNI identity. Cross-surface drag uses the Wayland implicit pointer grab and still needs live compositor verification.
+
+
+Search and shortcut text fields use Unicode byte-safe Blood editing state, with a pointer-positioned caret, Shift-selection, Ctrl+A, Ctrl+Backspace, Home/End, Delete and Left/Right. Arrows navigate application results after moving focus away from the search field. The screenshot editor's text tool has the same input behavior. The blinking cursor is visible only while an editable field is focused, and becomes steady under reduced motion. The renderer reuses measured input advances; frame damage is limited to changed pixels where two distinct shared buffers are available.

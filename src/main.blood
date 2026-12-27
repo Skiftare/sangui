@@ -15,6 +15,14 @@ priv extern service ShmHost {
     fn editor_shape(h: u64, tool: i32, x: i32, y: i32, x2: i32, y2: i32, width: i32, color: u32, text: [u8]) = "sangui_shm_editor_shape"
     fn editor_input(h: u64) -> u64 = "sangui_shm_editor_input"
     fn editor_text_byte(h: u64, i: i32) -> i32 = "sangui_shm_editor_text_byte"
+    fn preview_caret_queue(h:u64) = "sangui_shm_preview_caret_queue"
+    fn preview_caret_phase(h:u64,on:i32) = "sangui_shm_preview_caret_phase"
+    fn edit_pop(h:u64,mut out:[u8]) -> u64 = "sangui_shm_edit_pop"
+    fn edit_read(h:u64,field:i32,mut out:[u8]) -> i32 = "sangui_shm_edit_read"
+    fn edit_state(h:u64,field:i32) -> u64 = "sangui_shm_edit_state"
+    fn edit_write(h:u64,field:i32,text:[u8],cursor:i32,anchor:i32) = "sangui_shm_edit_write"
+    fn editor_text_active(h:u64,active:i32) = "sangui_shm_editor_text_active"
+    fn editor_entry(h:u64) = "sangui_shm_editor_entry"
     fn editor_text_clear(h: u64) = "sangui_shm_editor_text_clear"
     fn editor_export(h: u64, copy: i32) -> i32 = "sangui_shm_editor_export"
 
@@ -247,6 +255,18 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost }
     defer ShmHost.cfg_close()
     refresh_palette()
     let args = std.os.args()
+    if args.len()==4&&args[0]=="--preview-caret" {
+        let p=ShmHost.preview_scaled(620,620,ShmHost.parse_int(std.bytes.of_str(args[1])))
+        if p==0 {return 2u8}
+        defer ShmHost.close(p)
+        ShmHost.mode(p,1)
+        ShmHost.query(p,std.bytes.of_str("Привет world"))
+        ShmHost.preview_caret_queue(p)
+        apply_text_input(p)
+        ShmHost.preview_caret_phase(p,if args[2]=="on" {1} else {0})
+        if draw_menu(p,1)!=1||ShmHost.save(p,std.bytes.of_str(args[3]))!=0 {return 2u8}
+        return 0u8
+    }
     if args.len()==2 && args[0]=="--preview-hover-fallback" {
         let p=ShmHost.preview(300,72)
         if p==0 { return 2u8 }
@@ -511,6 +531,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost }
             }
             if menu != 0 {
                 let me = ShmHost.poll(menu, 0)
+                if mode==1||mode==2 {apply_text_input(menu)}
                 let outcome: i32 = if (me & 1) != 0 { 1 }
                     else if mode == 3 { ShmHost.settings_event(menu, me) }
                     else if mode == 4 { ShmHost.tray_menu_event(menu, me) }

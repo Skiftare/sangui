@@ -1,0 +1,87 @@
+namespace sangui
+
+priv struct TextEdit { text:str, cursor:u64, anchor:u64 }
+
+priv fn utf_prev(text:str,pos:u64)->u64 {
+    if pos==0 {return 0}
+    text.floor_char_boundary(pos-1)
+}
+priv fn utf_next(text:str,pos:u64)->u64 {
+    let n=std.num.min(pos+1,text.len())
+    while n<text.len()&&!text.is_char_boundary(n) {n=n+1}
+    n
+}
+priv fn utf_code(text:str,pos:u64)->u32 {
+    if pos>=text.len() {return 0}
+    let first=text.byte(pos).to_u32()
+    if first<128 { return first }
+    let next=utf_next(text,pos)
+    let c=if first<224 {first&31} else if first<240 {first&15} else {first&7}
+    let i=pos+1
+    while i<next {c=(c<<6)|(text.byte(i).to_u32()&63);i=i+1}
+    c
+}
+priv fn unicode_space(c:u32)->bool {
+    (c>=9&&c<=13)||c==32||c==0x85||c==0xa0||c==0x1680||(c>=0x2000&&c<=0x200a)||c==0x2028||c==0x2029||c==0x202f||c==0x205f||c==0x3000
+}
+priv fn combining(c:u32)->bool {
+    (c>=0x300&&c<=0x36f)||(c>=0x1ab0&&c<=0x1aff)||(c>=0x1dc0&&c<=0x1dff)||(c>=0x20d0&&c<=0x20ff)||(c>=0xfe00&&c<=0xfe0f)||(c>=0xfe20&&c<=0xfe2f)
+}
+priv fn grapheme_prev(text:str,pos:u64)->u64 {
+    let p=utf_prev(text,pos)
+    while p>0&&combining(utf_code(text,p)) {p=utf_prev(text,p)}
+    p
+}
+priv fn word_prev(text:str,pos:u64)->u64 {
+    let p=pos
+    while p>0&&unicode_space(utf_code(text,utf_prev(text,p))) {p=utf_prev(text,p)}
+    while p>0&&!unicode_space(utf_code(text,utf_prev(text,p))) {p=utf_prev(text,p)}
+    p
+}
+priv fn word_next(text:str,pos:u64)->u64 {
+    let p=pos
+    while p<text.len()&&!unicode_space(utf_code(text,p)) {p=utf_next(text,p)}
+    while p<text.len()&&unicode_space(utf_code(text,p)) {p=utf_next(text,p)}
+    p
+}
+priv fn edit_text(value:str,cursor:u64,anchor:u64,action:i32,insert:str,extend:bool,point:u64)->TextEdit {
+    let c=value.floor_char_boundary(std.num.min(cursor,value.len()))
+    let a=value.floor_char_boundary(std.num.min(anchor,value.len()))
+    let lo=std.num.min(c,a)
+    let hi=std.num.max(c,a)
+    if action==8 {return TextEdit{text:value.clone(),cursor:value.len(),anchor:0}}
+    if action==1||action==2||action==3||action==9 {
+        let start=if lo<hi||action==1||action==9 {lo} else if action==3 {word_prev(value,c)} else {grapheme_prev(value,c)}
+        let end=if lo<hi||action!=9 {hi} else {utf_next(value,c)}
+        let addition=if action==1 {insert.clone()} else {""}
+        if value.len()-(end-start)+addition.len()>255 {return TextEdit{text:value.clone(),cursor:c,anchor:a}}
+        let result="${value[0..start]}${addition}${value[end..value.len()]}"
+        return TextEdit{text:result,cursor:start+addition.len(),anchor:start+addition.len()}
+    }
+    let next=if action==4 {if !extend&&lo<hi {lo} else {utf_prev(value,c)}}
+        else if action==5 {if !extend&&lo<hi {hi} else {utf_next(value,c)}}
+        else if action==6 {0u64} else if action==7 {value.len()}
+        else if action==10 {value.floor_char_boundary(std.num.min(point,value.len()))}
+        else if action==11 {word_prev(value,c)} else if action==12 {word_next(value,c)}
+        else {c}
+    TextEdit{text:value.clone(),cursor:next,anchor:if extend {a} else {next}}
+}
+
+priv fn apply_text_input(h:u64) needs {ShmHost} {
+    let data=Vec.filled<u8>(16,0)
+    let value=Vec.filled<u8>(256,0)
+    loop {
+        let code=ShmHost.edit_pop(h,mut data.view_of_mut())
+        if code==0 {break}
+        let action=(code&255).to_i32()
+        let field=((code>>8)&1).to_i32()
+        let extend=((code>>9)&1)!=0
+        let len=(code>>16)&255
+        let point=(code>>24)&255
+        let n=ShmHost.edit_read(h,field,mut value.view_of_mut())
+        let state=ShmHost.edit_state(h,field)
+        let text=std.text.from_utf8_lossy(value.view_of()[0..n.to_u64()])
+        let result=edit_text(text,state&255,(state>>8)&255,action,std.text.from_utf8_lossy(data.view_of()[0..len]),extend,point)
+        ShmHost.edit_write(h,field,std.bytes.of_str(result.text),result.cursor.to_i32(),result.anchor.to_i32())
+    }
+}

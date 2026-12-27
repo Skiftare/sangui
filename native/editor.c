@@ -1,4 +1,5 @@
 #include "editor.h"
+#include "ui.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
@@ -22,6 +23,6 @@ void editor_shape(cairo_t*cr,int tool,int x,int y,int x2,int y2,int width,uint32
  cairo_set_line_width(cr,width);cairo_set_line_cap(cr,CAIRO_LINE_CAP_ROUND);cairo_set_line_join(cr,CAIRO_LINE_JOIN_ROUND);
  double dx=x2-x,dy=y2-y;
  if(tool==2||tool==4){cairo_rectangle(cr,x< x2?x:x2,y<y2?y:y2,abs(x2-x),abs(y2-y));if(tool==4){cairo_set_source_rgb(cr,0,0,0);cairo_fill(cr);}else cairo_stroke(cr);}
- else if(tool==5){cairo_select_font_face(cr,"sans-serif",CAIRO_FONT_SLANT_NORMAL,CAIRO_FONT_WEIGHT_BOLD);cairo_set_font_size(cr,width*4+10);cairo_move_to(cr,x,y);cairo_show_text(cr,text);}
+ else if(tool==5){ui_font(cr,width*4+10,1,0);cairo_move_to(cr,x,y);cairo_show_text(cr,text);}
  else {cairo_move_to(cr,x,y);cairo_line_to(cr,x2,y2);if(tool==3){double len=sqrt(dx*dx+dy*dy);if(len>1){double a=dx/len,b=dy/len,k=width*3+12;cairo_line_to(cr,x2-k*a+k*.5*b,y2-k*b-k*.5*a);cairo_move_to(cr,x2,y2);cairo_line_to(cr,x2-k*a-k*.5*b,y2-k*b+k*.5*a);}}cairo_stroke(cr);}
 }

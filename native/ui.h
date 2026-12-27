@@ -2,6 +2,7 @@
 #define SANGUI_UI_H
 #include <cairo/cairo.h>
 #include <stdint.h>
+void ui_font(cairo_t*,int,int,int);
 void ui_fill(cairo_t*,double,double,double,double,double,uint32_t);
 void ui_outline(cairo_t*,double,double,double,double,double,double,uint32_t);
 void ui_text(cairo_t*,const char*,double,double,double,int,int,uint32_t);

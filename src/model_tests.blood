@@ -114,3 +114,29 @@ test "constructor's visual tiles fit inside actual drop zones" {
     assert designer_library(0).x==20
     assert designer_library(9).y==362
 }
+
+test "Unicode editing preserves byte boundaries and word selection" {
+    let text="hello мир  "
+    let r=edit_text(text,text.len(),text.len(),3,"",false,0)
+    assert r.text=="hello "
+    assert r.cursor==6
+    let r=edit_text(r.text,r.cursor,r.anchor,3,"",false,0)
+    assert r.text==""
+    let r=edit_text("абв",6,6,4,"",false,0)
+    assert r.cursor==4&&r.anchor==4
+    let r=edit_text(r.text,r.cursor,r.anchor,1,"X",false,0)
+    assert r.text=="абXв"&&r.cursor==5
+    let r=edit_text(r.text,r.cursor,r.anchor,8,"",false,0)
+    assert r.anchor==0&&r.cursor==7
+    let r=edit_text(r.text,r.cursor,r.anchor,1,"новый",false,0)
+    assert r.text=="новый"
+    let accent="é"
+    assert edit_text(accent,accent.len(),accent.len(),2,"",false,0).text==""
+    assert edit_text("a б　",8,8,3,"",false,0).text=="a "
+    assert edit_text("",0,0,3,"",false,0).text==""
+    assert edit_text("слово",10,10,2,"",false,0).text=="слов"
+    assert edit_text("Привет  ",14,14,2,"",false,0).text=="Привет "
+    let r=edit_text("абв",4,4,4,"",true,0)
+    assert r.cursor==2&&r.anchor==4
+    assert edit_text(r.text,r.cursor,r.anchor,9,"",false,0).text=="ав"
+}

@@ -51,12 +51,3 @@ int search_rank(const SearchQuery*q,const char*name,const char*id){
  if(rank>2&&strcmp(q->layout,q->folded)){int alt=match(q->layout,n,i,2);if(alt<rank)rank=alt;}
  g_free(n);g_free(i);return rank;
 }
-void search_backspace(char*text,gboolean word){
- char*end=text+strlen(text);if(end==text)return;
- char*p=g_utf8_find_prev_char(text,end);if(!p)return;
- if(word){
-   while(p>text&&g_unichar_isspace(g_utf8_get_char(p)))p=g_utf8_find_prev_char(text,p);
-   while(p>text){char*prev=g_utf8_find_prev_char(text,p);if(g_unichar_isspace(g_utf8_get_char(prev)))break;p=prev;}
- }else while(p>text&&g_unichar_combining_class(g_utf8_get_char(p)))p=g_utf8_find_prev_char(text,p);
- *p=0;
-}

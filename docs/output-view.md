@@ -48,7 +48,7 @@ cc tests/output_view_test.c native/{taskbar,config,icons}.c $(pkg-config --cflag
 ```
 ## Display selection
 
-Settings → Displays selects the primary output by connector name, or Automatic
+Settings → Panel & Displays → Displays selects the primary output by connector name, or Automatic
 (first available). “Panel on all displays” creates independent bottom layer
 surfaces, each reserving its own 40 logical pixels. Both settings persist in
 `config.ini`:

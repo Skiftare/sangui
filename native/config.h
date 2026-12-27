@@ -6,6 +6,14 @@ enum { M_WORKSPACES=1,M_START,M_TASKS,M_WM_LAYOUT,M_LANGUAGE,M_CLOCK,M_SETTINGS,
 enum { C_BG,C_PANEL,C_CARD,C_ACCENT,C_TEXT,C_MUTED,C_LINE,C_HOVER,C_SELECTED,C_ON_ACCENT,C_FOCUS };
 int cfg_clipboard_enabled(void);
 int cfg_set_clipboard_enabled(int value);
+/* Optional local profile; getters return owned strings (empty if unset/invalid). */
+char *cfg_profile_name(void);
+char *cfg_profile_avatar(void);
+unsigned char *cfg_profile_avatar_bytes(gsize *len);
+int cfg_profile_greeting(void);
+int cfg_set_profile_name(const char *name);
+int cfg_set_profile_avatar(const char *path);
+int cfg_set_profile_greeting(int enabled);
 void cfg_load(void);
 void cfg_close(void);
 int cfg_save(void);
@@ -169,4 +177,17 @@ int cfg_tray_rank(const char*id,int hidden);
 int cfg_tray_order(const char*const*ids,int n,int hidden,const char*moved);
 char **cfg_folders(void);
 char **cfg_folder_apps(const char*name);
+
+/* Start footer Places, ordered local directories. Returned strings are owned. */
+int cfg_start_grid_rows(void);
+int cfg_set_start_grid_rows(int rows);
+int cfg_start_places_enabled(void);
+char **cfg_start_places_ids(void);
+char *cfg_start_place_label(const char *id);
+char *cfg_start_place_path(const char *id);
+char *cfg_start_place_icon(const char *id);
+int cfg_start_places_set_enabled(int enabled);
+int cfg_start_places_set_ids(const char *const *ids,int count);
+int cfg_start_place_set(const char *id,const char *label,const char *path,const char *icon);
+int cfg_start_place_remove(const char *id);
 #endif

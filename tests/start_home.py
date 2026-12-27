@@ -57,6 +57,21 @@ def main():
         (config / 'start-home.ini').write_text('sections=apps,places\nhistory=off\n')
         subprocess.run([str(binary), '--preview-menu', str(root / 'off.png')], env=env, check=True)
         assert hist.read_text() == original, 'headless preview touched real history'
+        # Four rows are a real persisted launcher preference, not a rescaled mock.
+        for j in range(24):
+            (apps / f'Extra{j:02}.desktop').write_text(f'[Desktop Entry]\nType=Application\nName=Extra {j:02}\nExec=/bin/true\nIcon={icon}\n')
+        saved = (config / 'config.ini').read_text()
+        for scale in (1, 2):
+            greens = []
+            for count in (3, 4):
+                (config / 'config.ini').write_text(saved + f'\n[start]\ngrid_rows={count}\n')
+                png = root / f'rows-{count}-{scale}.png'
+                subprocess.run([binary, '--preview-start-design', 'home', '480', '520', str(scale), png], env=env, check=True)
+                w, h, rows = load_png(png)
+                assert (w, h) == (480 * scale, 520 * scale)
+                greens.append(sum(row.count(bytes((24, 223, 99))) for row in rows[300 * scale:356 * scale]))
+            assert greens[0] == 0 and greens[1] > 100 * scale * scale, greens
+
     print('Start Home catalog, case, aliases, folders, visibility, icon scale and preview privacy passed')
 
 

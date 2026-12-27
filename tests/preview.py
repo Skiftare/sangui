@@ -77,15 +77,15 @@ def main():
         latin=render(["--preview-menu-search","tel"],"latin.png",(620,620))
         russian=render(["--preview-menu-search","еуд"],"russian.png",(620,620))
         translit=render(["--preview-menu-search","телеграм"],"translit.png",(620,620))
-        assert translit[146:242]==latin[146:242], "Russian transliteration must match English Telegram"
+        assert translit[62:110]==latin[62:110], "Russian transliteration must match English Telegram"
         none=render(["--preview-menu-search","impossible-match"],"none.png",(620,620))
-        assert latin[146:242]==russian[146:242]
-        assert latin[146:242]!=none[146:242]
-        assert all_apps[146:242]!=latin[146:242]
+        assert latin[62:110]==russian[62:110]
+        assert latin[62:110]!=none[62:110]
+        assert all_apps[62:110]!=latin[62:110]
         (apps/"russian-browser.desktop").write_text("[Desktop Entry]\nType=Application\nName=Браузер\nExec=/bin/true\n")
         cyr=render(["--preview-menu-search","браузер"],"cyr.png",(620,620))
         rom=render(["--preview-menu-search","brauzer"],"rom.png",(620,620))
-        assert cyr[146:242]==rom[146:242], "Latin transliteration must match Cyrillic app names"
+        assert cyr[62:110]==rom[62:110], "Latin transliteration must match Cyrillic app names"
         render(["--preview-surface","start","2"],"start2.png",(1240,1240))
         render(["--preview-panel","1280","1"],"bar-compact.png",(1280,40))
         render(["--preview-panel","1920","2"],"bar2.png",(3840,80))

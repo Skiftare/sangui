@@ -103,3 +103,98 @@ test "start scroll clamps to a finite visible content extent" {
     assert home_scroll_max(c,apps,history,HOME_PLACES,260,380)==0
     assert home_scroll_max(c,apps,history,0,520,600)==0
 }
+
+test "home recent and frequent cards never duplicate each other" {
+    let apps=home_fixture_apps()
+    let c=home_config("sections=recent,frequent,places\nhistory=on\n")
+    let h:Vec<HomeUse>=[HomeUse{id:"editor.desktop",count:2},HomeUse{id:"files.desktop",count:8}]
+    let cells=home_cells(c,apps,h,520,380,0)
+    let seen:Vec<i32>=[]
+    for cell in cells {if cell.action.kind==HOME_LAUNCH {for old in seen {assert old!=cell.action.index};seen.push(cell.action.index)}}
+    assert seen.len()==2
+}
+
+test "compact footer and icon-only places never overlap and retain actions" {
+    let c=home_config("sections=places\nhistory=off\n")
+    let apps=home_fixture_apps();let h:Vec<HomeUse>=[]
+    for w in [180i32,280,520] {
+        let cells=home_cells(c,apps,h,w,280,0)
+        let count=0i32
+        for i in 0..cells.len() {
+            let a=cells[i]
+            if a.action.kind==HOME_PLACE {count=count+1}
+            assert home_click(cells,a.rect.x+a.rect.w/2,a.rect.y+a.rect.h/2)==a.action
+            for j in i+1..cells.len() {let b=cells[j];assert a.rect.x+a.rect.w<=b.rect.x||b.rect.x+b.rect.w<=a.rect.x||a.rect.y+a.rect.h<=b.rect.y||b.rect.y+b.rect.h<=a.rect.y}
+        }
+        assert count<=3
+    }
+}
+
+test "places are optional and default to footer not a separate row" {
+    let c=home_config("")
+    assert home_section_has(c,HOME_PLACES)
+    let disabled=home_config_change(c,HOME_CFG_TOGGLE,HOME_PLACES)
+    assert !home_section_has(disabled,HOME_PLACES)
+    let apps=home_fixture_apps();let h:Vec<HomeUse>=[]
+    let cells=home_cells(c,apps,h,480,300,0)
+    for cell in cells {if cell.action.kind==HOME_PLACE {assert cell.rect.y==262}}
+}
+
+test "power dropdown hides unsafe actions until explicit matching confirmation" {
+    let cells=home_power_cells(480,300,(1<<1)|(1<<2)|(1<<3))
+    assert cells.len()==4&&cells[3].action.kind==HOME_DISABLED
+    assert home_click(cells,cells[3].rect.x+1,cells[3].rect.y+1).kind==HOME_NONE
+    let reboot=HomeAction{kind:HOME_SESSION,index:4}
+    assert home_select(reboot,0).pending==4
+    assert home_select(HomeAction{kind:HOME_CONFIRM,index:3},4).action.kind==HOME_NONE
+    assert home_select(HomeAction{kind:HOME_CONFIRM,index:4},4).action==reboot
+}
+
+test "home apps and configured folders share one grid and folder members are not duplicated" {
+    let apps=home_fixture_apps()
+    let grid=home_inline_grid(apps)
+    assert grid[0]==1000&&grid[1]==1&&grid.len()==4
+    let members=home_folder_members(apps,1000)
+    assert members.len()==2&&members[0]==0&&members[1]==2
+    let c=home_config("");let h:Vec<HomeUse>=[]
+    let cells=home_cells(c,apps,h,480,400,0)
+    let found=false
+    for cell in cells {if cell.action.kind==HOME_BROWSE&&cell.action.index==1000 {found=true;assert cell.rect.h==72};assert !(cell.action.kind==HOME_SECTION&&cell.action.index==HOME_FOLDERS)}
+    assert found
+}
+
+test "footer places follow intrinsic profile and gear precedes power" {
+    let c=home_config("");let apps=home_fixture_apps();let h:Vec<HomeUse>=[]
+    let cells=home_cells_places(c,apps,h,home_default_places(),480,360,0,62)
+    let profile=0i32;let first=0i32;let gear=0i32;let power=0i32
+    for cell in cells {
+        if cell.action.kind==HOME_SESSION&&cell.action.index==0 {profile=cell.rect.x+cell.rect.w}
+        if cell.action.kind==HOME_PLACE&&cell.action.index==0 {first=cell.rect.x}
+        if cell.action.kind==HOME_SETTINGS {gear=cell.rect.x}
+        if cell.action.kind==HOME_POWER {power=cell.rect.x}
+    }
+    assert first==profile+3&&gear>first&&power>gear
+}
+
+test "small folder expands to compact content panel and all grid hits fit it" {
+    let apps=home_fixture_apps()
+    let l=home_folder_layout(apps,1000,480,368)
+    assert l.rows==1&&l.panel.h<160&&l.panel.w<300
+    assert !hit(l.panel,12,12)
+    assert home_click(home_folder_cells(apps,1000,480,368,0),12,12).kind==HOME_NONE
+    let cells=home_folder_cells(apps,1000,480,368,0)
+    for cell in cells {assert cell.rect.x>=l.panel.x&&cell.rect.y>=l.panel.y&&cell.rect.x+cell.rect.w<=l.panel.x+l.panel.w&&cell.rect.y+cell.rect.h<=l.panel.y+l.panel.h}
+}
+
+test "home row preference changes grid capacity without changing default" {
+    let c=home_config("")
+    let apps:Vec<HomeApp>=[]
+    for i in 0..24i32 {apps.push(HomeApp{id:"app-${i}.desktop",title:"App ${i}",category:"",visible:true,folder:""})}
+    let a=home_cells(c,apps,[],480,560,0)
+    let count=0i32;for cell in a {if cell.action.kind==HOME_LAUNCH {count=count+1}}
+    assert c.rows==3&&count==15
+    c.rows=4;let b=home_cells(c,apps,[],480,560,0)
+    let expanded=0i32;for cell in b {if cell.action.kind==HOME_LAUNCH {expanded=expanded+1}}
+    assert expanded==20
+    assert home_scroll_max(c,apps,[],0,480,280)>0
+}

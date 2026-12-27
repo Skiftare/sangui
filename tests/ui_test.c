@@ -28,13 +28,23 @@ int main(int argc,char**argv){
  assert(cfg_lang_mode()==1&&!cfg_labels()&&cfg_motion());
  ipc_preview();cfg_set_lang(0);assert(language_width()>44&&language_width()<142&&mod_width(M_LANGUAGE)==language_width());cfg_set_lang(1);assert(mod_width(M_LANGUAGE)==44);ipc_close();
  uint64_t h=sangui_shm_preview(620,620);assert(h);struct host*s=host(h);s->mode=1;s->result_count=12;s->inside=true;
- sangui_shm_cursor_region(h,12,12,200,38,POINTER_HAND);s->px=24;s->py=24;hover_update(s);assert(s->hover_zone==12000&&(s->pending&REDRAW));
- s->pending=0;s->px+=3;hover_update(s);assert(s->pending==0);s->home_view=-1;
- s->px=16+147*2+10;s->py=146+104+10;hover_update(s);assert(s->selected==6 && (s->pending&REDRAW));
+ /* Home uses Blood-authored cursor rectangles. Hover starts one delayed tooltip and redraws only on a changed hit. */
+ sangui_shm_cursor_region(h,12,12,500,38,POINTER_HAND);
+ s->px=32;s->py=25;hover_update(s);assert(s->hover_zone>=12000&&(s->pending&REDRAW)&&s->home_tip_at);
+ s->pending=0;uint64_t deadline=s->home_tip_at;s->px+=3;hover_update(s);assert(s->pending==0&&s->home_tip_at==deadline);
+ s->home_tip_at=millis();caret_tick(s);assert(s->home_tip_ready&&(s->pending&REDRAW));s->pending=0;caret_tick(s);assert(!s->pending);
+ /* The All Apps grid and search list share hit geometry with their painter. */
+ home_view_set(s,-1);s->pending=0;s->px=12+start_grid_width(s)*2+10;s->py=62+start_cell_height(s)+10;
+ hover_update(s);assert(s->selected==start_cols(s)+2&&(s->pending&REDRAW));
  s->pending=0;s->px+=3;hover_update(s);assert(s->pending==0);
- s->click_button=0x110;s->click_x=520;s->click_y=31;assert(sangui_shm_menu_event(h,CLICK)==2);
- s->display=(struct wl_display*)1;transition(s);assert(s->animating);s->animation_start=millis()-200;assert(motion_progress(s)>=1);
- cfg_toggle_motion();s->animating=false;transition(s);assert(!s->animating);s->display=NULL;
+ strcpy(s->query,"test");assert(start_cols(s)==1&&start_grid_pick(s,20,62+48+5)==1);assert(start_content_height(420,true,1)==160&&start_content_height(420,true,10)==420&&start_content_height(420,false,1)==420);s->query[0]=0;
+ s->click_button=0x110;s->click_x=s->width-32;s->click_y=31;assert(sangui_shm_menu_event(h,CLICK)==3&&s->home_view==0);
+ s->display=(struct wl_display*)1;
+ sangui_shm_home_folder_open(h,1000,60,90,3);assert(s->home_view==1000&&s->home_focus==2&&sangui_shm_home_folder_anim(h)==1000&&s->home_folder_opening);
+ uint64_t start=s->animation_start;transition(s);assert(s->animation_start==start); /* pointer hover cannot restart expand */
+ home_view_set(s,0);assert(s->home_view==0&&s->home_focus==3&&sangui_shm_home_folder_anim(h)==1000&&!s->home_folder_opening);
+ s->animation_start=millis()-200;assert(motion_progress(s)>=1);s->home_folder_anim_view=0;transition(s);assert(s->animating);s->animation_start=millis()-200;assert(motion_progress(s)>=1);
+ cfg_toggle_motion();s->animating=false;transition(s);assert(!s->animating);sangui_shm_home_folder_open(h,1000,60,90,4);assert(!s->animating&&s->home_view==1000);home_view_set(s,0);assert(!s->animating&&s->home_focus==4);s->display=NULL;
  /* Hover must not restart a progress-like stripe at the top of a popup. */
  s->display=NULL;assert(sangui_shm_begin(h)==1);sangui_shm_fill(h,cfg_color(C_BG));
  s->animating=false;sangui_shm_header_rule(h);struct buffer*rendered=s->drawing;assert(sangui_shm_present(h)==0);
@@ -96,7 +106,8 @@ int main(int argc,char**argv){
  c->click_y=372+4+2*28+10;assert(sangui_shm_settings_event(controls,CLICK)==1&&cfg_runner_position()==RUNNER_TOP);
  c->click_y=350;sangui_shm_settings_event(controls,CLICK);assert(c->setting_dropdown==SET_RUNNER);c->click_x=100;c->click_y=80;sangui_shm_settings_event(controls,CLICK);assert(!c->setting_dropdown&&cfg_runner_position()==RUNNER_TOP);
  c->click_x=730;c->click_y=402;sangui_shm_settings_event(controls,CLICK);assert(c->setting_edit==SET_PADDING);strcpy(c->edit_value,"999");c->keycode=1;assert(sangui_shm_settings_event(controls,KEY)==1&&cfg_padding()==24&&!c->setting_edit);c->setting_visual=false;
- c->settings_tab=5;c->settings_scroll=0;c->click_x=settings_origin(c)+40;c->click_y=182;c->click_button=0x110;
+ c->settings_tab=SG_LAUNCHER;c->settings_scroll=0;c->click_x=settings_origin(c)+400;c->click_y=278;c->click_button=0x110;
+ assert(sangui_shm_begin(controls)==1);sangui_shm_fill(controls,cfg_color(C_BG));sangui_shm_setting_begin(controls);sangui_shm_setting_draw(controls,SET_LAUNCHER_GOOGLE,SETTING_TOGGLE,1,544,268,260,32);assert(sangui_shm_present(controls)==0);
  assert(!cfg_runner_provider_enabled("google"));assert(sangui_shm_settings_event(controls,CLICK)==1&&cfg_runner_provider_enabled("google"));
  assert(sangui_shm_settings_event(controls,CLICK)==1&&!cfg_runner_provider_enabled("google"));
  cfg_set_padding(4);cfg_set_runner_position(RUNNER_CENTER);

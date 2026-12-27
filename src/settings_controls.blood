@@ -41,17 +41,47 @@ priv fn setting_slots(tab:i32,ox:i32,delta:i32,widget:i32)->Vec<SettingSlot> {
         a.push(slot(15,KIND_SELECT,0,x,380+delta,260,32))
         a.push(slot(27,KIND_SELECT,2,x,461+delta,260,32))
     } else if tab==17 {
-        let kinds=[KIND_SELECT,KIND_TOGGLE,KIND_TEXT,KIND_TEXT,KIND_TOGGLE,KIND_ACTION]
-        let i=0i32
-        while i<6 {a.push(slot(50+i,kinds[i.to_u64()],i,x,150+i*44,260,32));i=i+1}
+        a.push(slot(50,KIND_SELECT,0,x,150,260,32))
+        a.push(slot(51,KIND_TOGGLE,1,x,238,260,32))
+        a.push(slot(52,KIND_TEXT,2,x,194,260,32))
+        a.push(slot(53,KIND_TEXT,3,x,326,260,32))
+        a.push(slot(54,KIND_TOGGLE,4,x,370,260,32))
+        a.push(slot(55,KIND_ACTION,5,x,414,260,32))
     } else if tab==8 {
-        let kinds=[KIND_TOGGLE,KIND_TOGGLE,KIND_SELECT,KIND_SELECT,KIND_NUMBER,KIND_NUMBER,KIND_TOGGLE,KIND_NUMBER,KIND_TOGGLE]
-        let i=0i32
-        while i<9 {let k=kinds[i.to_u64()];a.push(slot(16+i,k,i,if k==KIND_NUMBER {ox+418} else {x},119+i*40,if k==KIND_NUMBER {146} else {260},30));i=i+1}
-        a.push(slot(32,KIND_SELECT,9,x,479,260,30))
+        a.push(slot(24,KIND_TOGGLE,8,x,120,260,30))
+        a.push(slot(32,KIND_SELECT,9,x,160,260,30))
+        a.push(slot(16,KIND_TOGGLE,0,x,220,260,30))
+        a.push(slot(17,KIND_TOGGLE,1,x,260,260,30))
+        a.push(slot(18,KIND_SELECT,2,x,300,260,30))
+        a.push(slot(19,KIND_SELECT,3,x,340,260,30))
+        a.push(slot(20,KIND_NUMBER,4,ox+418,420,146,30))
+        a.push(slot(21,KIND_NUMBER,5,ox+418,460,146,30))
+        a.push(slot(22,KIND_TOGGLE,6,x,500,260,30))
+        a.push(slot(23,KIND_NUMBER,7,ox+418,540,146,30))
+    } else if tab==10 {
+        a.push(slot(70,KIND_TEXT,0,x,232,260,32))
+        a.push(slot(71,KIND_TEXT,1,x,288,260,32))
+        a.push(slot(72,KIND_TOGGLE,2,x,344,260,32))
     } else if tab==11 {
         a.push(slot(60,KIND_SELECT,0,x,136,260,32))
         a.push(slot(61,KIND_TOGGLE,1,x,192,260,32))
+    } else if tab==12 {
+        a.push(slot(1,KIND_SELECT,0,x,136,260,32))
+        a.push(slot(3,KIND_TOGGLE,1,x,192,260,32))
+    } else if tab==13 {
+        a.push(slot(2,KIND_TOGGLE,0,x,136,260,32))
+        a.push(slot(4,KIND_SELECT,1,x,192,260,32))
+        a.push(slot(6,KIND_NUMBER,2,ox+418,296,146,32))
+        a.push(slot(7,KIND_NUMBER,3,ox+418,352,146,32))
+        a.push(slot(8,KIND_NUMBER,4,ox+418,408,146,32))
+    } else if tab==14 {
+        a.push(slot(5,KIND_SELECT,0,x,136,260,32))
+        a.push(slot(74,KIND_SELECT,2,x,192,260,32))
+        a.push(slot(73,KIND_TOGGLE,1,x,268,260,32))
+    } else if tab==15 {
+        a.push(slot(42,KIND_TOGGLE,0,x,136,260,32))
+        a.push(slot(33,KIND_TOGGLE,1,x,214,260,32))
+        a.push(slot(34,KIND_TOGGLE,2,x,282,260,32))
     } else if tab==9 {
         a.push(slot(28,KIND_TOGGLE,0,x,136,260,32))
         a.push(slot(29,KIND_SELECT,1,x,192,260,32))

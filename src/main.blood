@@ -31,7 +31,30 @@ priv extern service ShmHost {
     fn cc_panel_hit(h:u64)->u64 = "sangui_shm_cc_panel_hit"
     fn cc_pointer(h:u64,mut out:[i32])->i32 = "sangui_shm_cc_pointer"
     fn cc_pointer_fixture(h:u64,scenario:i32) = "sangui_shm_cc_pointer_fixture"
+    fn home_round(h:u64,x:i32,y:i32,w:i32,height:i32,r:i32,role:i32,outline:i32) = "sangui_shm_home_round"
+    fn home_vector(h:u64,k:i32,x:i32,y:i32,role:i32) = "sangui_shm_home_vector"
+    fn home_center(h:u64,t:[u8],x:i32,y:i32,w:i32,height:i32,size:i32,role:i32) = "sangui_shm_home_center"
+    fn home_tip(h:u64,x:i32,y:i32,w:i32,height:i32)->i32 = "sangui_shm_home_tip"
+    fn home_places(h:u64)->i32 = "sangui_shm_home_places"
+    fn home_place_label(h:u64,i:i32,mut out:[u8])->i32 = "sangui_shm_home_place_label"
+    fn home_places_enable(h:u64,on:i32)->i32 = "sangui_shm_home_places_enable"
+    fn home_grid_rows()->i32 = "sangui_shm_home_grid_rows"
+    fn home_places_enabled()->i32 = "sangui_shm_home_places_enabled"
+    fn home_profile_width(h:u64)->i32 = "sangui_shm_home_profile_width"
+    fn home_folder_icon(h:u64,i:i32,x:i32,y:i32,size:i32) = "sangui_shm_home_folder_icon"
+    fn home_folder_open(h:u64,view:i32,x:i32,y:i32,focus:i32) = "sangui_shm_home_folder_open"
+    fn home_folder_anim(h:u64)->i32 = "sangui_shm_home_folder_anim"
+    fn home_clear_cursor(h:u64) = "sangui_shm_home_clear_cursor"
+    fn home_folder_dim(h:u64) = "sangui_shm_home_folder_dim"
+    fn home_folder_begin(h:u64) = "sangui_shm_home_folder_begin"
+    fn home_folder_end(h:u64) = "sangui_shm_home_folder_end"
+    fn home_profile_name(h:u64,mut out:[u8])->i32 = "sangui_shm_home_profile_name"
+    fn home_avatar(h:u64,x:i32,y:i32,size:i32) = "sangui_shm_home_avatar"
+    fn home_power_mask(h:u64)->i32 = "sangui_shm_home_power_mask"
+    fn profile_settings(h:u64) = "sangui_shm_profile_settings"
+    fn home_place_icon(h:u64,i:i32,x:i32,y:i32,size:i32) = "sangui_shm_home_place_icon"
     fn home_hover(h:u64,x:i32,y:i32,w:i32,height:i32)->i32 = "sangui_shm_home_hover"
+    fn home_fixture_click(h:u64,x:i32,y:i32)->i32 = "sangui_shm_home_fixture_click"
     fn home_view(h:u64)->i32 = "sangui_shm_home_view"
     fn home_set_view(h:u64,view:i32) = "sangui_shm_home_set_view"
     fn home_state(h:u64,field:i32)->i32 = "sangui_shm_home_state"
@@ -220,6 +243,8 @@ priv extern service ShmHost {
     fn setting_draw(h:u64,code:i32,kind:i32,row:i32,x:i32,y:i32,w:i32,height:i32) = "sangui_shm_setting_draw"
     fn setting_popup(h:u64,x:i32,y:i32,w:i32,height:i32) = "sangui_shm_setting_popup"
     fn preview_settings_tab(h:u64,tab:i32,dropdown:i32) = "sangui_shm_preview_settings_tab"
+    fn preview_settings_search(h:u64,q:[u8]) = "sangui_shm_preview_settings_search"
+    fn settings_profile(h:u64) = "sangui_shm_settings_profile"
     fn settings(h: u64) = "sangui_shm_settings"
     fn settings_event(h: u64, event: i32) -> i32 = "sangui_shm_settings_event"
     fn tray_open() = "sangui_shm_tray_open"
@@ -436,7 +461,7 @@ priv fn draw_menu(h: u64, mode: i32) -> i32 needs { ShmHost, ClipboardHost } {
     if ready <= 0 { return ready }
     ShmHost.fill(h, ShmHost.color(0))
     if mode==1 {ShmHost.background(h)}
-    if mode!=2 && mode!=4 && mode!=6 && mode!=10 {ShmHost.header_rule(h)}
+    if mode!=1 && mode!=2 && mode!=4 && mode!=6 && mode!=10 {ShmHost.header_rule(h)}
     if mode == 3 { ShmHost.settings(h); if ShmHost.designer_active(h)!=0 {draw_designer(h)};draw_settings_controls(h) }
     else if mode == 4 { ShmHost.tray_menu(h) }
     else if mode == 5 { ShmHost.screenshot_menu(h) }
@@ -456,8 +481,8 @@ priv fn draw_menu(h: u64, mode: i32) -> i32 needs { ShmHost, ClipboardHost } {
 
 priv fn open_popup(h: u64, mode: i32) -> u64 needs { ShmHost } {
     let grid=fit_tray(ShmHost.tray_hidden_count(),std.num.max(48,ShmHost.width(h)-12))
-    let width: i32 = if mode==2 {RUNNER_WIDTH} else if mode == 6 {grid.width} else if mode == 1 { 520 } else if mode == 3 { 600 } else if mode == 4 {ShmHost.tray_menu_width()} else if mode == 5 { 360 } else if mode == 10 {ShmHost.hover_width(h)} else if mode==72 {CLIP_WIDTH} else if mode == 8 ||mode>=WIDGET_CAL_MODE&&mode<=WIDGET_MEDIA_MODE { 300 } else { 440 }
-    let height: i32 = if mode == 2 { runner_envelope(ShmHost.runner_limit(h)) } else if mode == 4 { ShmHost.tray_menu_height() } else if mode == 5 { 240 } else if mode == 6 { grid.height } else if mode == 8 { 232 } else if mode == 10 { ShmHost.hover_height() } else if mode==72 {CLIP_HEIGHT} else if mode==WIDGET_CAL_MODE {WIDGET_CAL_H} else if mode==WIDGET_RESOURCE_MODE {WIDGET_DETAIL_H} else if mode==WIDGET_MEDIA_MODE {WIDGET_MEDIA_H} else if mode==1 {std.num.min(465,ShmHost.start_limit(h))} else { 620 }
+    let width: i32 = if mode==2 {RUNNER_WIDTH} else if mode == 6 {grid.width} else if mode == 1 { 480 } else if mode == 3 { 600 } else if mode == 4 {ShmHost.tray_menu_width()} else if mode == 5 { 360 } else if mode == 10 {ShmHost.hover_width(h)} else if mode==72 {CLIP_WIDTH} else if mode == 8 ||mode>=WIDGET_CAL_MODE&&mode<=WIDGET_MEDIA_MODE { 300 } else { 440 }
+    let height: i32 = if mode == 2 { runner_envelope(ShmHost.runner_limit(h)) } else if mode == 4 { ShmHost.tray_menu_height() } else if mode == 5 { 240 } else if mode == 6 { grid.height } else if mode == 8 { 232 } else if mode == 10 { ShmHost.hover_height() } else if mode==72 {CLIP_HEIGHT} else if mode==WIDGET_CAL_MODE {WIDGET_CAL_H} else if mode==WIDGET_RESOURCE_MODE {WIDGET_DETAIL_H} else if mode==WIDGET_MEDIA_MODE {WIDGET_MEDIA_H} else if mode==1 {std.num.min(home_popup_height(h),ShmHost.start_limit(h))} else { 620 }
     if ShmHost.width(h) <= 0 { return ShmHost.menu(height, mode) }
     let placement = fit_popup(ShmHost.width(h), width, ShmHost.popup_center(h, mode))
     ShmHost.menu_at(h, height, mode, placement.x, placement.width)
@@ -530,6 +555,12 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     if args.len()==3&&args[0]=="--preview-control-center" {return cc_preview(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))}
     if args.len()==2&&args[0]=="--preview-video-wallpaper" {return preview_video_wallpaper(args[1])}
     if args.len()==3&&args[0]=="--start-home-native-fixture" {return home_native_fixture(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))}
+    if args.len()==6&&args[0]=="--preview-start-design" {
+        let p=ShmHost.preview_scaled(ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])))
+        if p==0 {return 2u8};defer ShmHost.close(p)
+        ShmHost.mode(p,1);if args[1]=="power" {ShmHost.home_set_view(p,HOME_POWER_VIEW)} else if args[1]=="folder" {let apps=home_catalog_live(p);for i in 0..apps.len() {if apps[i].folder!="" {ShmHost.home_folder_open(p,1000+i.to_i32(),40,90,1);break}}} else if args[1]!="home" {ShmHost.query(p,std.bytes.of_str(if args[1]=="all" {""} else {args[1]}))}
+        if draw_menu(p,1)!=1||ShmHost.save(p,std.bytes.of_str(args[5]))!=0 {return 3u8};return 0u8
+    }
     if args.len()==6&&args[0]=="--preview-start-home" {
         return home_preview(args[5],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])),ShmHost.parse_int(std.bytes.of_str(args[4])))
     }
@@ -685,6 +716,14 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         defer ShmHost.close(p)
         ShmHost.mode(p,9)
         if draw_wallpaper(p)!=1||ShmHost.save(p,std.bytes.of_str(args[1]))!=0 { return 2u8 }
+        return 0u8
+    }
+    if args.len()==5&&args[0]=="--preview-settings-search" {
+        let width=ShmHost.parse_int(std.bytes.of_str(args[3]))
+        let p=ShmHost.preview_scaled(width,if width<780 {620} else {680},ShmHost.parse_int(std.bytes.of_str(args[2])))
+        if p==0 {return 2u8};defer ShmHost.close(p)
+        ShmHost.mode(p,3);ShmHost.preview_settings_search(p,std.bytes.of_str(args[1]))
+        if draw_menu(p,3)!=1||ShmHost.save(p,std.bytes.of_str(args[4]))!=0 {return 2u8}
         return 0u8
     }
     if (args.len()==5||args.len()==6)&&args[0]=="--preview-settings-tab" {
@@ -1180,6 +1219,11 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
                 if (me & 1) != 0 || (outcome == 1 && mode != 3) {
                     if mode == 4 { ShmHost.tray_menu_close() }
                     ShmHost.close(menu); menu = 0u64; dirty = true
+                } else if outcome == 6&&mode==1 {
+                    ShmHost.close(menu);menu=0u64
+                    if settings==0 {settings=open_popup(h,3)}
+                    if settings!=0 {ShmHost.profile_settings(settings);settings_dirty=true}
+                    dirty=true
                 } else if outcome == 2 {
                     ShmHost.close(menu); menu = 0u64
                     if mode == 6 { mode = 4; menu = open_popup(h, mode); menu_dirty = true }

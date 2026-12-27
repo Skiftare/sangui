@@ -46,33 +46,7 @@ priv fn home_glyph(h:u64,k:i32,x:i32,y:i32,col:u32) needs {ShmHost} {
         for i in 0..4i32 {home_frame(h,Rect{x:x+1+(i%2)*9,y:y+1+(i/2)*9,w:7,h:7},col)}
     }
 }
-priv fn home_draw_cell(h:u64,c:HomeCell) needs {ShmHost} {
-    let r=c.rect
-    let k=c.action.kind
-    let fg=ShmHost.color(4)
-    let muted=ShmHost.color(5)
-    let accent=ShmHost.color(3)
-    let edge=ShmHost.color(6)
-    if k==HOME_SECTION {home_label(h,c.label,r,13,1,fg);return}
-    if k==HOME_NONE {home_label(h,c.label,r,12,0,muted);return}
-    ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)
-    if k==HOME_BROWSE&&r.h<40 {home_label(h,c.label,Rect{x:r.x+3,y:r.y,w:r.w-3,h:r.h},11,1,accent);return}
-    if k==HOME_SCROLL {home_label(h,c.label,r,11,0,muted);return}
-    if k==HOME_SEARCH {
-        ShmHost.rect(h,r.x,r.y,r.w,r.h,ShmHost.color(2));home_frame(h,r,edge)
-        home_glyph(h,2,r.x+10,r.y+10,muted)
-        home_label(h,c.label,Rect{x:r.x+35,y:r.y,w:r.w-40,h:r.h},13,0,fg);return
-    }
-    if k==HOME_SESSION {
-        let i=c.action.index
-        home_glyph(h,3+i,r.x+3,r.y+6,muted)
-        home_label(h,c.label,Rect{x:r.x+24,y:r.y,w:r.w-24,h:r.h},11,0,fg);return
-    }
-    let glyph=if k==HOME_LAUNCH {9} else if k==HOME_PLACE {if c.action.index==1 {7} else if c.action.index==3 {8} else {1}} else {1}
-    ShmHost.rect(h,r.x,r.y,r.w,r.h,ShmHost.color(2))
-    home_glyph(h,glyph,r.x+7,r.y+7,accent)
-    home_label(h,c.label,Rect{x:r.x+6,y:r.y+26,w:r.w-12,h:17},11,1,fg)
-}
+priv fn home_draw_cell(h:u64,c:HomeCell) needs {ShmHost} {home_draw_live_cell(h,c,false,false)}
 priv fn home_draw(h:u64,c:HomeConfig,apps:Vec<HomeApp>,history:Vec<HomeUse>,scroll:i32,pending:i32)->i32 needs {ShmHost} {
     let ready=ShmHost.begin(h)
     if ready<=0 {return ready}
@@ -85,18 +59,18 @@ priv fn home_draw(h:u64,c:HomeConfig,apps:Vec<HomeApp>,history:Vec<HomeUse>,scro
     if w>=180&&height>=160 {
         if pending==0 {
             for cell in home_cells(c,apps,history,w,height,scroll) {home_draw_cell(h,cell)}
-            ShmHost.rect(h,12,height-48,w-24,1,edge)
+            ShmHost.rect(h,16,height-40,w-32,1,edge)
         } else {
             let pw=std.num.min(320,w-24)
             let px=(w-pw)/2
             let py=height/2-68
             let panel=Rect{x:px,y:py,w:pw,h:132}
-            ShmHost.rect(h,panel.x,panel.y,panel.w,panel.h,ShmHost.color(2));home_frame(h,panel,edge)
+            ShmHost.home_round(h,panel.x,panel.y,panel.w,panel.h,12,2,0)
             home_label(h,if pending==2 {"Log out of this session?"} else {"Shut down this computer?"},Rect{x:px+12,y:py+12,w:pw-24,h:30},16,1,fg)
             home_label(h,"Save your open work first.",Rect{x:px+12,y:py+46,w:pw-24,h:20},12,0,muted)
             for cell in home_confirmation(w,height,pending) {
                 let r=cell.rect
-                home_frame(h,r,if cell.action.kind==HOME_CONFIRM {ShmHost.color(3)} else {edge})
+                ShmHost.home_round(h,r.x,r.y,r.w,r.h,8,2,0)
                 home_label(h,cell.label,Rect{x:r.x+9,y:r.y,w:r.w-18,h:r.h},12,1,fg)
                 ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)
             }

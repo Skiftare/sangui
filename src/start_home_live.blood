@@ -5,6 +5,9 @@ priv fn home_fetch_text(h:u64,history:i32)->str needs {ShmHost} {
     let n=ShmHost.home_fetch(h,history,mut buf.view_of_mut())
     std.text.from_utf8_lossy(buf.view_of()[0..std.num.max(0,n).to_u64()])
 }
+priv fn home_live_config(h:u64)->HomeConfig needs {ShmHost} {
+    let c=home_config(home_fetch_text(h,0));c.rows=if ShmHost.home_grid_rows()==4 {4} else {3};c
+}
 priv fn home_app_field(h:u64,i:i32,field:i32)->str needs {ShmHost} {
     let b:[u8;512]=[0;512]
     let n=ShmHost.home_record(h,i,field,mut b)
@@ -28,7 +31,7 @@ priv fn home_track_success(h:u64) needs {ShmHost} {
     let b:[u8;256]=[0;256]
     let n=ShmHost.home_launched(h,mut b)
     if n<=0 {return}
-    let c=home_config(home_fetch_text(h,0))
+    let c=home_live_config(h)
     if !c.history {let _clear=ShmHost.home_clear(h,0);return}
     let apps=home_catalog_live(h)
     let id=std.text.from_utf8_lossy(b[0..n.to_u64()])
@@ -37,54 +40,90 @@ priv fn home_track_success(h:u64) needs {ShmHost} {
     home_record(mut history,true,apps,id,true)
     let _saved=ShmHost.home_store(h,1,std.bytes.of_str(home_history_text(history)))
 }
+priv fn home_places_live(h:u64)->Vec<HomePlace> needs {ShmHost} {
+    let rows:Vec<HomePlace>=[]
+    let n=std.num.min(12,ShmHost.home_places(h))
+    for i in 0..n {let b:[u8;128]=[0;128];let count=ShmHost.home_place_label(h,i,mut b);rows.push(HomePlace{label:std.text.from_utf8_lossy(b[0..std.num.max(0,count).to_u64()])})}
+    rows
+}
 priv fn home_live_cells(h:u64,c:HomeConfig,apps:Vec<HomeApp>,history:Vec<HomeUse>)->Vec<HomeCell> needs {ShmHost} {
     let w=ShmHost.width(h);let height=ShmHost.height(h)
     let pending=ShmHost.home_state(h,1)
     let view=ShmHost.home_view(h)
     let raw_offset=ShmHost.home_state(h,0)
-    let offset=std.num.min(raw_offset,home_scroll_max(c,apps,history,view,w,height))
+    let places=home_places_live(h)
+    let max_scroll=if view==HOME_PLACES {std.num.max(0,places.len().to_i32()-std.num.max(1,(height-100)/42))*42} else {home_scroll_max(c,apps,history,view,w,height)}
+    let offset=std.num.min(raw_offset,max_scroll)
     if raw_offset!=offset {ShmHost.home_set_state(h,0,offset)}
     if pending!=0 {home_confirmation(w,height,pending)}
-    else if view==HOME_PREFS {home_prefs_cells(c,w,height,offset)}
+    else if view==HOME_POWER_VIEW {home_power_cells(w,height,ShmHost.home_power_mask(h))}
+    else if view==HOME_PREFS {let enabled=ShmHost.home_places_enabled()!=0;let cfg=if enabled!=home_section_has(c,HOME_PLACES) {home_config_change(c,HOME_CFG_TOGGLE,HOME_PLACES)} else {home_config(home_config_text(c))};home_prefs_cells(cfg,w,height,offset)}
+    else if view==HOME_PLACES {home_place_list_cells(places,w,height,offset)}
     else if view!=0 {home_browse_cells(apps,history,view,w,height,offset)}
-    else {home_cells(c,apps,history,w,height,offset)}
+    else {home_cells_places(c,apps,history,places,w,height,offset,ShmHost.home_profile_width(h))}
 }
-priv fn home_clickable(c:HomeCell)->bool {c.action.kind!=HOME_NONE&&c.action.kind!=HOME_SECTION}
+priv fn home_clickable(c:HomeCell)->bool {c.action.kind!=HOME_NONE&&c.action.kind!=HOME_SECTION&&c.action.kind!=HOME_DISABLED}
 priv fn home_focus_cells(cells:Vec<HomeCell>)->Vec<i32> {
     let indices:Vec<i32>=[]
     for i in 0..cells.len() {if home_clickable(cells[i]) {indices.push(i.to_i32())}}
     indices
 }
-priv fn home_draw_live_cell(h:u64,c:HomeCell,selected:bool) needs {ShmHost} {
+priv fn home_draw_live_cell(h:u64,c:HomeCell,selected:bool,live:bool) needs {ShmHost} {
     let r=c.rect;let kind=c.action.kind
-    let fg=ShmHost.color(4);let accent=ShmHost.color(3)
-    if kind>=HOME_CFG_TOGGLE||r.h==38&&(kind==HOME_LAUNCH||kind==HOME_PLACE||kind==HOME_BROWSE&&c.action.index>=1000) {
-        ShmHost.rect(h,r.x,r.y,r.w,r.h,ShmHost.color(2))
-        let inset=if kind==HOME_LAUNCH||kind==HOME_PLACE||kind==HOME_BROWSE {34} else {9}
-        if kind==HOME_LAUNCH {ShmHost.home_icon(h,c.action.index,r.x+8,r.y+8,22)}
-        else if kind==HOME_PLACE||kind==HOME_BROWSE {home_glyph(h,if kind==HOME_PLACE&&c.action.index==3 {8} else {1},r.x+8,r.y+9,accent)}
-        let tw=if c.detail!=""&&kind>=HOME_CFG_TOGGLE {38} else {0}
-        home_label(h,c.label,Rect{x:r.x+inset,y:r.y,w:r.w-inset-tw-8,h:r.h},12,1,fg)
-        if tw>0 {home_label(h,c.detail,Rect{x:r.x+r.w-34,y:r.y,w:30,h:r.h},11,1,accent)}
-        ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)
-    } else if kind==HOME_CONFIRM||kind==HOME_CANCEL {
-        home_frame(h,r,if kind==HOME_CONFIRM {accent} else {ShmHost.color(6)})
-        home_label(h,c.label,Rect{x:r.x+8,y:r.y,w:r.w-16,h:r.h},12,1,fg)
-        ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)
-    } else {
-        home_draw_cell(h,c)
-        if kind==HOME_LAUNCH {
-            ShmHost.rect(h,r.x+5,r.y+5,23,23,ShmHost.color(2))
-            ShmHost.home_icon(h,c.action.index,r.x+7,r.y+5,22)
+    let hover=ShmHost.home_hover(h,r.x,r.y,r.w,r.h)
+    let fg=ShmHost.color(4);let muted=ShmHost.color(5)
+    if kind==HOME_SECTION {home_label(h,c.label,r,12,1,muted);return}
+    if kind==HOME_NONE {home_label(h,c.label,r,12,0,muted);return}
+    if kind!=HOME_DISABLED {ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)}
+    if kind==HOME_SEARCH {ShmHost.home_round(h,r.x,r.y,r.w,r.h,11,2,0);ShmHost.home_vector(h,2,r.x+10,r.y+10,5);home_label(h,c.label,Rect{x:r.x+36,y:r.y,w:r.w-44,h:r.h},13,0,muted)}
+    else if kind==HOME_LAUNCH&&r.h>=64 {
+        if live {ShmHost.home_icon(h,c.action.index,r.x+(r.w-36)/2,r.y+5,36)} else {ShmHost.home_vector(h,9,r.x+(r.w-18)/2,r.y+13,5)}
+        ShmHost.home_center(h,std.bytes.of_str(c.label),r.x+4,r.y+43,r.w-8,25,11,4)
+    } else if kind==HOME_PLACE {
+        let small=r.h==32
+        if live {ShmHost.home_place_icon(h,c.action.index,if small {r.x+(r.w-20)/2} else {r.x+8},r.y+(r.h-20)/2,20)} else {ShmHost.home_vector(h,1,r.x+(r.w-18)/2,r.y+(r.h-18)/2,5)}
+        if !small {home_label(h,c.label,Rect{x:r.x+36,y:r.y,w:r.w-40,h:r.h},12,0,fg)}
+    } else if kind==HOME_SESSION&&c.action.index==0 {
+        if live {ShmHost.home_avatar(h,r.x+3,r.y+3,26)} else {ShmHost.home_vector(h,3,r.x+7,r.y+7,4)}
+        if r.w>50 {
+            let b:[u8;128]=[0;128];let n=if live {ShmHost.home_profile_name(h,mut b)} else {0}
+            let name=if n>0 {std.text.from_utf8_lossy(b[0..n.to_u64()])} else {"Profile"}
+            home_label(h,name,Rect{x:r.x+35,y:r.y,w:r.w-38,h:r.h},12,0,fg)
         }
-    }
-    if selected {home_frame(h,r,ShmHost.color(10))}
-    else if home_clickable(c)&&ShmHost.home_hover(h,r.x,r.y,r.w,r.h)!=0 {home_frame(h,r,ShmHost.color(6))}
+    } else if kind==HOME_SESSION||kind==HOME_DISABLED {
+        let glyph=if c.action.index==4 {12} else {3+c.action.index}
+        ShmHost.home_vector(h,glyph,r.x+8,r.y+7,if kind==HOME_DISABLED {5} else {4})
+        home_label(h,c.label,Rect{x:r.x+34,y:r.y,w:r.w-42,h:r.h},12,0,if kind==HOME_DISABLED {muted} else {fg})
+        if kind==HOME_DISABLED {return}
+    } else if kind==HOME_POWER||kind==HOME_SETTINGS {
+        ShmHost.home_vector(h,if kind==HOME_POWER {6} else {8},r.x+(r.w-18)/2,r.y+(r.h-18)/2,4)
+    } else if kind==HOME_BROWSE&&c.action.index==0&&(r.h==38||r.h==34) {ShmHost.home_vector(h,13,r.x+(r.w-18)/2,r.y+10,5)}
+    else if kind==HOME_BROWSE&&c.action.index==HOME_GRID&&r.h==38 {
+        ShmHost.home_vector(h,9,r.x+(r.w-18)/2,r.y+10,4)
+    } else if kind==HOME_BROWSE&&c.action.index==HOME_PLACES&&r.h==32 {ShmHost.home_vector(h,11,r.x+(r.w-18)/2,r.y+7,5)}
+    else if kind==HOME_BROWSE&&r.h==22 {
+        ShmHost.home_vector(h,11,r.x+(r.w-18)/2,r.y+2,5)
+    } else if kind==HOME_BROWSE&&c.action.index>=1000&&r.h>=64 {
+        if live {ShmHost.home_folder_icon(h,c.action.index-1000,r.x+(r.w-36)/2,r.y+5,36)} else {ShmHost.home_vector(h,1,r.x+(r.w-18)/2,r.y+13,5)}
+        ShmHost.home_center(h,std.bytes.of_str(c.label),r.x+4,r.y+43,r.w-8,25,11,4)
+    } else if kind==HOME_LAUNCH||kind==HOME_PLACE||kind==HOME_BROWSE&&c.action.index>=1000 {
+        if kind==HOME_LAUNCH {if live {ShmHost.home_icon(h,c.action.index,r.x+6,r.y+(r.h-24)/2,24)} else {ShmHost.home_vector(h,9,r.x+9,r.y+(r.h-18)/2,5)}}
+        else {ShmHost.home_vector(h,if kind==HOME_PLACE&&c.action.index==3 {8} else {1},r.x+9,r.y+(r.h-18)/2,5)}
+        home_label(h,c.label,Rect{x:r.x+36,y:r.y,w:r.w-40,h:r.h},12,0,fg)
+    } else if kind>=HOME_CFG_TOGGLE {
+        home_label(h,c.label,Rect{x:r.x+8,y:r.y,w:r.w-16-if c.detail!="" {38} else {0},h:r.h},12,0,fg)
+        if c.detail!="" {home_label(h,c.detail,Rect{x:r.x+r.w-34,y:r.y,w:30,h:r.h},11,1,muted)}
+    } else if kind==HOME_CONFIRM||kind==HOME_CANCEL {
+        ShmHost.home_round(h,r.x,r.y,r.w,r.h,8,2,0)
+        ShmHost.home_center(h,std.bytes.of_str(c.label),r.x+4,r.y,r.w-8,r.h,12,if kind==HOME_CONFIRM {3} else {4})
+    } else {ShmHost.home_center(h,std.bytes.of_str(c.label),r.x+3,r.y,r.w-6,r.h,11,if kind==HOME_SCROLL {5} else {4})}
+    if selected||hover>0 {ShmHost.home_round(h,r.x,r.y,r.w,r.h,8,if selected {10} else {6},1)}
+    if hover>1 {ShmHost.home_round(h,r.x+2,r.y+2,r.w-4,r.h-4,7,5,1)}
 }
 priv fn home_render_live(h:u64)->i32 needs {ShmHost} {
     let ready=ShmHost.begin(h);if ready<=0 {return ready}
     let w=ShmHost.width(h);let ht=ShmHost.height(h)
-    let apps=home_catalog_live(h);let c=home_config(home_fetch_text(h,0));let history=home_history_live(h,c,apps)
+    let apps=home_catalog_live(h);let c=home_live_config(h);let history=home_history_live(h,c,apps)
     let cells=home_live_cells(h,c,apps,history)
     let choices=home_focus_cells(cells)
     let focus=ShmHost.home_state(h,2)
@@ -94,12 +133,45 @@ priv fn home_render_live(h:u64)->i32 needs {ShmHost} {
     ShmHost.background(h)
     if pending!=0 {
         let pw=std.num.min(320,w-24);let px=(w-pw)/2;let py=ht/2-68
-        ShmHost.rect(h,px,py,pw,132,ShmHost.color(2));home_frame(h,Rect{x:px,y:py,w:pw,h:132},ShmHost.color(6))
-        home_label(h,if pending==2 {"Log out of this session?"} else {"Shut down this computer?"},Rect{x:px+12,y:py+12,w:pw-24,h:30},16,1,ShmHost.color(4))
+        ShmHost.home_round(h,px,py,pw,132,12,2,0)
+        home_label(h,if pending==2 {"Log out of this session?"} else if pending==4 {"Restart this computer?"} else {"Shut down this computer?"},Rect{x:px+12,y:py+12,w:pw-24,h:30},16,1,ShmHost.color(4))
         home_label(h,"Save your open work first.",Rect{x:px+12,y:py+46,w:pw-24,h:20},12,0,ShmHost.color(5))
     }
-    for i in 0..cells.len() {home_draw_live_cell(h,cells[i],i.to_i32()==selected)}
-    if pending==0&&ShmHost.home_view(h)==0 {ShmHost.rect(h,12,ht-48,w-24,1,ShmHost.color(6))}
+    if pending==0&&ShmHost.home_view(h)==HOME_POWER_VIEW {
+        for cell in home_cells_places(c,apps,history,home_places_live(h),w,ht,0,ShmHost.home_profile_width(h)) {home_draw_live_cell(h,cell,false,true)}
+        ShmHost.rect(h,16,ht-40,w-32,1,ShmHost.color(6))
+        let pw=std.num.min(184,w-24);let px=w-12-pw;let py=std.num.max(8,ht-42-144)
+        ShmHost.home_round(h,px,py,pw,144,10,2,0)
+        ShmHost.home_round(h,px,py,pw,144,10,6,1)
+    }
+    let folder_anim=ShmHost.home_folder_anim(h)
+    let view=ShmHost.home_view(h)
+    if pending==0&&(view>=1000||folder_anim>=1000) {
+        for cell in home_cells_places(c,apps,history,home_places_live(h),w,ht,0,ShmHost.home_profile_width(h)) {home_draw_live_cell(h,cell,false,true)}
+        ShmHost.rect(h,16,ht-40,w-32,1,ShmHost.color(6))
+        ShmHost.home_clear_cursor(h)
+        let folder=if view>=1000 {view} else {folder_anim}
+        let panel=home_folder_layout(apps,folder,w,ht).panel
+        ShmHost.home_folder_dim(h)
+        ShmHost.home_folder_begin(h)
+        ShmHost.home_round(h,panel.x,panel.y,panel.w,panel.h,12,2,0)
+        ShmHost.home_round(h,panel.x,panel.y,panel.w,panel.h,12,6,1)
+        let inside=home_folder_cells(apps,folder,w,ht,if view>=1000 {ShmHost.home_state(h,0)} else {0})
+        for i in 0..inside.len() {home_draw_live_cell(h,inside[i],view>=1000&&i.to_i32()==selected,true)}
+        ShmHost.home_folder_end(h)
+    } else {for i in 0..cells.len() {home_draw_live_cell(h,cells[i],i.to_i32()==selected,true)}}
+    if pending==0&&ShmHost.home_view(h)==0 {ShmHost.rect(h,16,ht-40,w-32,1,ShmHost.color(6))}
+    if pending==0&&view!=HOME_POWER_VIEW&&view<1000&&folder_anim==0 {
+        for i in 0..cells.len() {
+            let cell=cells[i];let r=cell.rect
+            if (cell.action.kind==HOME_SESSION||cell.action.kind==HOME_PLACE||cell.action.kind==HOME_POWER||cell.action.kind==HOME_SETTINGS||cell.action.kind==HOME_BROWSE&&cell.rect.w<=40)&&(ShmHost.home_tip(h,r.x,r.y,r.w,r.h)!=0||i.to_i32()==selected) {
+                let tw=std.num.min(w-24,ShmHost.text_width(h,std.bytes.of_str(cell.label),12,0)+24)
+                let x=std.num.max(12,std.num.min(w-12-tw,r.x+(r.w-tw)/2));let y=if r.y<50 {r.y+r.h+4} else {std.num.max(52,r.y-27)}
+                ShmHost.home_round(h,x,y,tw,24,7,2,0)
+                ShmHost.home_center(h,std.bytes.of_str(cell.label),x+4,y,tw-8,24,12,4)
+            }
+        }
+    }
     let notice:[u8;192]=[0;192];let n=ShmHost.home_notice(h,mut notice)
     if n>0 {ShmHost.rect(h,12,ht-66,w-24,22,ShmHost.color(2));home_label(h,std.text.from_utf8_lossy(notice[0..n.to_u64()]),Rect{x:16,y:ht-66,w:w-32,h:22},12,1,ShmHost.color(3))}
     if ShmHost.present(h)<0 {return -1}
@@ -107,11 +179,15 @@ priv fn home_render_live(h:u64)->i32 needs {ShmHost} {
 }
 priv fn home_event_live(h:u64,event:i32)->i32 needs {ShmHost} {
     if (event&12)==0 {return 0}
-    let apps=home_catalog_live(h);let c=home_config(home_fetch_text(h,0));let history=home_history_live(h,c,apps)
+    if ShmHost.home_folder_anim(h)>=1000 {return 0}
+    let apps=home_catalog_live(h);let c=home_live_config(h);let history=home_history_live(h,c,apps)
     let cells=home_live_cells(h,c,apps,history);let choices=home_focus_cells(cells)
     let a=HomeAction{kind:HOME_NONE,index:0}
     if (event&4)!=0 {
+        if ShmHost.home_view(h)>=1000&&!hit(home_folder_layout(apps,ShmHost.home_view(h),ShmHost.width(h),ShmHost.height(h)).panel,ShmHost.click_x(h),ShmHost.click_y(h)) {ShmHost.home_set_view(h,0);return 3}
         a=home_click(cells,ShmHost.click_x(h),ShmHost.click_y(h))
+        if ShmHost.home_view(h)==HOME_POWER_VIEW {for cell in cells {if cell.action.kind==HOME_DISABLED&&hit(cell.rect,ShmHost.click_x(h),ShmHost.click_y(h)) {return 0}}}
+        if ShmHost.home_state(h,4)==273&&a.kind==HOME_SETTINGS {ShmHost.home_set_view(h,HOME_PREFS);return 3}
         if ShmHost.home_state(h,4)==273&&a.kind==HOME_LAUNCH {let _ctx=ShmHost.home_context(h,a.index);return 3}
         if ShmHost.home_state(h,4)!=272 {return 0}
     } else {
@@ -124,6 +200,7 @@ priv fn home_event_live(h:u64,event:i32)->i32 needs {ShmHost} {
         a=cells[choices[std.num.min(choices.len()-1,std.num.max(0,old-1).to_u64())].to_u64()].action
     }
     let before=ShmHost.home_state(h,1)
+    if before==0&&ShmHost.home_view(h)==HOME_POWER_VIEW&&a.kind==HOME_NONE {ShmHost.home_set_view(h,0);return 3}
     let result=home_select(a,before)
     let action=result.action
     if before!=0&&action.kind==HOME_SESSION {
@@ -132,14 +209,22 @@ priv fn home_event_live(h:u64,event:i32)->i32 needs {ShmHost} {
     }
     if before!=result.pending {ShmHost.home_set_state(h,1,result.pending);ShmHost.home_set_state(h,2,0);return 3}
     if action.kind==HOME_SEARCH||action.kind==HOME_BROWSE&&action.index==HOME_GRID {ShmHost.home_set_view(h,-1);return 3}
+    if action.kind==HOME_BROWSE&&action.index>=1000 {
+        let x=0i32;let y=0i32;let focus=0i32
+        for i in 0..choices.len() {let cell=cells[choices[i].to_u64()];if cell.action==action {x=cell.rect.x+cell.rect.w/2;y=cell.rect.y+cell.rect.h/2;focus=i.to_i32()+1}}
+        ShmHost.home_folder_open(h,action.index,x,y,focus);return 3
+    }
     if action.kind==HOME_BROWSE {ShmHost.home_set_view(h,action.index);return 3}
     if action.kind==HOME_SCROLL {ShmHost.home_set_state(h,0,ShmHost.home_state(h,0)+action.index);ShmHost.home_set_state(h,2,0);return 3}
     if action.kind==HOME_LAUNCH {return if ShmHost.home_launch(h,action.index)==0 {1} else {3}}
-    if action.kind==HOME_PLACE {if action.index==3 {return 2};return if ShmHost.home_place(h,action.index)==0 {1} else {3}}
+    if action.kind==HOME_SETTINGS {return 2}
+    if action.kind==HOME_POWER {ShmHost.home_set_view(h,HOME_POWER_VIEW);return 3}
+    if action.kind==HOME_PLACE {return if ShmHost.home_place(h,action.index)==0 {1} else {3}}
     if action.kind==HOME_SESSION {
-        if action.index==0 {ShmHost.home_set_view(h,HOME_PREFS);return 3}
+        if action.index==0 {return 6}
         if action.index==1 {return if ShmHost.home_session(h,1)==0 {1} else {3}}
     }
+    if action.kind==HOME_CFG_TOGGLE&&action.index==HOME_PLACES {let _enabled=ShmHost.home_places_enable(h,if ShmHost.home_places_enabled()!=0 {0} else {1});return 3}
     if action.kind==HOME_CFG_CLEAR {let _clear=ShmHost.home_clear(h,1);return 3}
     if action.kind>=HOME_CFG_TOGGLE&&action.kind<=HOME_CFG_HISTORY {
         let cfg=home_config_change(c,action.kind,action.index)
@@ -160,8 +245,31 @@ priv fn home_native_fixture(path:str,scale:i32)->u8 needs {ShmHost} {
     if idx<0||home_index(apps,"fixtureeditor.desktop")>=0||home_index(apps,"FixtureHidden.desktop")>=0||home_index(apps,"FixtureLocalHidden.desktop")>=0 {return 3u8}
     let a=apps[idx.to_u64()]
     if a.title!="Edited name"||a.category!="Development"||a.folder!="Work" {return 4u8}
-    let c=home_config(home_fetch_text(h,0));let history=home_history_live(h,c,apps)
+    let c=home_live_config(h);let history=home_history_live(h,c,apps)
     if !c.history||history.len()!=1||history[0].id!="FixtureEditor.desktop" {return 5u8}
+    let cells=home_live_cells(h,c,apps,history)
+    let opened=false
+    for cell in cells {if cell.action.kind==HOME_BROWSE&&cell.action.index>=1000 {
+        let event=ShmHost.home_fixture_click(h,cell.rect.x+cell.rect.w/2,cell.rect.y+cell.rect.h/2)
+        if home_event_live(h,event)!=3||ShmHost.home_view(h)<1000 {return 7u8}
+        let outside=ShmHost.home_fixture_click(h,1,1)
+        if home_event_live(h,outside)!=3||ShmHost.home_view(h)!=0||ShmHost.home_state(h,2)<=0 {return 8u8}
+        opened=true;break
+    }}
+    if !opened {return 9u8}
+    ShmHost.home_set_state(h,2,0)
     if home_render_live(h)!=1||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 6u8}
     0u8
+}
+
+priv fn home_popup_height(h:u64)->i32 needs {ShmHost} {
+    let c=home_live_config(h);let history=c.history&&home_fetch_text(h,1)!=""
+    let height=112i32
+    for section in c.sections {
+        if section==HOME_GRID {height=height+32+c.rows*72}
+        else if section==HOME_PLACES {continue}
+        else if section==HOME_FOLDERS {continue}
+        else if history {height=height+68}
+    }
+    std.num.max(180,std.num.min(490+(c.rows-3)*72,height+8))
 }

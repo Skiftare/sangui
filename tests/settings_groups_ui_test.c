@@ -1,0 +1,53 @@
+#include "../native/host.c"
+#include <assert.h>
+#include <glib/gstdio.h>
+static void click(struct host*s,int x,int y){s->click_x=x;s->click_y=y;s->click_button=0x110;sangui_shm_settings_event((uintptr_t)s,CLICK);}
+int main(int argc,char**argv){
+ char*root=g_dir_make_tmp("sangui-settings-ui-XXXXXX",NULL); assert(root);g_setenv("XDG_CONFIG_HOME",root,1);cfg_load();
+ uint64_t handle=sangui_shm_preview(900,680);assert(handle);struct host*s=host(handle);sangui_shm_mode(handle,3);s->inside=true;
+ if(argc==3&&settings_places_available()){
+   assert(cfg_start_place_set("custom-projects","Projects","/tmp","folder")==0);
+   settings_navigate(s,SG_PLACES,0);if(!strcmp(argv[1],"form"))settings_place_edit(s,"custom-projects");
+   s->inside=false;assert(sangui_shm_begin(handle)==1);sangui_shm_fill(handle,cfg_color(C_BG));sangui_shm_settings(handle);assert(sangui_shm_present(handle)==0);
+   assert(sangui_shm_save(handle,(const uint8_t*)argv[2],strlen(argv[2]))==0);sangui_shm_close(handle);icons_clear();cfg_close();return 0;
+ }
+ assert(settings_nav_hit(s,20,90)==20100);assert(settings_nav_hit(s,20,135)==20101);
+ click(s,20,90);assert(s->settings_tab==SG_PROFILE);
+ assert(sangui_shm_begin(handle)==1);sangui_shm_settings(handle);sangui_shm_setting_begin(handle);
+ sangui_shm_setting_draw(handle,SET_PROFILE_NAME,SETTING_TEXT,0,544,232,260,32);
+ sangui_shm_setting_draw(handle,SET_PROFILE_AVATAR,SETTING_TEXT,1,544,288,260,32);
+ sangui_shm_setting_draw(handle,SET_PROFILE_GREETING,SETTING_TOGGLE,2,544,344,260,32);assert(sangui_shm_present(handle)==0);
+ click(s,700,245);assert(s->setting_edit==SET_PROFILE_NAME);strcpy(s->edit_value,"Fixture");
+ s->keycode=1;assert(sangui_shm_settings_event(handle,KEY)==1);char*name=cfg_profile_name();assert(!strcmp(name,"Fixture"));g_free(name);s->setting_visual=false;
+ sangui_shm_preview_settings_search(handle,(const uint8_t*)"clipboard",9);assert(settings_content_hidden(s));
+ s->keycode=1;assert(sangui_shm_settings_event(handle,KEY)==1&&s->settings_tab==SG_SERVICES&&s->selected==2);
+ settings_navigate(s,SG_PANEL_BEHAVIOR,0);assert(!s->settings_advanced);
+ assert(sangui_shm_begin(handle)==1);sangui_shm_settings(handle);sangui_shm_setting_begin(handle);
+ sangui_shm_setting_draw(handle,SET_DELAY,SETTING_NUMBER,4,658,408,146,32);assert(!s->setting_hit_count);assert(sangui_shm_present(handle)==0);
+ click(s,300,260);assert(s->settings_advanced);
+ assert(sangui_shm_begin(handle)==1);sangui_shm_settings(handle);sangui_shm_setting_begin(handle);
+ sangui_shm_setting_draw(handle,SET_DELAY,SETTING_NUMBER,4,658,408,146,32);assert(s->setting_hit_count==1);assert(sangui_shm_present(handle)==0);
+ // A press on an advanced control must not activate an adjacent group.
+ s->px=700;s->py=420;pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_PRESSED);
+ s->px=20;s->py=90;s->pending=0;pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_RELEASED);
+ assert(!(s->pending&CLICK)&&s->settings_tab==SG_PANEL_BEHAVIOR);
+ if(settings_places_available()){
+   settings_navigate(s,SG_PLACES,0);settings_places_snapshot(s);int n=s->settings_place_count;
+   assert(settings_place_change(s,24001));assert(s->settings_place_form);
+   g_strlcpy(s->settings_place_label,"Test directory",sizeof s->settings_place_label);
+   g_strlcpy(s->settings_place_path,root,sizeof s->settings_place_path);
+   assert(settings_place_change(s,24003));assert(!s->settings_place_form);
+   settings_places_snapshot(s);assert(s->settings_place_count==n+1);
+   char id[49];g_strlcpy(id,s->settings_place_ids[n],sizeof id);assert(settings_place_change(s,24100+n*4+1));
+   settings_places_snapshot(s);assert(!strcmp(id,s->settings_place_ids[n-1]));assert(settings_place_change(s,24100+(n-1)*4+3));
+   settings_places_snapshot(s);assert(s->settings_place_count==n);
+   int on=cfg_start_places_enabled();assert(settings_place_change(s,24000));assert(cfg_start_places_enabled()!=on);assert(settings_place_change(s,24000));
+ }
+ sangui_shm_close(handle);
+ handle=sangui_shm_preview(600,620);assert(handle);s=host(handle);sangui_shm_mode(handle,3);s->inside=true;
+ assert(settings_nav_hit(s,40,20)==20000);click(s,40,20);assert(s->settings_group_menu);
+ click(s,40,116+4*46+6);assert(s->settings_tab==SG_SERVICES&&!s->settings_group_menu);
+ sangui_shm_close(handle);icons_clear();cfg_close();char*config=g_build_filename(root,"sangui","config.ini",NULL);g_remove(config);g_free(config);
+ char*dir=g_build_filename(root,"sangui",NULL);g_rmdir(dir);g_free(dir);g_rmdir(root);g_free(root);
+ return 0;
+}

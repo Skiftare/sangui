@@ -5,6 +5,7 @@ int setting_value(int code,int widget){
  switch(code){
  case SET_CLOCK_DATE:return cfg_clock_date();case SET_CLOCK_DATE_FORMAT:return cfg_clock_date_format();
  case SET_CLIPBOARD_ENABLED:return cfg_clipboard_enabled();
+ case SET_NOTIFICATIONS:return cfg_notifications_enabled();
  case SET_BG:return cfg_bg_index();case SET_LABELS:return cfg_labels();case SET_MOTION:return cfg_motion();
  case SET_DOCK:return cfg_dock_zone();case SET_RUNNER:return cfg_runner_position();
  case SET_PADDING:return cfg_padding();case SET_GAP:return cfg_gap();case SET_DELAY:return cfg_preview_delay();case SET_PRESET:return cfg_effect_preset();
@@ -39,6 +40,7 @@ int setting_write(int code,int widget,int value,int persist){
  case SET_CLOCK_DATE:return widget==M_CLOCK?cfg_set_clock_date(value):-1;
  case SET_CLOCK_DATE_FORMAT:return widget==M_CLOCK?cfg_set_clock_date_format(value):-1;
  case SET_CLIPBOARD_ENABLED:return cfg_set_clipboard_enabled(value);
+ case SET_NOTIFICATIONS:return cfg_notifications_set(value);
  case SET_BG:return cfg_set_background(value);
  case SET_LABELS:if(cfg_labels()!=!!value)cfg_toggle_labels();return 0;
  case SET_MOTION:if(cfg_motion()!=!!value)cfg_toggle_motion();return 0;

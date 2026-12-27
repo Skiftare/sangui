@@ -467,3 +467,17 @@ int cfg_set_clipboard_enabled(int value){
  int old=cfg_clipboard_enabled();g_key_file_set_boolean(key,"clipboard","enabled",value!=0);
  int result=cfg_save();if(result&&value)g_key_file_set_boolean(key,"clipboard","enabled",old!=0);return result;
 }
+
+// Notification ownership is explicit and off for every fresh configuration.
+int cfg_notifications_enabled(void){return key&&g_key_file_get_boolean(key,"notifications","enabled",NULL);}
+int cfg_notifications_set(int enabled){
+ if(!key)return -1;
+ gboolean old=cfg_notifications_enabled();g_key_file_set_boolean(key,"notifications","enabled",enabled!=0);
+ if(cfg_save()==0)return 0;
+ g_key_file_set_boolean(key,"notifications","enabled",old);return -1;
+}
+int cfg_notification_margin(int axis){
+ const char*n=axis?"margin-right":"margin-top";
+ return key&&g_key_file_has_key(key,"notifications",n,NULL)?CLAMP(g_key_file_get_integer(key,"notifications",n,NULL),0,96):12;
+}
+char *cfg_notification_output(void){return key?g_key_file_get_string(key,"notifications","output",NULL):NULL;}

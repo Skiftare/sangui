@@ -93,6 +93,14 @@ background=
 [runner]
 bottom=false
 
+[wallpaper]
+selected=Pulse
+managed=false
+auto_palette=false
+
+[theme_export]
+hyprland=false
+
 [effects]
 preset=Soft
 panel=96
@@ -160,7 +168,7 @@ cc tests/ipc_test.c -ljson-c -o ipc-test && ./ipc-test
 cc tests/control_test.c -o control-test && ./control-test
 cc tests/config_test.c native/config.c $(pkg-config --cflags --libs glib-2.0) -o config-test && ./config-test
 cc tests/tray_test.c native/icons.c native/config.c $(pkg-config --cflags --libs gio-unix-2.0 gio-2.0 glib-2.0 gobject-2.0 cairo gdk-pixbuf-2.0) -o tray-test && ./tray-test
-cc tests/ui_test.c native/{ipc,control,config,icons,tray,screenshot,editor,ui,search,taskbar,focus_grab,wlr-layer-shell-unstable-v1-protocol,xdg-shell-protocol}.c $(pkg-config --cflags --libs wayland-client cairo xkbcommon gio-unix-2.0 json-c gdk-pixbuf-2.0) -lm -o ui-test && ./ui-test
+cc tests/ui_test.c native/{ipc,control,config,icons,tray,screenshot,editor,ui,search,taskbar,focus_grab,wallpaper,wlr-layer-shell-unstable-v1-protocol,xdg-shell-protocol}.c $(pkg-config --cflags --libs wayland-client cairo xkbcommon gio-unix-2.0 json-c gdk-pixbuf-2.0) -lm -o ui-test && ./ui-test
 python3 tests/mock_wayland.py ./sangui
 ```
 
@@ -255,3 +263,33 @@ hl.layer_rule({ match = { namespace = "^sangui$" }, blur = true, ignore_alpha = 
 ```
 
 For legacy hyprland.conf: `layerrule = blur, ^sangui$` and `layerrule = ignorealpha 0.1, ^sangui$`. Window blur for the independent Settings toplevel follows Hyprland's normal window blur settings; its app ID is `sangui.settings`. No screenshots of the desktop are taken for transparency.
+
+### Desktop wallpaper and automatic palette
+
+Settings → Wallpaper includes **Pulse** (default selected preset) and **Pulse Angular**; place local JPEG/PNG/WebP files in `~/.config/sangui/wallpapers/` and reload to include them. Sangui searches for the built-in JPEGs under the executable's `assets/` directory, then XDG data directories under `sangui/wallpapers/`. When installing the binary separately, install `assets/pulse.jpg` and `assets/pulse-angular.jpg` to `~/.local/share/sangui/wallpapers/`.
+
+Preview the selected image, then enable **Manage desktop wallpaper** to start Sangui's noninteractive Wayland background layer. Management is off by default, so an existing wallpaper service is not changed. The current layer targets the compositor-selected output; per-output wallpaper and panel management is not yet implemented. Disable the toggle to remove Sangui's background surface.
+
+Enable **Automatic wallpaper palette** to derive a neutral dark/light ramp and accent from downsampled wallpaper colors. Blood computes the dominant color and checks WCAG contrast for accent, normal and muted text. Samples are cached by file identity and modification time and refreshed only on selection/config reload. Grayscale uses a coral fallback; corrupt/missing images preserve the chosen fixed theme. Disable the toggle to restore that fixed theme.
+
+For optional Hyprland theme export, use **Export Hyprland theme now**, or `sangui theme export`. Enable auto-export to regenerate on theme/palette changes. The two generated files are written atomically to `$XDG_CONFIG_HOME/sangui/generated/` (or `~/.config/sangui/generated/`). No instructions are injected into your compositor configuration and Sangui never invokes a reload.
+
+Legacy hyprland.conf, manually include:
+
+```conf
+source = ~/.config/sangui/generated/hyprland-theme.conf
+```
+
+Current Lua config, manually include the absolute path using Hyprland's [require syntax](https://wiki.hypr.land/configuring/core/), for example:
+
+```lua
+require((os.getenv("XDG_CONFIG_HOME") or os.getenv("HOME") .. "/.config") .. "/sangui/generated/hyprland-theme.lua")
+```
+
+Active/inactive borders and shadow colors use [documented Hyprland keys](https://wiki.hypr.land/configuring/core/config-options/) and fixed validated hexadecimal palette values; no unverified urgent-border option is emitted. Hyprland itself may notice changes to a file you have included. No automatic reload is performed by Sangui. Test actual compositor behavior on your version.
+
+```sh
+./sangui --preview-wallpaper wallpaper.png
+./sangui --preview-wallpaper-settings wallpaper-settings.png
+python3 tests/wallpaper.py ./sangui
+```

@@ -3,7 +3,6 @@ namespace sangui
 pub enum RunnerProviderKind {
     Browser { base: str }
     Local { argv: Vec<str> }
-    ChatPrompt
 }
 
 pub struct RunnerProvider {
@@ -17,7 +16,6 @@ pub struct RunnerProviderResult {
     id: str
     label: str
     argv: Vec<str>
-    clipboard: str
 }
 
 priv fn provider_safe_text(s:str,limit:u64)->bool {
@@ -66,7 +64,7 @@ priv fn provider_manifest_line(line:str)->Option<RunnerProvider> {
     let id=parts[0].clone()
     let prefix=parts[1].clone()
     let label=parts[2].clone()
-    if !provider_word(id)||!provider_safe_text(label,128) {return .None}
+    if id=="chatgpt"||!provider_word(id)||!provider_safe_text(label,128) {return .None}
     if parts[3]=="url"&&parts.len()==5&&provider_word(prefix)&&provider_url(parts[4]) {
         return .Some(RunnerProvider {id:id,prefixes:[prefix],label:label,kind:.Browser(parts[4].clone())})
     }
@@ -83,8 +81,7 @@ priv fn provider_manifest_line(line:str)->Option<RunnerProvider> {
 
 priv fn runner_provider_registry(manifest:str)->Vec<RunnerProvider> {
     let registry:Vec<RunnerProvider>=[
-        RunnerProvider {id:"google",prefixes:["g","google"],label:"Search Google in browser",kind:.Browser("https://www.google.com/search?q=")},
-        RunnerProvider {id:"chatgpt",prefixes:["gpt","chatgpt"],label:"Copy prompt and open ChatGPT",kind:.ChatPrompt}
+        RunnerProvider {id:"google",prefixes:["g","google"],label:"Search Google in browser",kind:.Browser("https://www.google.com/search?q=")}
     ]
     if manifest.len()>16384 {return registry}
     for line in manifest.split("\n") {
@@ -131,19 +128,11 @@ priv fn runner_provider_query(registry:Vec<RunnerProvider>,text:str)->Option<Run
                     if text.starts_with(marker) {
                         let query=text[marker.len()..text.len()].trim()
                         if query=="" {return .None}
-                        return .Some(RunnerProviderResult {id:p.id.clone(),label:p.label.clone(),argv:["xdg-open","${base}${runner_provider_encode(query)}"],clipboard:""})
-                    }
-                },
-                .ChatPrompt => {
-                    let marker="${prefix} "
-                    if text.starts_with(marker) {
-                        let query=text[marker.len()..text.len()].trim()
-                        if query=="" {return .None}
-                        return .Some(RunnerProviderResult {id:p.id.clone(),label:p.label.clone(),argv:["xdg-open","https://chatgpt.com/"],clipboard:query})
+                        return .Some(RunnerProviderResult {id:p.id.clone(),label:p.label.clone(),argv:["xdg-open","${base}${runner_provider_encode(query)}"]})
                     }
                 },
                 .Local(argv) => {
-                    if text==prefix {return .Some(RunnerProviderResult {id:p.id.clone(),label:p.label.clone(),argv:argv.clone(),clipboard:""})}
+                    if text==prefix {return .Some(RunnerProviderResult {id:p.id.clone(),label:p.label.clone(),argv:argv.clone()})}
                 }
             }
         }
@@ -203,7 +192,7 @@ priv fn run_provider_action(h:u64)->i32 needs {ShmHost} {
     if resolve_runner_provider(h) is .Some(result) {
         if id==result.id {
             let argv=runner_provider_pack_argv(result.argv)
-            if argv.len()>0&&ShmHost.provider_dispatch(h,argv.view_of(),std.bytes.of_str(result.clipboard))==0 {return 1}
+            if argv.len()>0&&ShmHost.provider_dispatch(h,argv.view_of())==0 {return 1}
         }
     }
     0

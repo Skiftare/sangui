@@ -269,7 +269,7 @@ static int settings_origin(struct host*s){return s->width>=780?180+(s->width-780
 static int settings_rows(struct host*s){int n=(s->height-(s->settings_tab==1?202:164)-56)/40;return n<1?1:n>16?16:n;}
 static int wallpaper_preview_height(struct host*s){int h=s->height-456;return h<130?130:h>224?224:h;}
 static int settings_total(struct host*s){
- return s->settings_tab==0?10+cfg_plugin_count():s->settings_tab==1?cfg_theme_count()+1:s->settings_tab==2?8:s->settings_tab==3?3:s->settings_tab==4?1:s->settings_tab==5?2+cfg_plugin_count():s->settings_tab==6?6:s->settings_tab==8?10:s->settings_tab==9?4:5;
+ return s->settings_tab==0?10+cfg_plugin_count():s->settings_tab==1?cfg_theme_count()+1:s->settings_tab==2?8:s->settings_tab==3?3:s->settings_tab==4?1:s->settings_tab==5?1+cfg_plugin_count():s->settings_tab==6?6:s->settings_tab==8?10:s->settings_tab==9?4:5;
 }
 static int widget_hit_at(struct host*s,int x,int y){
  for(int i=0;i<s->widget_hits_count;i++){struct widget_hit*r=&s->widget_hits[i];if(x>=r->x&&x<r->x+r->w&&y>=r->y&&y<r->y+r->h)return i;}return -1;
@@ -1102,9 +1102,9 @@ int32_t sangui_shm_provider_set(uint64_t h,const uint8_t*id,uint64_t n,const uin
  memcpy(s->provider_id,id,n);s->provider_id[n]=0;memcpy(s->provider_label,label,ln);s->provider_label[ln]=0;s->selected=s->offset=0;return 1;
 }
 int32_t sangui_shm_provider_id(uint64_t h,uint8_t*out,uint64_t cap){struct host*s=host(h);size_t n=strlen(s->provider_id);if(n>cap)return 0;memcpy(out,s->provider_id,n);return (int32_t)n;}
-int32_t sangui_shm_provider_dispatch(uint64_t h,const uint8_t*args,uint64_t n,const uint8_t*clip,uint64_t cn){
+int32_t sangui_shm_provider_dispatch(uint64_t h,const uint8_t*args,uint64_t n){
  struct host*s=host(h);if(s->mode!=2||!s->provider_id[0]||!cfg_runner_provider_enabled(s->provider_id))return -1;
- int rc=runner_provider_spawn(args,n,clip,cn);if(rc)snprintf(s->notice,sizeof s->notice,"%s",rc==-2?"Clipboard unavailable; browser not opened":"Could not open this action");return rc;
+ int rc=runner_provider_spawn(args,n);if(rc)snprintf(s->notice,sizeof s->notice,"Could not open this action");return rc;
 }
 int32_t sangui_shm_catalog_query(uint64_t h,uint8_t*out,uint64_t cap){return folded_bytes(host(h)->query,out,cap);}
 uint32_t sangui_shm_catalog_record(uint64_t h,int32_t i,uint8_t*out,uint64_t cap){
@@ -1881,13 +1881,13 @@ void sangui_shm_settings(uint64_t h){
    ui_fill(s->cr,20,232,560,48,12,accent);ui_center(s->cr,"Manage tray icons",20,232,560,48,15,1,cfg_color(C_ON_ACCENT));ui_text(s->cr,"Drag icons between visible and hidden groups or reorder.",20,296,30,13,0,muted);
  }else if(s->settings_tab==5){
    ui_text(s->cr,"Optional actions & modules",20,124,32,18,1,fg);
-   for(int j=0;j<settings_rows(s)&&j+s->settings_scroll<2+cfg_plugin_count();j++){
-     int i=j+s->settings_scroll,y=164+j*40;bool on=i<2?cfg_runner_provider_enabled(i==0?"google":"chatgpt"):module_pos(M_PLUGIN+i-2)>=0;
+   for(int j=0;j<settings_rows(s)&&j+s->settings_scroll<1+cfg_plugin_count();j++){
+     int i=j+s->settings_scroll,y=164+j*40;bool on=i==0?cfg_runner_provider_enabled("google"):module_pos(M_PLUGIN+i-1)>=0;
      ui_fill(s->cr,20,y,560,36,8,i==s->selected?cfg_color(C_SELECTED):card);toggle_pill(s,30,y+7,on);
-     ui_text_fit(s->cr,i==0?"Google search":i==1?"ChatGPT":cfg_module_name(M_PLUGIN+i-2),84,y,265,36,14,0,fg);
-     if(i<2)ui_text_fit(s->cr,i==0?"g + query":"gpt + prompt",350,y,216,36,12,0,muted);
+     ui_text_fit(s->cr,i==0?"Google search":cfg_module_name(M_PLUGIN+i-1),84,y,265,36,14,0,fg);
+     if(i==0)ui_text_fit(s->cr,"g + query",350,y,216,36,12,0,muted);
    }
-   if(!cfg_plugin_count())ui_text_fit(s->cr,"Web actions run only after you select a result.",20,254,560,24,12,0,muted);
+   if(!cfg_plugin_count())ui_text_fit(s->cr,"Web actions run only after you select a result.",20,214,560,24,12,0,muted);
  }else if(s->settings_tab==6){
    ui_text(s->cr,"Surface transparency",20,116,32,18,1,fg);
    ui_fill(s->cr,20,156,560,44,8,card);ui_text(s->cr,"Preset",36,156,44,14,1,fg);
@@ -2002,7 +2002,7 @@ int32_t sangui_shm_settings_event(uint64_t h,int32_t event){
    }
    if(s->keycode==2||s->keycode==3){s->selected+=s->keycode==2?-1:1;settings_scroll_to(s);transition(s);return 1;}
 
-   if(s->keycode==1){if(s->settings_tab==1&&s->selected>0){cfg_set_theme(s->selected-1);icons_clear();}else if(s->settings_tab==3)cfg_set_lang(s->selected);else if(s->settings_tab==4)return 2;else if(s->settings_tab==5){if(s->selected<2){const char*id=s->selected==0?"google":"chatgpt";cfg_set_runner_provider_enabled(id,!cfg_runner_provider_enabled(id));config_revision++;}else cfg_toggle(M_PLUGIN+s->selected-2);}
+   if(s->keycode==1){if(s->settings_tab==1&&s->selected>0){cfg_set_theme(s->selected-1);icons_clear();}else if(s->settings_tab==3)cfg_set_lang(s->selected);else if(s->settings_tab==4)return 2;else if(s->settings_tab==5){if(s->selected==0){cfg_set_runner_provider_enabled("google",!cfg_runner_provider_enabled("google"));config_revision++;}else cfg_toggle(M_PLUGIN+s->selected-1);}
       else if(s->settings_tab==7){if(s->selected==1)cfg_toggle_wallpaper();else if(s->selected==3)cfg_toggle_theme_export();else if(s->selected==4)export_requested=true;}return 1;}
  }
  if(!(event&CLICK)||s->click_button!=0x110)return 0;
@@ -2040,7 +2040,7 @@ int32_t sangui_shm_settings_event(uint64_t h,int32_t event){
  }
  if(s->settings_tab==6&&y>=156&&y<200){s->selected=0;return setting_activate(s,setting_by_row(s,0),0,true);}
  if(s->settings_tab==6&&y>=212&&y<492){s->selected=(y-212)/56+1;return 0;}
- if(s->settings_tab==5&&x>=20&&x<580&&y>=164&&y<164+settings_rows(s)*40){int i=(y-164)/40+s->settings_scroll;if(i<2){const char*id=i==0?"google":"chatgpt";cfg_set_runner_provider_enabled(id,!cfg_runner_provider_enabled(id));config_revision++;s->selected=i;return 1;}if(i-2<cfg_plugin_count()){cfg_toggle(M_PLUGIN+i-2);s->selected=i;return 1;}}
+ if(s->settings_tab==5&&x>=20&&x<580&&y>=164&&y<164+settings_rows(s)*40){int i=(y-164)/40+s->settings_scroll;if(i==0){cfg_set_runner_provider_enabled("google",!cfg_runner_provider_enabled("google"));config_revision++;s->selected=i;return 1;}if(i-1<cfg_plugin_count()){cfg_toggle(M_PLUGIN+i-1);s->selected=i;return 1;}}
  return 0;
 }
 

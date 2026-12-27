@@ -68,6 +68,7 @@ void cfg_load(void){
  if(!root){root=g_build_filename(g_get_user_config_dir(),"sangui",NULL);file=g_build_filename(root,"config.ini",NULL);theme_dir=g_build_filename(root,"themes",NULL);bg_dir=g_build_filename(root,"backgrounds",NULL);}
  if(key)g_key_file_unref(key);key=g_key_file_new();free_strings();
  g_key_file_load_from_file(key,file,G_KEY_FILE_KEEP_COMMENTS,NULL);
+ g_key_file_remove_key(key,"runner-providers","chatgpt",NULL);
  char*old_effect=g_key_file_get_string(key,"effects","preset",NULL);
  if(old_effect&&!g_ascii_strcasecmp(old_effect,"Glass"))g_key_file_set_string(key,"effects","preset","Soft");
  g_free(old_effect);
@@ -451,7 +452,7 @@ int cfg_set_screenshot_directory(const char*path){
  return cfg_save();
 }
 
-static bool provider_id_ok(const char*id){return id&&*id&&strlen(id)<=32&&strspn(id,"abcdefghijklmnopqrstuvwxyz0123456789_-")==strlen(id);}
+static bool provider_id_ok(const char*id){return id&&*id&&strcmp(id,"chatgpt")&&strlen(id)<=32&&strspn(id,"abcdefghijklmnopqrstuvwxyz0123456789_-")==strlen(id);}
 const char*cfg_runner_manifest(void){return runner_manifest?runner_manifest:"";}
 int cfg_runner_provider_enabled(const char*id){if(!provider_id_ok(id))return 0;GError*err=NULL;int n=g_key_file_get_boolean(key,"runner-providers",id,&err);if(err){g_error_free(err);return 0;}return n;}
 int cfg_set_runner_provider_enabled(const char*id,int enabled){if(!provider_id_ok(id))return -1;g_key_file_set_boolean(key,"runner-providers",id,enabled!=0);return cfg_save();}

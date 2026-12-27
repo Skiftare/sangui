@@ -166,7 +166,7 @@ Still experimental: real compositor testing, output selection/per-monitor bars, 
 
 ## Screenshot tool
 
-Optional dependencies: `sudo pacman -S --needed grim slurp wl-clipboard`. No screenshot button is enabled by default. Use Print or the CLI. The optional module can be enabled in the constructor if desired. Escape or cancellation in slurp does not save anything. No automatic clipboard copy.
+Optional dependencies: `sudo pacman -S --needed grim slurp wl-clipboard`. Use Print or the CLI. Screenshots are not a panel module; the obsolete screenshot module entry in older configuration files is ignored and removed on the next configuration save. Escape or cancellation in slurp does not save anything. No automatic clipboard copy.
 
 ```sh
 sangui screenshot edit region

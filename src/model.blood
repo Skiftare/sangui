@@ -38,3 +38,13 @@ pub fn fit_zones(width: i32, l: i32, c: i32, r: i32) -> Zones {
     let x = std.num.max(left, std.num.min((w - center) / 2, max_x))
     Zones { left: left, center_x: x, center: center, right_x: w - right, right: right }
 }
+
+@derive(Copy, Eq)
+pub struct PopupPlacement { x: i32, width: i32 }
+
+pub fn fit_popup(panel_width: i32, popup_width: i32, center: i32) -> PopupPlacement {
+    let margin = std.num.min(6, std.num.max(0, (panel_width - 1) / 2))
+    let width = std.num.max(1, std.num.min(popup_width, panel_width - 2 * margin))
+    let x = std.num.max(margin, std.num.min(center - width / 2, panel_width - margin - width))
+    PopupPlacement { x: x, width: width }
+}

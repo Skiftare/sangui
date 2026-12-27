@@ -16,6 +16,10 @@ int main(void){
   assert(cfg_toggle_pin("org.example.App.desktop")==0);
   cfg_close();
   char*base=g_build_filename(dir,"sangui",NULL),*config=g_build_filename(base,"config.ini",NULL);
+  assert(g_file_set_contents(config,"[panel]\nmodules=start;screenshot;tray;clock;\n",-1,NULL));
+  cfg_load();assert(cfg_nmodules()==3);assert(cfg_module(0)==M_START && cfg_module(1)==M_TRAY && cfg_module(2)==M_CLOCK);
+  assert(cfg_toggle(M_SCREENSHOT)==-1);assert(cfg_save()==0);
+  cfg_close();cfg_load();assert(cfg_nmodules()==3);cfg_close();
   char*plugins=g_build_filename(base,"plugins",NULL);assert(g_mkdir(plugins,0700)==0);
   char*plugin=g_build_filename(plugins,"hello.ini",NULL);assert(g_file_set_contents(plugin,"[plugin]\napi=1\nlabel=Hello\ncommand=/bin/true\n",-1,NULL));
   cfg_load();assert(cfg_plugin_count()==1 && !strcmp(cfg_plugin_label(M_PLUGIN),"Hello"));assert(cfg_toggle(M_PLUGIN)==0);

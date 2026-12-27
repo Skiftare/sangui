@@ -10,6 +10,21 @@ int main(void){
  s->click_button=0x110;s->click_x=520;s->click_y=31;assert(sangui_shm_menu_event(h,CLICK)==2);
  s->display=(struct wl_display*)1;transition(s);assert(s->animating);s->animation_start=millis()-200;assert(motion_progress(s)>=1);
  cfg_toggle_motion();s->animating=false;transition(s);assert(!s->animating);s->display=NULL;
+ /* Hover must not restart a progress-like stripe at the top of a popup. */
+ s->display=NULL;assert(sangui_shm_begin(h)==1);sangui_shm_fill(h,cfg_color(C_BG));
+ s->animating=false;sangui_shm_header_rule(h);struct buffer*rendered=s->drawing;assert(sangui_shm_present(h)==0);
+ uint32_t first_pixel=((uint32_t*)rendered->pixels)[300];
+ assert(sangui_shm_begin(h)==1);sangui_shm_fill(h,cfg_color(C_BG));
+ s->animating=true;s->animation_start=millis();sangui_shm_header_rule(h);rendered=s->drawing;assert(sangui_shm_present(h)==0);
+ assert(((uint32_t*)rendered->pixels)[300]==first_pixel);
+ s->module_count=1;s->module_id[0]=M_TRAY;s->module_x[0]=500;s->module_w[0]=34;
+ assert(sangui_shm_popup_center(h,6)==515);
+ s->module_x[0]=20;assert(sangui_shm_popup_center(h,6)==35);
+ uint32_t a[16]={0},b[16]={0};
+ struct buffer before={.pixels=a,.w=4,.h=4,.stride=16},after={.pixels=b,.w=4,.h=4,.stride=16};
+ struct damage d=frame_damage(&before,&after);assert(d.w==0&&d.h==0);
+ b[5]=0xffffff;b[10]=0x123456;d=frame_damage(&before,&after);assert(d.x==1&&d.y==1&&d.w==2&&d.h==2);
+ d=frame_damage(&after,&after);assert(d.w==4&&d.h==4);
  sangui_shm_close(h);cfg_close();
  char*dir=g_build_filename(root,"sangui",NULL),*path=g_build_filename(dir,"config.ini",NULL);g_remove(path);g_rmdir(dir);g_rmdir(root);g_free(path);g_free(dir);g_free(root);
  puts("PASS: actual hover selects without click, stable-region motion stays idle, settings entry, bounded animation/reduced-motion");

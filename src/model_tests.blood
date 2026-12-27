@@ -50,3 +50,11 @@ test "editor undo and redo group entire freehand stroke" {
     assert redo_index(marks.view_of(),2)==3
     assert redo_index(marks.view_of(),3)==3
 }
+
+test "popup follows its button and stays on the logical output" {
+    assert fit_popup(1920, 440, 1710).x == 1474
+    assert fit_popup(1920, 440, 120).x == 6
+    assert fit_popup(1920, 440, 960).x == 740
+    assert fit_popup(320, 440, 300).width == 308
+    assert fit_popup(320, 440, 300).x == 6
+}

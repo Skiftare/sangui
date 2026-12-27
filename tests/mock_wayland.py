@@ -55,6 +55,7 @@ class Server:
         self.mappings = []
         self.pending_buffer = None
         self.frames = []
+        self.damage = []
         self.serial = 10
         self.scale = 1
 
@@ -116,11 +117,12 @@ class Server:
                 if self.output: self.send(self.surface, 0, words(self.output))
                 self.configure(1920)
         elif kind == "wl_surface" and opcode == 1:
+            assert vals[0], "mapped panel must never attach a null buffer"
             self.pending_buffer = vals[0]
         elif kind == "wl_surface" and opcode == 8:
             assert vals == (self.scale,)
         elif kind == "wl_surface" and opcode in (2, 9):
-            pass
+            self.damage.append(vals)
         elif kind == "wl_shm" and opcode == 0:
             ident, size = vals
             fd = self.fds.popleft()
@@ -256,6 +258,17 @@ def main():
                     scaled = server.until_frames(4)
                     validate(scaled, 1600)
                     print("PASS: output scale 2, actual 3200x80 buffer")
+                    # Reload on the same mapped panel and keep its exclusive zone.
+                    surface,layer,props=server.surface,server.layer,dict(server.layer_props)
+                    server.send(scaled[0],0)
+                    config=Path(runtime)/"sangui"/"config.ini"
+                    config.parent.mkdir(exist_ok=True)
+                    config.write_text("[appearance]\ntheme=Paper\n")
+                    subprocess.run([str(binary),"reload"],env=env,check=True)
+                    revised=server.until_frames(5)
+                    assert revised[1:4]==scaled[1:4] and revised[4]!=scaled[4]
+                    assert server.surface==surface and server.layer==layer and server.layer_props==props
+                    print("PASS: config reload updates pixels on the same mapped layer/exclusive zone")
                     subprocess.run([str(binary),"stop"],env=env,check=True)
                     out, err = proc.communicate(timeout=5)
                     assert proc.returncode == 0, (out, err, proc.returncode)

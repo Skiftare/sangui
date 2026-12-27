@@ -20,9 +20,11 @@ priv extern service ShmHost {
     fn parse_int(t: [u8]) -> i32 = "sangui_shm_parse_int"
     fn tray_overflow_preview() = "sangui_shm_tray_overflow_preview"
     fn tray_preview() = "sangui_shm_tray_preview"
-    fn animate_header(h: u64) = "sangui_shm_animate_header"
+    fn header_rule(h: u64) = "sangui_shm_header_rule"
     fn preview(w: i32, height: i32) -> u64 = "sangui_shm_preview"
     fn menu(height: i32, mode: i32) -> u64 = "sangui_shm_menu"
+    fn menu_at(parent: u64, height: i32, mode: i32, x: i32, width: i32) -> u64 = "sangui_shm_menu_at"
+    fn popup_center(h: u64, mode: i32) -> i32 = "sangui_shm_popup_center"
     fn ctl_open() -> i32 = "sangui_shm_ctl_open"
     fn ctl_close() = "sangui_shm_ctl_close"
     fn ctl_next() -> i32 = "sangui_shm_ctl_next"
@@ -142,7 +144,7 @@ priv fn draw_menu(h: u64, mode: i32) -> i32 needs { ShmHost } {
     if ready <= 0 { return ready }
     ShmHost.fill(h, ShmHost.color(0))
     ShmHost.background(h)
-    ShmHost.animate_header(h)
+    ShmHost.header_rule(h)
     if mode == 3 { ShmHost.settings(h) }
     else if mode == 4 { ShmHost.tray_menu(h) }
     else if mode == 5 { ShmHost.screenshot_menu(h) }
@@ -150,6 +152,13 @@ priv fn draw_menu(h: u64, mode: i32) -> i32 needs { ShmHost } {
     else { ShmHost.apps(h) }
     if ShmHost.present(h) < 0 { return -1 }
     1
+}
+
+priv fn open_popup(h: u64, mode: i32) -> u64 needs { ShmHost } {
+    let width: i32 = if mode == 1 { 620 } else if mode == 3 { 600 } else if mode == 4 || mode == 5 { 360 } else { 440 }
+    let height: i32 = if mode == 2 { 500 } else if mode == 4 { 440 } else if mode == 5 { 240 } else if mode == 6 { 520 } else { 620 }
+    let placement = fit_popup(ShmHost.width(h), width, ShmHost.popup_center(h, mode))
+    ShmHost.menu_at(h, height, mode, placement.x, placement.width)
 }
 
 priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost } {
@@ -314,7 +323,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost }
             else {
                 if menu != 0 { ShmHost.close(menu) }
                 mode = toggle
-                menu = ShmHost.menu(if mode == 2 { 500 } else if mode == 4 { 440 } else if mode == 5 { 240 } else if mode == 6 { 520 } else { 620 }, mode)
+                menu = open_popup(h, mode)
                 menu_dirty = true
             }
         }
@@ -338,7 +347,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost }
                     let next: i32 = if mode == 3 { 6 } else if mode == 6 { 4 } else { 3 }
                     ShmHost.close(menu)
                     mode = next
-                    menu = ShmHost.menu(if mode == 6 { 520 } else if mode == 4 { 440 } else { 620 }, mode)
+                    menu = open_popup(h, mode)
                     menu_dirty = true; dirty = true
                 } else {
                     if mode == 3 && outcome == 1 { dirty = true; menu_dirty = true }

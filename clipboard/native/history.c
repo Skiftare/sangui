@@ -1,4 +1,5 @@
 #include "history.h"
+#include "policy.h"
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
@@ -24,10 +25,11 @@ static void drop(struct clip_history *h,size_t i) {
 }
 void clip_clear(struct clip_history *h){while(h->count)drop(h,h->count-1);}
 void clip_enable(struct clip_history *h,bool enabled){if(h->enabled!=enabled)h->revision++;h->enabled=enabled;if(!enabled)clip_clear(h);}
-void clip_expire(struct clip_history *h,uint64_t now){for(size_t i=h->count;i>0;i--)if(!h->items[i-1].pinned&&now>=h->items[i-1].stamp&&now-h->items[i-1].stamp>=CLIP_TTL)drop(h,i-1);}
+void clip_expire(struct clip_history *h,uint64_t now){for(size_t i=h->count;i>0;i--)if(sangui_clip_policy_expired(h->items[i-1].pinned,h->items[i-1].stamp,now))drop(h,i-1);}
 const struct clip_item *clip_get(const struct clip_history *h,uint64_t id){for(size_t i=0;i<h->count;i++)if(h->items[i].id==id)return &h->items[i];return NULL;}
 bool clip_delete(struct clip_history *h,uint64_t id){for(size_t i=0;i<h->count;i++)if(h->items[i].id==id){drop(h,i);return true;}return false;}
-static size_t first_recent(const struct clip_history *h){size_t i=0;while(i<h->count&&h->items[i].pinned)i++;return i;}
+static uint32_t pin_mask(const struct clip_history *h){uint32_t mask=0;for(size_t i=0;i<h->count;i++)if(h->items[i].pinned)mask|=UINT32_C(1)<<i;return mask;}
+static size_t first_recent(const struct clip_history *h){return (size_t)sangui_clip_policy_partition((int32_t)h->count,pin_mask(h));}
 static void move_item(struct clip_history *h,size_t from,size_t to){
  if(from==to)return;
  struct clip_item item=h->items[from];
@@ -41,7 +43,7 @@ bool clip_pin(struct clip_history *h,uint64_t id,uint64_t now){
    size_t pins=first_recent(h);
    bool pin=!h->items[i].pinned;h->items[i].pinned=pin;
    if(!pin)h->items[i].stamp=now; /* Unpin starts a fresh ordinary lifetime. */
-   move_item(h,i,pin?0:pins-1);h->revision++;return true;
+   move_item(h,i,(size_t)sangui_clip_policy_destination((int32_t)i,(int32_t)pins,!pin,1));h->revision++;return true;
  }
  return false;
 }
@@ -54,20 +56,22 @@ bool clip_text_valid(const unsigned char *b,size_t n){
  }return true;
 }
 bool clip_add(struct clip_history *h,enum clip_kind kind,const void *data,size_t size,uint64_t now){
- if(!h->enabled||!data||!size||size>CLIP_MAX_ITEM)return false;
+ if(!data||!sangui_clip_policy_admit(h->enabled,size))return false;
  if(kind==CLIP_TEXT){if(!clip_text_valid(data,size))return false;}
  else if(kind==CLIP_PNG){if(size<24||memcmp(data,"\x89PNG\r\n\x1a\n",8))return false;}
  else return false;
  clip_expire(h,now);
  for(size_t i=0;i<h->count;i++)if(h->items[i].kind==kind&&h->items[i].size==size&&!memcmp(h->items[i].data,data,size)){
-   h->items[i].stamp=now;if(!h->items[i].pinned)move_item(h,i,first_recent(h));h->revision++;return true;
+   h->items[i].stamp=now;move_item(h,i,(size_t)sangui_clip_policy_destination((int32_t)i,(int32_t)first_recent(h),h->items[i].pinned,0));h->revision++;return true;
  }
- size_t removable=0,unpinned=0;
- for(size_t i=0;i<h->count;i++)if(!h->items[i].pinned){removable+=h->items[i].size;unpinned++;}
- if((h->count==CLIP_MAX_ENTRIES&&!unpinned)||h->bytes+size>CLIP_MAX_BYTES+removable)return false;
+ size_t pins=first_recent(h),pinned_bytes=0;
+ for(size_t i=0;i<pins;i++)pinned_bytes+=h->items[i].size;
+ if(!sangui_clip_policy_capacity((int32_t)h->count,(int32_t)pins,pinned_bytes,size))return false;
  unsigned char *b=malloc(size);if(!b)return false;memcpy(b,data,size);
- while(h->count==CLIP_MAX_ENTRIES||h->bytes+size>CLIP_MAX_BYTES){
-   size_t i=h->count;while(i&&h->items[i-1].pinned)i--;if(!i){clip_wipe(b,size);free(b);return false;}drop(h,i-1);
+ for(;;){
+   int32_t i=sangui_clip_policy_evict((int32_t)h->count,pin_mask(h),h->bytes,size);
+   if(i==-1)break;
+   if(i<0){clip_wipe(b,size);free(b);return false;}drop(h,(size_t)i);
  }
  size_t at=first_recent(h);memmove(h->items+at+1,h->items+at,(h->count-at)*sizeof *h->items);
  h->items[at]=(struct clip_item){.id=++h->serial,.stamp=now,.kind=kind,.size=size,.data=b};h->count++;h->bytes+=size;h->revision++;return true;

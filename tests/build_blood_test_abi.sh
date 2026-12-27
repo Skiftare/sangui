@@ -5,7 +5,7 @@ set -eu
 [ "$#" -ge 1 ] || { echo "usage: $0 OUTPUT [BLOOD-SOURCE ...]" >&2; exit 2; }
 out=$(realpath -m "$1"); shift
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-if [ "$#" -eq 0 ]; then set -- "$root/src/start_grid.blood" "$root/src/settings_policy.blood"; fi
+if [ "$#" -eq 0 ]; then set -- "$root/src/start_grid.blood" "$root/src/settings_policy.blood" "$root/src/taskbar_policy.blood" "$root/src/clipboard_policy.blood"; fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 mkdir "$work/src"

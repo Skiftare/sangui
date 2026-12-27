@@ -1,0 +1,72 @@
+namespace sangui
+
+test "canonical taskbar grouping keeps keys and tokens stable with pinned slot order" {
+    let keys:[i32;6]=[2,1,1,3,2,4]
+    let members:[i32;6]=[-1,-1,0,1,2,3]
+    let old:[i32;3]=[1,3,2]
+    let old_tokens:[u64;3]=[100u64,101u64,102u64]
+    let first:[i32;128]=[-1;128]
+    let assigned:[i32;128]=[-1;128]
+    let tokens:[u64;128]=[0u64;128]
+    assert taskbar_group_policy(keys,members,old,old_tokens,200u64,mut first,mut assigned,mut tokens)==4
+    assert first[0]==0&&first[1]==3&&first[2]==1&&first[3]==5
+    assert tokens[0]==102u64&&tokens[1]==101u64&&tokens[2]==100u64&&tokens[3]==204u64
+    assert assigned[0]==0&&assigned[1]==2&&assigned[2]==2&&assigned[3]==1&&assigned[4]==0&&assigned[5]==3
+}
+test "per-output projection retains empty pins and plans exact local focus" {
+    let pins:[i32;4]=[1,0,1,0]
+    let groups:[i32;5]=[0,0,1,3,0]
+    // visible=1 active=2 urgent=4; client order is canonical.
+    let flags:[i32;5]=[1,3,5,0,1]
+    let views:[i32;128]=[-1;128]
+    let info:[i32;640]=[0;640]
+    let members:[i32;64]=[-1;64]
+    assert taskbar_project(pins,groups,flags,mut views,mut info,mut members)==3
+    assert views[0]==0&&views[1]==1&&views[2]==2
+    assert info[0]==0&&info[1]==3&&info[2]==1&&info[3]==4&&info[4]==0
+    assert members[0]==0&&members[1]==1&&members[2]==4
+    assert info[5]==3&&info[6]==1&&info[7]==-1&&info[8]==2&&info[9]==1
+    assert info[11]==0&&info[12]==-1&&info[13]==-1
+}
+test "single active member noops, hidden group disappears, drag permutation exact" {
+    let pins:[i32;2]=[0,0]
+    let groups:[i32;2]=[0,1]
+    let flags:[i32;2]=[3,0]
+    let views:[i32;2]=[-1;2]
+    let info:[i32;10]=[0;10]
+    let members:[i32;2]=[-1;2]
+    assert taskbar_project(pins,groups,flags,mut views,mut info,mut members)==1
+    assert views[0]==0&&info[3]==-2
+    let out:[i32;4]=[-1;4]
+    assert taskbar_permutation(4,0,2,mut out)==4
+    assert out==[1,2,0,3]
+    assert taskbar_permutation(4,3,1,mut out)==4
+    assert out==[0,3,1,2]
+    assert taskbar_permutation(4,1,1,mut out)==-1
+}
+
+test "group policy rejects mismatched buffers and preserves repeated identities" {
+    let keys:[i32;4]=[5,5,5,7]
+    let members:[i32;4]=[-1,-1,0,1]
+    let old:[i32;1]=[5]
+    let old_tokens:[u64;1]=[42u64]
+    let first:[i32;2]=[-1;2]
+    let assigned:[i32;4]=[-1;4]
+    let tokens:[u64;2]=[0u64;2]
+    assert taskbar_group_policy(keys,members,old,old_tokens,100u64,mut first,mut assigned,mut tokens)==2
+    assert first==[0,3]&&assigned==[0,0,0,1]&&tokens==[42u64,102u64]
+    let tiny:[i32;1]=[0]
+    assert taskbar_group_policy(keys,members,old,old_tokens,100u64,mut tiny,mut assigned,mut tokens)==-1
+}
+
+test "projection wraps last active member and ignores hidden urgency" {
+    let pins:[i32;1]=[0]
+    let groups:[i32;4]=[0,0,0,0]
+    let flags:[i32;4]=[1,4,1,3]
+    let views:[i32;1]=[-1]
+    let info:[i32;5]=[0;5]
+    let members:[i32;4]=[-1;4]
+    assert taskbar_project(pins,groups,flags,mut views,mut info,mut members)==1
+    assert members[0]==0&&members[1]==2&&members[2]==3
+    assert info==[0,3,3,0,0]
+}

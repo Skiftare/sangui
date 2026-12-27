@@ -36,11 +36,12 @@ blood build --release -o sangui
 ./sangui --preview-clipboard-size 260 1 preview-narrow.png
 python3 tests/clipboard_integration.py ./sangui
 python3 tests/clipboard_preview.py ./sangui
-cc -std=c17 -Wall -Wextra clipboard/tests/history_test.c clipboard/native/history.c -o /tmp/clip-history-test
+sh tests/build_blood_test_abi.sh /tmp/clip-policy.a src/clipboard_policy.blood
+cc -std=c17 -Wall -Wextra clipboard/tests/history_test.c clipboard/native/history.c /tmp/clip-policy.a -lm -pthread -ldl -o /tmp/clip-history-test
 /tmp/clip-history-test
-cc -std=c17 -Wall -Wextra $(pkg-config --cflags glib-2.0) clipboard/tests/panel_test.c clipboard/native/history.c clipboard/native/wayland.c clipboard/native/thumbnail.c clipboard/native/ext-data-control-v1-protocol.c $(pkg-config --libs glib-2.0 wayland-client cairo) -lm -o /tmp/clip-panel-test
+cc -std=c17 -Wall -Wextra $(pkg-config --cflags glib-2.0) clipboard/tests/panel_test.c clipboard/native/history.c clipboard/native/wayland.c clipboard/native/thumbnail.c clipboard/native/ext-data-control-v1-protocol.c $(pkg-config --libs glib-2.0 wayland-client cairo) /tmp/clip-policy.a -lm -pthread -ldl -o /tmp/clip-panel-test
 /tmp/clip-panel-test
-cc -std=c17 -Wall -Wextra $(pkg-config --cflags glib-2.0) tests/clipboard_bridge_test.c native/clipboard_bridge.c native/config.c clipboard/native/history.c clipboard/native/panel.c clipboard/native/thumbnail.c clipboard/native/wayland.c clipboard/native/ext-data-control-v1-protocol.c $(pkg-config --libs glib-2.0 wayland-client wayland-server cairo) -lm -o /tmp/clip-bridge-test
+cc -std=c17 -Wall -Wextra $(pkg-config --cflags glib-2.0) tests/clipboard_bridge_test.c native/clipboard_bridge.c native/config.c clipboard/native/history.c clipboard/native/panel.c clipboard/native/thumbnail.c clipboard/native/wayland.c clipboard/native/ext-data-control-v1-protocol.c $(pkg-config --libs glib-2.0 wayland-client wayland-server cairo) /tmp/clip-policy.a -lm -pthread -ldl -o /tmp/clip-bridge-test
 /tmp/clip-bridge-test
 ```
 

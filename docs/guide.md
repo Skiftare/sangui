@@ -395,7 +395,7 @@ Only after a successful explicit auth probe, reviewing the separate [security an
 Choose a primary connector or Automatic and optionally show the panel on all displays. See [per-output panels](output-view.md) for configuration, fallback and native protocol tests.
 
 For the pure Settings option/label/step ABI fixture, link the verbatim Blood
-policy library (also includes the Start geometry policy for host fixtures):
+policy library (also includes Start geometry, taskbar grouping and clipboard metadata for native host fixtures):
 
 ```sh
 sh tests/build_blood_test_abi.sh /tmp/libsangui-blood-abi.a

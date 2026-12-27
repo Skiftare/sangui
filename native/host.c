@@ -3612,12 +3612,13 @@ void sangui_shm_popup_state(uint64_t h,int32_t kind,int32_t*out,uint64_t cap){
  else if(kind==8){out[0]=s->selected;out[1]=ipc_task_index(s->context_address)>=0;out[2]=cfg_valid_desktop_id(s->context_id);out[3]=cfg_is_pin(s->context_id);}
  else if(kind==10){out[0]=s->hover_tray?1:0;out[1]=s->hover_tray?tray_token_index(s->hover_tray_group,s->hover_tray):taskbar_find(s->hover_task);out[2]=s->hover_tray_group;if(!out[0]&&out[1]>=0){out[3]=taskbar_windows(out[1]);if(hover_image){out[4]=cairo_image_surface_get_width(hover_image);out[5]=cairo_image_surface_get_height(hover_image);}}}
 }
-int32_t sangui_shm_popup_tray_row(int32_t i){return (tray_menu_separator(i)?1:0)|(tray_menu_enabled(i)?2:0)|(tray_menu_submenu(i)?4:0)|((tray_menu_toggle(i)+1)<<3);}
+static int popup_toggle_bits(int toggle){return toggle<0?0:toggle?16:8;}
+int32_t sangui_shm_popup_tray_row(int32_t i){return (tray_menu_separator(i)?1:0)|(tray_menu_enabled(i)?2:0)|(tray_menu_submenu(i)?4:0)|popup_toggle_bits(tray_menu_toggle(i));}
 int32_t sangui_shm_popup_string(uint64_t h,int32_t kind,int32_t i,uint8_t*out,uint64_t cap){
  struct host*s=host(h);const char*t="";
  if(kind==4)t=tray_menu_label(i);else if(kind==8){int k=i==0?taskbar_find(s->context_task):ipc_task_index(s->context_address);t=i==0?(k>=0?taskbar_name(k):"Application"):(k>=0?ipc_task_title(k):"Launcher");}
  else if(kind==10)t=s->hover_tray?tray_group_name(s->hover_tray_group,i):taskbar_title(i);
- size_t n=t?strlen(t):0;if(n>cap||!g_utf8_validate(t?t:"",n,NULL))return 0;if(n)memcpy(out,t,n);return (int32_t)n;
+ size_t n=t?strlen(t):0;if(!g_utf8_validate(t?t:"",n,NULL))return 0;if(n>cap){n=cap;while(n&&((unsigned char)t[n]&0xc0)==0x80)n--;}if(n)memcpy(out,t,n);return (int32_t)n;
 }
 void sangui_shm_popup_mark(uint64_t h,int32_t kind,int32_t x,int32_t y,uint32_t fg){
  cairo_t*cr=host(h)->cr;color(cr,fg);cairo_set_line_width(cr,1.6);

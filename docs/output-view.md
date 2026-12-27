@@ -40,10 +40,17 @@ use `ipc_view_output(NULL)` for global operations.
   must instead retain the stable group token/key and exact member address,
   and revalidate the selected output/context before dispatch.
 
-The explicit C fixture uses synthetic JSON and temporary pins, no compositor
-connection or user windows:
+Canonical grouping, stable pin-slot ordering, compact per-output membership,
+and focus-next/no-op/launch policy now execute synchronously in Blood via the
+bounded taskbar policy ABI. C only resolves desktop identities and owns
+native icon, IPC and config transport. The projection is cached by the
+existing IPC/task revisions and scans the bounded client/group arrays.
+
+The explicit C fixture links this exact Blood policy and uses synthetic JSON
+and temporary pins, no compositor connection or user windows:
 ```sh
-cc tests/output_view_test.c native/{taskbar,config,icons}.c $(pkg-config --cflags --libs json-c gio-unix-2.0 cairo gdk-pixbuf-2.0) -lm -o output-view-test
+sh tests/build_blood_test_abi.sh /tmp/sangui-taskbar-policy.a "$PWD/src/taskbar_policy.blood"
+cc tests/output_view_test.c native/{taskbar,config,icons}.c /tmp/sangui-taskbar-policy.a $(pkg-config --cflags --libs json-c gio-unix-2.0 cairo gdk-pixbuf-2.0) -lm -o output-view-test
 ./output-view-test
 ```
 ## Display selection

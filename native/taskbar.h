@@ -6,6 +6,10 @@
 #define TASKBAR_LIMIT 128
 #define TASKBAR_KEY 264
 /* Indices and members follow ipc_view_output(); key/token identity and pin order are canonical. */
+/* Pure Blood ABI. C fixtures link taskbar_policy.blood through build_blood_test_abi.sh. */
+int32_t sangui_shm_taskbar_group_policy(const int32_t*,uint64_t,const int32_t*,uint64_t,const int32_t*,uint64_t,const uint64_t*,uint64_t,uint64_t,int32_t*,uint64_t,int32_t*,uint64_t,uint64_t*,uint64_t);
+int32_t sangui_shm_taskbar_project(const int32_t*,uint64_t,const int32_t*,uint64_t,const int32_t*,uint64_t,int32_t*,uint64_t,int32_t*,uint64_t,int32_t*,uint64_t);
+int32_t sangui_shm_taskbar_permutation(int32_t,int32_t,int32_t,int32_t*,uint64_t);
 void taskbar_invalidate(void);
 void taskbar_clear(void);
 void taskbar_preview_separate(void);

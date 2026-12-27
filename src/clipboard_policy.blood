@@ -1,0 +1,63 @@
+namespace sangui
+
+// Clipboard payload ownership never crosses this ABI. Only bounded scalar
+// metadata is passed from the native transport and secure storage.
+priv const POLICY_ENTRIES:i32 = 24
+priv const POLICY_ITEM:u64 = 2097152
+priv const POLICY_BYTES:u64 = 8388608
+priv const POLICY_TTL:u64 = 1800000
+
+@c_fn("sangui_clip_policy_expired")
+priv fn clip_policy_expired(pinned:i32,stamp:u64,now:u64)->i32 {
+ if pinned==0&&now>=stamp&&now-stamp>=POLICY_TTL {1} else {0}
+}
+@c_fn("sangui_clip_policy_admit")
+priv fn clip_policy_admit(enabled:i32,size:u64)->i32 {
+ if enabled!=0&&size>0&&size<=POLICY_ITEM {1} else {0}
+}
+@c_fn("sangui_clip_policy_partition")
+priv fn clip_policy_partition(count:i32,mask:u32)->i32 {
+ let i=0
+ while i<count&&i<POLICY_ENTRIES&&((mask>>i.to_u32())&1u32)!=0 {i+=1}
+ i
+}
+@c_fn("sangui_clip_policy_destination")
+priv fn clip_policy_destination(index:i32,pins:i32,pinned:i32,toggle:i32)->i32 {
+ if toggle!=0 {if pinned!=0 {pins-1} else {0}}
+ else if pinned!=0 {index} else {pins}
+}
+@c_fn("sangui_clip_policy_capacity")
+priv fn clip_policy_capacity(count:i32,pins:i32,pinned_bytes:u64,size:u64)->i32 {
+ if count<0||count>POLICY_ENTRIES||pins<0||pins>count||pins>=POLICY_ENTRIES||size>POLICY_BYTES||pinned_bytes>POLICY_BYTES-size {0} else {1}
+}
+// -1: already fits; -2: cannot evict without removing a pin.
+@c_fn("sangui_clip_policy_evict")
+priv fn clip_policy_evict(count:i32,mask:u32,bytes:u64,size:u64)->i32 {
+ if count<POLICY_ENTRIES&&size<=POLICY_BYTES&&bytes<=POLICY_BYTES-size {return -1}
+ let i=count-1
+ while i>=0&&i<POLICY_ENTRIES {
+  if ((mask>>i.to_u32())&1u32)==0 {return i}
+  i-=1
+ }
+ -2
+}
+@c_fn("sangui_clip_policy_selected")
+priv fn clip_policy_selected(previous:i32,count:i32,match_index:i32)->i32 {
+ if match_index>=0&&match_index<count {return match_index}
+ std.num.max(0,std.num.min(previous,count-1))
+}
+@c_fn("sangui_clip_policy_offset")
+priv fn clip_policy_offset(selected:i32,offset:i32,count:i32,rows:i32)->i32 {
+ if rows<=0 {return 0}
+ let next=if selected<offset {selected} else if selected>=offset+rows {selected-rows+1} else {offset}
+ std.num.max(0,std.num.min(next,std.num.max(0,count-rows)))
+}
+// Visible slots in order, then one neighbour above and below.
+@c_fn("sangui_clip_policy_demand")
+priv fn clip_policy_demand(offset:i32,count:i32,rows:i32,slot:i32)->i32 {
+ if offset<0||count<0||count>POLICY_ENTRIES||rows<=0||rows>POLICY_ENTRIES||slot<0 {return -1}
+ let end=std.num.min(offset+rows,count)
+ let visible=std.num.max(0,end-offset)
+ let index=if slot<visible {offset+slot} else if slot==visible {offset-1} else if slot==visible+1 {end} else {-1}
+ if index>=0&&index<count {index} else {-1}
+}

@@ -1,4 +1,5 @@
 #include "panel.h"
+#include "policy.h"
 #include <ctype.h>
 #include <math.h>
 #include <stdio.h>
@@ -43,12 +44,13 @@ static void thumb_clear(struct clip_panel *p){
 }
 static void thumb_reconcile(struct clip_panel *p){
  p->desired_count=0;
- int end=p->offset+ROWS;if(end>p->count)end=p->count;
- /* Visible rows first, then one neighbour above and below. Only metadata of
-  * already retained items is inspected; no clipboard request is made. */
- for(int i=p->offset;i<end;i++){const struct clip_item *item=clip_get(p->history,p->ids[i]);if(item&&item->kind==CLIP_PNG)p->desired[p->desired_count++]=item->id;}
- int extra[]={p->offset-1,end};
- for(int j=0;j<2;j++)if(extra[j]>=0&&extra[j]<p->count){const struct clip_item *item=clip_get(p->history,p->ids[extra[j]]);if(item&&item->kind==CLIP_PNG&&p->desired_count<CLIP_THUMB_CACHE)p->desired[p->desired_count++]=item->id;}
+ /* Policy returns visible rows first, then one neighbour above and below. */
+ for(int slot=0;slot<CLIP_THUMB_CACHE;slot++){
+   int i=sangui_clip_policy_demand(p->offset,p->count,ROWS,slot);
+   if(i<0)continue;
+   const struct clip_item *item=clip_get(p->history,p->ids[i]);
+   if(item&&item->kind==CLIP_PNG)p->desired[p->desired_count++]=item->id;
+ }
  for(int i=0;i<CLIP_THUMB_CACHE;i++)if(p->thumbs[i].id&&!thumb_wanted(p,p->thumbs[i].id)){wipe_surface(p->thumbs[i].surface);p->thumbs[i]=(struct thumb_entry){0};}
  uint64_t pending=clip_thumb_pending(p->owner);if(pending&&!thumb_wanted(p,pending))clip_thumb_cancel(p->owner);
 }
@@ -74,13 +76,11 @@ static void refresh(struct clip_panel *p){
  if(rebuilt){
    uint64_t active=p->selected<p->count?p->ids[p->selected]:0;p->count=0;
    for(size_t i=0;i<p->history->count;i++)if(matches(&p->history->items[i],p->query))p->ids[p->count++]=p->history->items[i].id;
-   if(p->selected>=p->count)p->selected=p->count?p->count-1:0;
-   for(int i=0;i<p->count;i++)if(p->ids[i]==active){p->selected=i;break;}
+   int match=-1;for(int i=0;i<p->count;i++)if(p->ids[i]==active){match=i;break;}
+   p->selected=sangui_clip_policy_selected(p->selected,p->count,match);
    p->view_revision=p->history->revision;p->query_dirty=false;
  }
- if(p->selected<p->offset)p->offset=p->selected;
- if(p->selected>=p->offset+ROWS)p->offset=p->selected-ROWS+1;
- int max=p->count>ROWS?p->count-ROWS:0;if(p->offset>max)p->offset=max;
+ p->offset=sangui_clip_policy_offset(p->selected,p->offset,p->count,ROWS);
  if(rebuilt||previous_offset!=p->offset)thumb_reconcile(p);
  if(!p->history->count)p->clear_armed=false;
 }

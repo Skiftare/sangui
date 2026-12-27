@@ -19,14 +19,18 @@ def main():
     parser.add_argument("--fixtures",type=Path,required=True)
     parser.add_argument("--output",type=Path,required=True)
     parser.add_argument("--repeat",type=int,default=7)
+    parser.add_argument("--suite",choices=("runner-settings","representative"),default="runner-settings")
     parser.add_argument("--cc",default=os.environ.get("CC","cc"))
     a=parser.parse_args()
     if not 3<=a.repeat<=30:parser.error("--repeat must be 3..30")
     binaries={"before":a.before.resolve(),"after":a.after.resolve()}
     driver=load_driver();root=a.fixtures.resolve()
     env,base,shot,mixed,history=driver.prepare(root)
-    cases=[c for c in driver.matrix() if c["name"] in {f"{kind}-{scale}x" for scale in (1,2) for kind in ("panel","runner-empty","runner-results","runner-command","runner-context","settings-search")}]
-    if len(cases)!=12:raise SystemExit(f"expected 12 comparable cases, found {len(cases)}")
+    kinds=("panel","runner-empty","runner-results","runner-command","runner-context","settings-search")
+    if a.suite=="representative":
+        kinds+=("taskbar","task-drag-retarget","start-home","start-all","start-search","settings-dropdown","tray-menu","tray-overflow","tray-tooltip")
+    cases=[c for c in driver.matrix() if c["name"] in {f"{kind}-{scale}x" for scale in (1,2) for kind in kinds}]
+    if len(cases)!=len(kinds)*2:raise SystemExit(f"expected {len(kinds)*2} comparable cases, found {len(cases)}")
     results={}
     with tempfile.TemporaryDirectory(prefix="sangui-refactor-compare-") as d:
         helper=Path(d)/"measure";target=Path(d)/"frame.png"

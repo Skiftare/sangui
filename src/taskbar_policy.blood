@@ -1,0 +1,101 @@
+namespace sangui
+
+priv const TASK_GROUP_LIMIT:u64=128
+priv const TASK_CLIENT_LIMIT:u64=64
+// Exact key interning, metadata/desktop resolution and icon ownership remain native.
+// Blood owns the canonical grouping, stable tokens and persisted pin-slot order.
+@c_fn("sangui_shm_taskbar_group_policy")
+priv fn taskbar_group_policy(keys:[i32],members:[i32],old_keys:[i32],old_tokens:[u64],serial:u64,mut first:[i32],mut assigned:[i32],mut tokens:[u64])->i32 {
+    if keys.len()!=members.len()||old_keys.len()!=old_tokens.len()||keys.len()>TASK_GROUP_LIMIT||old_keys.len()>TASK_GROUP_LIMIT||assigned.len()<keys.len() {return -1}
+    let code:[i32;128]=[0;128]
+    let created:[i32;128]=[-1;128]
+    let pinned:[i32;128]=[0;128]
+    let stable:[u64;128]=[0u64;128]
+    let candidate_group:[i32;128]=[-1;128]
+    let n=0u64
+    for i in 0..keys.len() {
+        if keys[i]<=0||members[i]< -1||members[i]>=TASK_CLIENT_LIMIT.to_i32() {return -1}
+        let g=0u64
+        while g<n&&code[g]!=keys[i] {g=g+1}
+        if g==n {
+            if n>=TASK_GROUP_LIMIT {return -1}
+            code[n]=keys[i];created[n]=i.to_i32();stable[n]=serial+n+1;n=n+1
+        }
+        candidate_group[i]=g.to_i32()
+        if members[i]<0 {pinned[g]=1}
+    }
+    if first.len()<n||tokens.len()<n {return -1}
+    let order:[i32;128]=[-1;128]
+    let seen:[i32;128]=[0;128]
+    let at=0u64
+    for i in 0..old_keys.len() {
+        let j=0u64
+        while j<n&&code[j]!=old_keys[i] {j=j+1}
+        if j<n&&seen[j]==0 {stable[j]=old_tokens[i];order[at]=j.to_i32();seen[j]=1;at=at+1}
+    }
+    for j in 0..n {if seen[j]==0 {order[at]=j.to_i32();at=at+1}}
+    // Pins are always created first in config order. Their slots, not the
+    // unpinned positions between them, are permuted back to persisted order.
+    let pin=0u64
+    for i in 0..n {
+        if pinned[order[i].to_u64()]!=0 {
+            while pin<n&&pinned[pin]==0 {pin=pin+1}
+            if pin>=n {return -1}
+            order[i]=pin.to_i32();pin=pin+1
+        }
+    }
+    let inverse:[i32;128]=[-1;128]
+    for i in 0..n {
+        let g=order[i].to_u64()
+        first[i]=created[g];tokens[i]=stable[g];inverse[g]=i.to_i32()
+    }
+    for i in 0..keys.len() {assigned[i]=inverse[candidate_group[i].to_u64()]}
+    n.to_i32()
+}
+
+// A projection contains only compact canonical client indices. The native
+// adapter obtains flags from the same shared IPC snapshot and performs actions.
+@c_fn("sangui_shm_taskbar_project")
+priv fn taskbar_project(pins:[i32],groups:[i32],flags:[i32],mut views:[i32],mut info:[i32],mut members:[i32])->i32 {
+    if pins.len()>TASK_GROUP_LIMIT||groups.len()>TASK_CLIENT_LIMIT||groups.len()!=flags.len()||views.len()<pins.len()||info.len()<pins.len()*5||members.len()<groups.len() {return -1}
+    for g in groups {if g<0||g>=pins.len().to_i32() {return -1}}
+    let filled:[i32;128]=[0;128]
+    for g in 0..pins.len() {
+        let i=g*5
+        info[i]=0;info[i+1]=0;info[i+2]=-1;info[i+3]=-1;info[i+4]=0
+    }
+    for client in 0..groups.len() {
+        if (flags[client]&1)==0 {continue}
+        let i=groups[client].to_u64()*5
+        info[i+1]=info[i+1]+1
+        if info[i+2]<0&&(flags[client]&2)!=0 {info[i+2]=client.to_i32()}
+        if (flags[client]&4)!=0 {info[i+4]=1}
+    }
+    let count=0u64
+    let at=0i32
+    for g in 0..pins.len() {
+        let i=g*5
+        info[i]=at;at=at+info[i+1]
+        if info[i+1]>0||pins[g]!=0 {views[count]=g.to_i32();count=count+1}
+    }
+    for client in 0..groups.len() {
+        if (flags[client]&1)==0 {continue}
+        let g=groups[client].to_u64();let i=g*5
+        members[(info[i]+filled[g]).to_u64()]=client.to_i32()
+        if info[i+2]==client.to_i32() {info[i+3]=filled[g]}
+        filled[g]=filled[g]+1
+    }
+    for g in 0..pins.len() {
+        let i=g*5;let n=info[i+1]
+        info[i+3]=if n==0 {-1} else if n==1&&info[i+2]>=0 {-2} else {members[(info[i]+(info[i+3]+1)%n).to_u64()]}
+    }
+    count.to_i32()
+}
+@c_fn("sangui_shm_taskbar_permutation")
+priv fn taskbar_permutation(count:i32,from:i32,to:i32,mut out:[i32])->i32 {
+    if count<2||count.to_u64()>TASK_GROUP_LIMIT||count.to_u64()>out.len()||from<0||from>=count||to<0||to>=count||from==to {return -1}
+    for i in 0..count {
+        out[i.to_u64()]=if i==to {from} else if from<to&&i>=from&&i<to {i+1} else if from>to&&i>to&&i<=from {i-1} else {i}
+    }
+    count
+}

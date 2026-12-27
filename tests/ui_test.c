@@ -176,6 +176,7 @@ int main(int argc,char**argv){
  s->caret_deadline=millis()-1;caret_tick(s);assert(!s->caret_on);s->focused=false;assert(caret_timeout(s,-1)==-1);
  assert(sangui_shm_begin(h)==1);sangui_shm_fill(h,cfg_color(C_BG));sangui_shm_start_entry(h,48,12,MAX(60,s->width-70)-43,38);assert(sangui_shm_present(h)==0);
  assert(input_click(s,s->input_x+(int)s->input_advances[2],s->input_y+15));uint8_t edit[16];uint64_t edit_code=sangui_shm_edit_pop(h,edit,16);assert((edit_code&255)==10&&((edit_code>>24)&255)==4);
+ assert(popup_toggle_bits(INT32_MIN)==0&&popup_toggle_bits(-1)==0&&popup_toggle_bits(0)==8&&popup_toggle_bits(1)==16&&popup_toggle_bits(INT32_MAX)==16);
  tray_menu_preview();s->mode=4;s->width=sangui_shm_tray_menu_width();s->height=sangui_shm_tray_menu_height();assert(s->height==176&&tray_menu_pick(s,44,7)==0&&tray_menu_pick(s,44,85)==-1&&tray_menu_pick(s,44,110)==-1);
  tray_overflow_preview();s->mode=0;s->height=40;s->module_count=1;s->module_id[0]=M_TRAY;s->module_x[0]=410;s->module_w[0]=(tray_count()+1)*TRAY_SLOT;s->px=420;s->py=20;s->task_hit_count=0;s->hover_block[0]=0;s->pointer_pressed=false;
  token=sangui_shm_hover_identity(h);assert(token&&s->hover_tray==tray_token(0,0));assert(sangui_shm_hover_step(h,token)==1&&sangui_shm_hover_height()==42);assert(sangui_shm_popup_center(h,10)==423);

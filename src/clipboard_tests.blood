@@ -5,3 +5,40 @@ test "keyboard navigation stays inside visible selection" {
  assert clip_move(4,1,5)==4
  assert clip_move(4,1,0)==0
 }
+
+test "clipboard retention keeps pins and handles monotonic boundaries" {
+ assert clip_policy_expired(1,0,1800000)==0
+ assert clip_policy_expired(0,20,19)==0
+ assert clip_policy_expired(0,20,1800019)==0
+ assert clip_policy_expired(0,20,1800020)==1
+ assert clip_policy_admit(0,1)==0
+ assert clip_policy_admit(1,2097153)==0
+ assert clip_policy_admit(1,2097152)==1
+}
+test "clipboard partition and eviction preserve pinned capacity" {
+ assert clip_policy_partition(5,3)==2
+ assert clip_policy_destination(3,2,0,1)==0
+ assert clip_policy_destination(0,2,1,1)==1
+ assert clip_policy_destination(4,2,0,0)==2
+ assert clip_policy_destination(1,2,1,0)==1
+ assert clip_policy_capacity(24,24,24,1)==0
+ assert clip_policy_capacity(5,4,8388608,1)==0
+ assert clip_policy_capacity(24,23,1,2097152)==1
+ assert clip_policy_evict(24,8388607,24,1)==23
+ assert clip_policy_evict(24,16777215,24,1)==-2
+ assert clip_policy_evict(5,3,8388608,1)==4
+ assert clip_policy_evict(5,3,8388607,1)==-1
+}
+test "clipboard selection and thumbnail demand stay stable and bounded" {
+ assert clip_policy_selected(4,5,0)==0
+ assert clip_policy_selected(4,2,-1)==1
+ assert clip_policy_selected(4,0,-1)==0
+ assert clip_policy_offset(7,0,12,5)==3
+ assert clip_policy_offset(0,3,2,5)==0
+ assert clip_policy_demand(3,12,5,0)==3
+ assert clip_policy_demand(3,12,5,4)==7
+ assert clip_policy_demand(3,12,5,5)==2
+ assert clip_policy_demand(3,12,5,6)==8
+ assert clip_policy_demand(0,2,5,2)==-1
+ assert clip_policy_demand(0,2,5,3)==-1
+}

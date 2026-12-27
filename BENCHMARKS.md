@@ -1,0 +1,49 @@
+# Sangui benchmarks
+
+## Headless baseline vs Pulse
+
+Linux x86_64, Blood 0.0.25, Clang 19.1.7. Baseline 6104fe1 versus Pulse 2c30ccb. Seven fresh processes per scenario, one warmup, identical temporary XDG catalog (24 deterministic app entries with local 48×48 PNG icons), actual rendering and PNG write to local temp storage. The C helper uses fork/exec/wait4 to avoid attributing Python's inherited memory to the child. Values are median (min–max). RSS includes executable, libraries, font/icon caches, pixels and PNG export; not idle/live memory or PSS.
+
+Release ELF: 275,776 → 320,544 bytes (16.2% increase). Shared libraries excluded; complete normalized ldd output in JSON; no Qt/GTK/wgpu/Vulkan.
+
+| Scenario | Baseline peak RSS KiB | Pulse peak RSS KiB | Pulse wall ms | Pulse CPU ms |
+|---|---:|---:|---:|---:|
+| panel | 8104.0 (8048.0–8168.0) | 8312.0 (8056.0–8348.0) | 32.2 (24.2–160.8) | 30.7 (24.1–149.5) |
+| start | 9460.0 (9408.0–9492.0) | 10140.0 (9964.0–10196.0) | 50.9 (40.4–72.3) | 50.2 (40.4–68.4) |
+| start_search | 9476.0 (9460.0–9524.0) | 10104.0 (10048.0–10252.0) | 41.8 (38.0–82.8) | 41.8 (38.0–70.6) |
+| runner | 8068.0 (8040.0–8104.0) | 8752.0 (8636.0–8804.0) | 34.7 (28.1–43.5) | 34.5 (27.8–43.2) |
+| settings | 8668.0 (8644.0–8720.0) | 9304.0 (9204.0–9348.0) | 46.3 (41.6–68.5) | 45.9 (41.4–68.2) |
+| screenshot_popup | 7492.0 (7476.0–7548.0) | 8008.0 (7964.0–8144.0) | 28.4 (25.8–32.1) | 28.2 (25.3–31.8) |
+| panel_compact | — | 8248.0 (8196.0–8280.0) | 25.0 (19.2–34.7) | 24.5 (19.3–34.9) |
+| panel_2x | — | 9192.0 (9176.0–9224.0) | 44.1 (28.8–52.1) | 38.7 (28.7–51.4) |
+| panel_4k | — | 8568.0 (8532.0–8648.0) | 36.0 (26.4–89.7) | 36.2 (26.3–89.8) |
+| start_2x | — | 14652.0 (14552.0–14720.0) | 101.4 (95.5–180.8) | 104.4 (96.7–163.2) |
+| runner_2x | — | 11956.0 (11856.0–12012.0) | 70.7 (60.8–173.0) | 65.4 (60.8–175.5) |
+| settings_2x | — | 13752.0 (13640.0–13812.0) | 109.2 (83.4–134.3) | 108.7 (83.1–126.3) |
+| tray | — | 8276.0 (8252.0–8380.0) | 27.6 (23.3–30.0) | 27.5 (23.2–29.9) |
+| tray_2x | — | 10184.0 (10128.0–10228.0) | 45.5 (42.4–65.3) | 45.2 (41.6–64.4) |
+| tray_overflow | — | 8740.0 (8644.0–8772.0) | 50.3 (39.1–58.3) | 50.1 (38.5–58.0) |
+| screenshot_2x | — | 9060.0 (8976.0–9100.0) | 53.1 (43.0–83.9) | 52.8 (42.4–83.6) |
+
+Common 1x workloads compare actual old/new renderer, not identical pixel counts (panel height changed 36→40). At 2x the fourfold pixel storage and larger icon raster cache explain the higher RSS and PNG encoding time. A 1920×40 panel has 307,200 bytes per pixel buffer; a 620×620 Start has 1,537,600 bytes per buffer at 1x, 6,150,400 at 2x. Live can own two buffers per surface; headless preview normally paints one. Fixtures do not model vendor SVGs, compositor memory, tray D-Bus peers or real user workloads. The 2x/tray/compact scenarios are new and have no baseline.
+
+## Reproduce
+
+Build the same release with your toolchain. Run the scripts from the checkout (requires Python 3 and a C compiler):
+
+```sh
+blood build --release -o ./sangui
+python3 benchmarks/run.py ./sangui --repeat 7 --output results.json
+```
+
+Use --legacy for the six scenarios available in the older binary. The raw measured summary and ldd are in benchmarks/baseline-6104fe1.json and benchmarks/pulse.json. Wall/CPU include startup, font/catalog load, render, PNG compression and write; they do not represent compositor presentation latency.
+
+## Live Wayland metrics
+
+Not measured in the development sandbox (no usable Wayland compositor; Unix socket creation was previously unavailable). Do not interpret headless peak RSS as live idle or PSS. To run on a real test Hyprland/Niri session (stop any existing Sangui instance yourself first):
+
+```sh
+python3 benchmarks/live.py ./sangui --seconds 10 --output live.json
+```
+
+This starts only its own shell process, requests idle/Start/Runner/Settings/tray states via the control socket, samples /proc every 250ms, and terminates its own process. PSS is included if /proc/smaps_rollup is readable; CPU is percent of a single core, HWM cumulative. Verify the requested popup actually maps in your session. No screenshots, window capture, app launch, compositor configuration or user records are collected. A running previous Sangui instance causes a clean error rather than being stopped.

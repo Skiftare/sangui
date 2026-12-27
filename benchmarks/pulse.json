@@ -1,0 +1,401 @@
+{
+  "machine": "x86_64",
+  "kernel": "6.18.64",
+  "binary_bytes": 320544,
+  "ldd": [
+    "linux-vdso.so.1",
+    "libwayland-client.so.0 => /lib/x86_64-linux-gnu/libwayland-client.so.0",
+    "libcairo.so.2 => /lib/x86_64-linux-gnu/libcairo.so.2",
+    "libxkbcommon.so.0 => /lib/x86_64-linux-gnu/libxkbcommon.so.0",
+    "libgio-2.0.so.0 => /lib/x86_64-linux-gnu/libgio-2.0.so.0",
+    "libglib-2.0.so.0 => /lib/x86_64-linux-gnu/libglib-2.0.so.0",
+    "libgobject-2.0.so.0 => /lib/x86_64-linux-gnu/libgobject-2.0.so.0",
+    "libjson-c.so.5 => /lib/x86_64-linux-gnu/libjson-c.so.5",
+    "libgdk_pixbuf-2.0.so.0 => /lib/x86_64-linux-gnu/libgdk_pixbuf-2.0.so.0",
+    "libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6",
+    "libffi.so.8 => /lib/x86_64-linux-gnu/libffi.so.8",
+    "libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6",
+    "libz.so.1 => /lib/x86_64-linux-gnu/libz.so.1",
+    "libpng16.so.16 => /lib/x86_64-linux-gnu/libpng16.so.16",
+    "libfontconfig.so.1 => /lib/x86_64-linux-gnu/libfontconfig.so.1",
+    "libfreetype.so.6 => /lib/x86_64-linux-gnu/libfreetype.so.6",
+    "libX11.so.6 => /lib/x86_64-linux-gnu/libX11.so.6",
+    "libXext.so.6 => /lib/x86_64-linux-gnu/libXext.so.6",
+    "libXrender.so.1 => /lib/x86_64-linux-gnu/libXrender.so.1",
+    "libxcb.so.1 => /lib/x86_64-linux-gnu/libxcb.so.1",
+    "libxcb-render.so.0 => /lib/x86_64-linux-gnu/libxcb-render.so.0",
+    "libxcb-shm.so.0 => /lib/x86_64-linux-gnu/libxcb-shm.so.0",
+    "libpixman-1.so.0 => /lib/x86_64-linux-gnu/libpixman-1.so.0",
+    "libgmodule-2.0.so.0 => /lib/x86_64-linux-gnu/libgmodule-2.0.so.0",
+    "libmount.so.1 => /lib/x86_64-linux-gnu/libmount.so.1",
+    "libselinux.so.1 => /lib/x86_64-linux-gnu/libselinux.so.1",
+    "libatomic.so.1 => /lib/x86_64-linux-gnu/libatomic.so.1",
+    "libpcre2-8.so.0 => /lib/x86_64-linux-gnu/libpcre2-8.so.0",
+    "/lib64/ld-linux-x86-64.so.2",
+    "libjpeg.so.62 => /lib/x86_64-linux-gnu/libjpeg.so.62",
+    "libexpat.so.1 => /lib/x86_64-linux-gnu/libexpat.so.1",
+    "libbz2.so.1.0 => /lib/x86_64-linux-gnu/libbz2.so.1.0",
+    "libbrotlidec.so.1 => /lib/x86_64-linux-gnu/libbrotlidec.so.1",
+    "libXau.so.6 => /lib/x86_64-linux-gnu/libXau.so.6",
+    "libXdmcp.so.6 => /lib/x86_64-linux-gnu/libXdmcp.so.6",
+    "libblkid.so.1 => /lib/x86_64-linux-gnu/libblkid.so.1",
+    "libbrotlicommon.so.1 => /lib/x86_64-linux-gnu/libbrotlicommon.so.1"
+  ],
+  "repeats": 7,
+  "fixture_apps": 24,
+  "method": "fresh subprocess via tiny C wait4 helper, one warmup, offscreen PNG on local temp filesystem; peak RSS, CPU time, wall time",
+  "results": {
+    "panel": {
+      "wall_ms": {
+        "median": 32.201,
+        "min": 24.245,
+        "max": 160.807
+      },
+      "cpu_ms": {
+        "median": 30.671,
+        "min": 24.052,
+        "max": 149.473
+      },
+      "peak_rss_kib": {
+        "median": 8312,
+        "min": 8056,
+        "max": 8348
+      },
+      "png_bytes": {
+        "median": 6246,
+        "min": 6246,
+        "max": 6246
+      }
+    },
+    "start": {
+      "wall_ms": {
+        "median": 50.91,
+        "min": 40.382,
+        "max": 72.281
+      },
+      "cpu_ms": {
+        "median": 50.215,
+        "min": 40.383,
+        "max": 68.437
+      },
+      "peak_rss_kib": {
+        "median": 10140,
+        "min": 9964,
+        "max": 10196
+      },
+      "png_bytes": {
+        "median": 38191,
+        "min": 38191,
+        "max": 38191
+      }
+    },
+    "start_search": {
+      "wall_ms": {
+        "median": 41.805,
+        "min": 38.014,
+        "max": 82.778
+      },
+      "cpu_ms": {
+        "median": 41.788,
+        "min": 38.021,
+        "max": 70.607
+      },
+      "peak_rss_kib": {
+        "median": 10104,
+        "min": 10048,
+        "max": 10252
+      },
+      "png_bytes": {
+        "median": 31313,
+        "min": 31313,
+        "max": 31313
+      }
+    },
+    "runner": {
+      "wall_ms": {
+        "median": 34.701,
+        "min": 28.1,
+        "max": 43.467
+      },
+      "cpu_ms": {
+        "median": 34.548,
+        "min": 27.772,
+        "max": 43.204
+      },
+      "peak_rss_kib": {
+        "median": 8752,
+        "min": 8636,
+        "max": 8804
+      },
+      "png_bytes": {
+        "median": 21596,
+        "min": 21596,
+        "max": 21596
+      }
+    },
+    "settings": {
+      "wall_ms": {
+        "median": 46.33,
+        "min": 41.557,
+        "max": 68.467
+      },
+      "cpu_ms": {
+        "median": 45.891,
+        "min": 41.4,
+        "max": 68.232
+      },
+      "peak_rss_kib": {
+        "median": 9304,
+        "min": 9204,
+        "max": 9348
+      },
+      "png_bytes": {
+        "median": 62105,
+        "min": 62105,
+        "max": 62105
+      }
+    },
+    "screenshot_popup": {
+      "wall_ms": {
+        "median": 28.371,
+        "min": 25.798,
+        "max": 32.053
+      },
+      "cpu_ms": {
+        "median": 28.197,
+        "min": 25.281,
+        "max": 31.798
+      },
+      "peak_rss_kib": {
+        "median": 8008,
+        "min": 7964,
+        "max": 8144
+      },
+      "png_bytes": {
+        "median": 17522,
+        "min": 17522,
+        "max": 17522
+      }
+    },
+    "panel_compact": {
+      "wall_ms": {
+        "median": 24.987,
+        "min": 19.182,
+        "max": 34.711
+      },
+      "cpu_ms": {
+        "median": 24.537,
+        "min": 19.27,
+        "max": 34.89
+      },
+      "peak_rss_kib": {
+        "median": 8248,
+        "min": 8196,
+        "max": 8280
+      },
+      "png_bytes": {
+        "median": 6075,
+        "min": 6075,
+        "max": 6075
+      }
+    },
+    "panel_2x": {
+      "wall_ms": {
+        "median": 44.144,
+        "min": 28.794,
+        "max": 52.135
+      },
+      "cpu_ms": {
+        "median": 38.731,
+        "min": 28.676,
+        "max": 51.352
+      },
+      "peak_rss_kib": {
+        "median": 9192,
+        "min": 9176,
+        "max": 9224
+      },
+      "png_bytes": {
+        "median": 13639,
+        "min": 13639,
+        "max": 13639
+      }
+    },
+    "panel_4k": {
+      "wall_ms": {
+        "median": 36.016,
+        "min": 26.361,
+        "max": 89.727
+      },
+      "cpu_ms": {
+        "median": 36.223,
+        "min": 26.294,
+        "max": 89.806
+      },
+      "peak_rss_kib": {
+        "median": 8568,
+        "min": 8532,
+        "max": 8648
+      },
+      "png_bytes": {
+        "median": 6666,
+        "min": 6666,
+        "max": 6666
+      }
+    },
+    "start_2x": {
+      "wall_ms": {
+        "median": 101.44,
+        "min": 95.477,
+        "max": 180.807
+      },
+      "cpu_ms": {
+        "median": 104.399,
+        "min": 96.72,
+        "max": 163.222
+      },
+      "peak_rss_kib": {
+        "median": 14652,
+        "min": 14552,
+        "max": 14720
+      },
+      "png_bytes": {
+        "median": 83010,
+        "min": 83010,
+        "max": 83010
+      }
+    },
+    "runner_2x": {
+      "wall_ms": {
+        "median": 70.715,
+        "min": 60.758,
+        "max": 173.023
+      },
+      "cpu_ms": {
+        "median": 65.415,
+        "min": 60.838,
+        "max": 175.454
+      },
+      "peak_rss_kib": {
+        "median": 11956,
+        "min": 11856,
+        "max": 12012
+      },
+      "png_bytes": {
+        "median": 70629,
+        "min": 70629,
+        "max": 70629
+      }
+    },
+    "settings_2x": {
+      "wall_ms": {
+        "median": 109.156,
+        "min": 83.372,
+        "max": 134.265
+      },
+      "cpu_ms": {
+        "median": 108.744,
+        "min": 83.066,
+        "max": 126.333
+      },
+      "peak_rss_kib": {
+        "median": 13752,
+        "min": 13640,
+        "max": 13812
+      },
+      "png_bytes": {
+        "median": 142843,
+        "min": 142843,
+        "max": 142843
+      }
+    },
+    "tray": {
+      "wall_ms": {
+        "median": 27.565,
+        "min": 23.307,
+        "max": 30.029
+      },
+      "cpu_ms": {
+        "median": 27.478,
+        "min": 23.154,
+        "max": 29.911
+      },
+      "peak_rss_kib": {
+        "median": 8276,
+        "min": 8252,
+        "max": 8380
+      },
+      "png_bytes": {
+        "median": 17927,
+        "min": 17927,
+        "max": 17927
+      }
+    },
+    "tray_2x": {
+      "wall_ms": {
+        "median": 45.511,
+        "min": 42.421,
+        "max": 65.348
+      },
+      "cpu_ms": {
+        "median": 45.193,
+        "min": 41.573,
+        "max": 64.396
+      },
+      "peak_rss_kib": {
+        "median": 10184,
+        "min": 10128,
+        "max": 10228
+      },
+      "png_bytes": {
+        "median": 39331,
+        "min": 39331,
+        "max": 39331
+      }
+    },
+    "tray_overflow": {
+      "wall_ms": {
+        "median": 50.299,
+        "min": 39.084,
+        "max": 58.346
+      },
+      "cpu_ms": {
+        "median": 50.138,
+        "min": 38.531,
+        "max": 57.995
+      },
+      "peak_rss_kib": {
+        "median": 8740,
+        "min": 8644,
+        "max": 8772
+      },
+      "png_bytes": {
+        "median": 16148,
+        "min": 16148,
+        "max": 16148
+      }
+    },
+    "screenshot_2x": {
+      "wall_ms": {
+        "median": 53.081,
+        "min": 43.009,
+        "max": 83.906
+      },
+      "cpu_ms": {
+        "median": 52.764,
+        "min": 42.413,
+        "max": 83.591
+      },
+      "peak_rss_kib": {
+        "median": 9060,
+        "min": 8976,
+        "max": 9100
+      },
+      "png_bytes": {
+        "median": 37297,
+        "min": 37297,
+        "max": 37297
+      }
+    }
+  }
+}

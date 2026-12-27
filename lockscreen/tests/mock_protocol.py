@@ -72,7 +72,10 @@ class Session(wire.Server):
     def until(self,predicate,timeout=8):
         deadline=time.monotonic()+timeout
         while not predicate():self.pump(deadline)
-    def focus(self,surface):self.send(self.kbd,1,words(1,surface,0))
+    def focus(self,surface,group=None):
+        self.send(self.kbd,1,words(1,surface,0))
+        # wl_keyboard.enter must be followed by authoritative modifiers.
+        self.send(self.kbd,4,words(2,0,0,0,self.initial_group if group is None else group))
     def hotplug(self):self.globals.append((6,'wl_output',2));self.send(self.registry_id,0,words(6)+string('wl_output')+words(2))
 
 def fixture(root,blood):

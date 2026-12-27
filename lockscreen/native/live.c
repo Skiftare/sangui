@@ -20,7 +20,7 @@
 struct output;
 struct frame {struct frame*next;struct output*owner;struct wl_buffer*buffer;void*memory;size_t bytes;};
 struct output {struct output*next;struct wl_callback*animation;uint32_t id;struct wl_output*wl;struct wl_surface*surface;struct ext_session_lock_surface_v1*role;int w,h,scale,released;bool dirty;struct frame*frames;};
-struct seat {struct seat*next;uint32_t id;struct wl_seat*wl;struct wl_keyboard*kbd;struct xkb_keymap*map;struct xkb_state*xkb;struct wl_surface*focus;struct lock_keyboard_group group;bool shown;};
+struct seat {struct seat*next;uint32_t id;struct wl_seat*wl;struct wl_keyboard*kbd;struct xkb_keymap*map;struct xkb_state*xkb;struct wl_surface*focus;struct lock_keyboard_group group;bool shown,focus_synced;};
 static struct {struct wl_display*d;struct wl_registry*r;struct wl_compositor*c;struct wl_shm*shm;struct ext_session_lock_manager_v1*m;struct ext_session_lock_v1*l;
  struct output*outputs,*painting;struct seat*seats,*active;struct xkb_context*xkb;struct lock_secret secret;struct lock_auth auth;bool secret_locked,locked,finished,accepted,auth_dead,current;int state;time_t minute;int64_t error_start;} L={.auth={.tx=-1,.rx=-1,.pid=-1}};
 int pulse_lock_setting(int);
@@ -52,7 +52,7 @@ static void reset_keymap(struct seat*s){
  // Do not accept secrets under a stale map when parsing the new map fails.
  if(s->xkb)xkb_state_unref(s->xkb);s->xkb=NULL;
  if(s->map)xkb_keymap_unref(s->map);s->map=NULL;
- s->group=(struct lock_keyboard_group){0};s->shown=false;choose_active();clear_secret();dirty();
+ s->group=(struct lock_keyboard_group){0};s->shown=false;s->focus_synced=false;choose_active();clear_secret();dirty();
 }
 static void keymap(void*d,struct wl_keyboard*k,uint32_t fmt,int32_t fd,uint32_t size){
  (void)k;struct seat*s=d;reset_keymap(s);if(fmt!=WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1||!size||size>16*1024*1024){close(fd);return;}
@@ -60,11 +60,11 @@ static void keymap(void*d,struct wl_keyboard*k,uint32_t fmt,int32_t fd,uint32_t 
  struct xkb_keymap*km=NULL;if(map[size-1]==0)km=xkb_keymap_new_from_string(L.xkb,map,XKB_KEYMAP_FORMAT_TEXT_V1,XKB_KEYMAP_COMPILE_NO_FLAGS);munmap(map,size);if(!km)return;
  struct xkb_state*state=xkb_state_new(km);if(!state){xkb_keymap_unref(km);return;}s->map=km;s->xkb=state;choose_active();dirty();
 }
-static void key_enter(void*d,struct wl_keyboard*k,uint32_t serial,struct wl_surface*surface,struct wl_array*keys){(void)k;(void)serial;(void)keys;struct seat*s=d;s->focus=NULL;for(struct output*o=L.outputs;o;o=o->next)if(o->surface==surface)s->focus=surface;s->shown=false;choose_active();dirty();}
-static void key_leave(void*d,struct wl_keyboard*k,uint32_t serial,struct wl_surface*surface){(void)k;(void)serial;(void)surface;struct seat*s=d;s->focus=NULL;s->shown=false;choose_active();clear_secret();dirty();}
+static void key_enter(void*d,struct wl_keyboard*k,uint32_t serial,struct wl_surface*surface,struct wl_array*keys){(void)k;(void)serial;(void)keys;struct seat*s=d;s->focus=NULL;for(struct output*o=L.outputs;o;o=o->next)if(o->surface==surface)s->focus=surface;s->shown=false;s->focus_synced=false;choose_active();dirty();}
+static void key_leave(void*d,struct wl_keyboard*k,uint32_t serial,struct wl_surface*surface){(void)k;(void)serial;(void)surface;struct seat*s=d;s->focus=NULL;s->shown=false;s->focus_synced=false;choose_active();clear_secret();dirty();}
 static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,uint32_t key,uint32_t action){
  (void)k;(void)serial;(void)time;struct seat*s=d;
- if(s!=L.active||!s->focus||!s->xkb||!s->shown||!lock_group_ready(&s->group,s->xkb)||!L.locked||L.finished||L.auth.pending||L.auth_dead||L.accepted||action!=WL_KEYBOARD_KEY_STATE_PRESSED)return;
+ if(s!=L.active||!s->focus||!s->xkb||!s->shown||!s->focus_synced||!lock_group_ready(&s->group,s->xkb)||!L.locked||L.finished||L.auth.pending||L.auth_dead||L.accepted||action!=WL_KEYBOARD_KEY_STATE_PRESSED)return;
  xkb_keysym_t sym=xkb_state_key_get_one_sym(s->xkb,key+8);
  if(sym==XKB_KEY_Return||sym==XKB_KEY_KP_Enter){if(L.secret.len){if(lock_auth_send(&L.auth,&L.secret)==0){L.state=2;L.current=true;}else{L.auth_dead=true;L.state=4;}}}
  else if(sym==XKB_KEY_Escape){clear_secret();L.state=0;}
@@ -74,12 +74,18 @@ static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,
  dirty();
 }
 static void mods(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t dep,uint32_t lat,uint32_t locked,uint32_t group){(void)k;(void)serial;struct seat*s=d;if(s->xkb){
+ // Pre-focus metadata is not the first authoritative lock keyboard snapshot.
+ // wl_keyboard.enter is followed by modifiers; only then select the lock's
+ // default layout. Ignore unfocused updates after selection so a focus loss
+ // reset cannot masquerade as an explicit user layout switch.
+ if(!s->focus&&s->group.initialized)return;
+ if(s->focus)s->focus_synced=true;
  xkb_layout_index_t before=lock_group_effective(&s->group,s->xkb);bool ready=lock_group_ready(&s->group,s->xkb);
- lock_group_modifiers(&s->group,s->xkb,dep,lat,locked,group,L.locked,pulse_lock_setting(9)==0);
+ lock_group_modifiers(&s->group,s->xkb,dep,lat,locked,group,L.locked&&s->focus_synced,pulse_lock_setting(9)==0);
  if(before!=lock_group_effective(&s->group,s->xkb)||ready!=lock_group_ready(&s->group,s->xkb))s->shown=false;
  dirty();}}
 static const struct wl_keyboard_listener keyboard_listener={.keymap=keymap,.enter=key_enter,.leave=key_leave,.key=key_event,.modifiers=mods};
-static void drop_keyboard(struct seat*s){if(s->kbd)wl_keyboard_destroy(s->kbd);s->kbd=NULL;s->focus=NULL;if(s->xkb)xkb_state_unref(s->xkb);s->xkb=NULL;if(s->map)xkb_keymap_unref(s->map);s->map=NULL;s->group=(struct lock_keyboard_group){0};s->shown=false;choose_active();clear_secret();dirty();}
+static void drop_keyboard(struct seat*s){if(s->kbd)wl_keyboard_destroy(s->kbd);s->kbd=NULL;s->focus=NULL;if(s->xkb)xkb_state_unref(s->xkb);s->xkb=NULL;if(s->map)xkb_keymap_unref(s->map);s->map=NULL;s->group=(struct lock_keyboard_group){0};s->shown=false;s->focus_synced=false;choose_active();clear_secret();dirty();}
 static void caps(void*d,struct wl_seat*wl,uint32_t bits){struct seat*s=d;if((bits&WL_SEAT_CAPABILITY_KEYBOARD)&&!s->kbd){s->kbd=wl_seat_get_keyboard(wl);if(s->kbd)wl_keyboard_add_listener(s->kbd,&keyboard_listener,s);}else if(!(bits&WL_SEAT_CAPABILITY_KEYBOARD)&&s->kbd)drop_keyboard(s);}
 static const struct wl_seat_listener seat_listener={.capabilities=caps};
 static void shm_format(void*d,struct wl_shm*s,uint32_t format){(void)d;(void)s;(void)format;}
@@ -91,10 +97,10 @@ static void registry(void*d,struct wl_registry*r,uint32_t name,const char*iface,
  else if(!strcmp(iface,"wl_output")&&version>=2){struct output*o=calloc(1,sizeof *o);if(!o)return;o->id=name;o->scale=1;o->wl=wl_registry_bind(r,name,&wl_output_interface,2);if(!o->wl){free(o);return;}o->next=L.outputs;L.outputs=o;wl_output_add_listener(o->wl,&output_listener,o);add_surface(o);}
  else if(!strcmp(iface,"wl_seat")){struct seat*s=calloc(1,sizeof *s);if(!s)return;s->id=name;s->wl=wl_registry_bind(r,name,&wl_seat_interface,1);if(!s->wl){free(s);return;}s->next=L.seats;L.seats=s;wl_seat_add_listener(s->wl,&seat_listener,s);}
 }
-static void remove_global(void*d,struct wl_registry*r,uint32_t id){(void)d;(void)r;struct output**o=&L.outputs;while(*o){if((*o)->id==id){struct output*old=*o;*o=old->next;for(struct seat*s=L.seats;s;s=s->next)if(s->focus==old->surface){s->focus=NULL;s->shown=false;clear_secret();}choose_active();remove_surface(old);dirty();return;}o=&(*o)->next;}
+static void remove_global(void*d,struct wl_registry*r,uint32_t id){(void)d;(void)r;struct output**o=&L.outputs;while(*o){if((*o)->id==id){struct output*old=*o;*o=old->next;for(struct seat*s=L.seats;s;s=s->next)if(s->focus==old->surface){s->focus=NULL;s->shown=false;s->focus_synced=false;clear_secret();}choose_active();remove_surface(old);dirty();return;}o=&(*o)->next;}
  struct seat**s=&L.seats;while(*s){if((*s)->id==id){struct seat*old=*s;*s=old->next;drop_keyboard(old);wl_seat_destroy(old->wl);free(old);return;}s=&(*s)->next;}}
 static const struct wl_registry_listener registry_listener={.global=registry,.global_remove=remove_global};
-static void locked(void*d,struct ext_session_lock_v1*l){(void)d;(void)l;L.locked=true;for(struct seat*s=L.seats;s;s=s->next){lock_group_begin(&s->group,s->xkb,pulse_lock_setting(9)==0);s->shown=false;}choose_active();dirty();}
+static void locked(void*d,struct ext_session_lock_v1*l){(void)d;(void)l;L.locked=true;for(struct seat*s=L.seats;s;s=s->next){if(s->focus_synced)lock_group_begin(&s->group,s->xkb,pulse_lock_setting(9)==0);s->shown=false;}choose_active();dirty();}
 static void finished(void*d,struct ext_session_lock_v1*l){(void)d;(void)l;L.finished=true;clear_secret();}
 static const struct ext_session_lock_v1_listener lock_listener={.locked=locked,.finished=finished};
 // Prepare secure preconditions before sending any lock request, including an actual keyboard.
@@ -135,15 +141,15 @@ int pulse_lock_live_present(uint64_t canvas){
  struct wl_shm_pool*pool=wl_shm_create_pool(L.shm,fd,(int32_t)bytes);close(fd);if(!pool){discard_frame(f);return -1;}
  f->buffer=wl_shm_pool_create_buffer(pool,0,w,h,stride,WL_SHM_FORMAT_XRGB8888);wl_shm_pool_destroy(pool);if(!f->buffer){discard_frame(f);return -1;}
  f->next=o->frames;o->frames=f;o->released++;wl_buffer_add_listener(f->buffer,&buffer_listener,f);
- wl_surface_set_buffer_scale(o->surface,p->s);wl_surface_attach(o->surface,f->buffer,0,0);wl_surface_damage_buffer(o->surface,0,0,w,h);if(L.state==3&&pulse_lock_live_elapsed()<pulse_lock_setting(7)&&!o->animation){o->animation=wl_surface_frame(o->surface);if(o->animation)wl_callback_add_listener(o->animation,&animation_listener,o);}wl_surface_commit(o->surface);if(L.active&&L.active->focus==o->surface&&lock_group_ready(&L.active->group,L.active->xkb))L.active->shown=true;return 0;
+ wl_surface_set_buffer_scale(o->surface,p->s);wl_surface_attach(o->surface,f->buffer,0,0);wl_surface_damage_buffer(o->surface,0,0,w,h);if(L.state==3&&pulse_lock_live_elapsed()<pulse_lock_setting(7)&&!o->animation){o->animation=wl_surface_frame(o->surface);if(o->animation)wl_callback_add_listener(o->animation,&animation_listener,o);}wl_surface_commit(o->surface);if(L.active&&L.active->focus==o->surface&&L.active->focus_synced&&lock_group_ready(&L.active->group,L.active->xkb))L.active->shown=true;return 0;
 }
 int pulse_lock_live_locked(void){return L.locked;}
 int pulse_lock_live_accepted(void){return L.accepted;}
 int pulse_lock_live_current(void){return L.current;}
 int pulse_lock_live_state(void){return L.state;}
 int pulse_lock_live_count(void){return lock_secret_count(&L.secret);}
-int pulse_lock_live_caps(void){return L.active&&L.active->focus&&L.active->xkb&&xkb_state_mod_name_is_active(L.active->xkb,XKB_MOD_NAME_CAPS,XKB_STATE_MODS_EFFECTIVE)>0;}
-int pulse_lock_live_layout(void){return L.active&&L.active->focus&&lock_group_ready(&L.active->group,L.active->xkb)?lock_group_label(&L.active->group,L.active->xkb):0;}
+int pulse_lock_live_caps(void){return L.active&&L.active->focus&&L.active->focus_synced&&L.active->xkb&&xkb_state_mod_name_is_active(L.active->xkb,XKB_MOD_NAME_CAPS,XKB_STATE_MODS_EFFECTIVE)>0;}
+int pulse_lock_live_layout(void){return L.active&&L.active->focus&&L.active->focus_synced&&lock_group_ready(&L.active->group,L.active->xkb)?lock_group_label(&L.active->group,L.active->xkb):0;}
 int pulse_lock_live_time(uint8_t*out,uint64_t cap,int date){time_t now=time(NULL);struct tm t;if(!localtime_r(&now,&t)||cap<32)return 0;return (int)strftime((char*)out,(size_t)cap,date==2?"%b %d":date==1?"%A, %B %d":"%H:%M",&t);}
 int pulse_lock_live_poll(void){
  if(L.finished)return 1;

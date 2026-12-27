@@ -21,10 +21,17 @@ int main(void){
   char**pins=cfg_pins();assert(pins && !strcmp(pins[0],"org.example.App.desktop") && !pins[1]);g_strfreev(pins);
   assert(cfg_toggle_pin("org.example.App.desktop")==0);
   assert(cfg_shortcut_set("org.example.App.desktop",0,"Custom name")==0);
+  assert(cfg_shortcut_set("org.example.App.desktop",3,"телега, ТЕЛЕГА, тг, messenger")==0);
+  assert(cfg_shortcut_set("org.example.Other.desktop",3,"chat, другой")==0);
+  assert(cfg_set_runner_provider_enabled("google",0)==0&&!cfg_runner_provider_enabled("google")&&cfg_runner_provider_enabled("chatgpt"));
   assert(cfg_shortcut_set("org.example.App.desktop",2,"\"unfinished")==-1);
   assert(cfg_shortcut_hide("org.example.App.desktop",1)==0);
   cfg_close();cfg_load();
   char*custom=cfg_shortcut_field("org.example.App.desktop",0);assert(custom&&!strcmp(custom,"Custom name"));g_free(custom);
+  char**aliases=cfg_shortcut_aliases("org.example.App.desktop");assert(aliases&&g_strv_length(aliases)==3&&!strcmp(aliases[0],"телега")&&!strcmp(aliases[1],"тг"));g_strfreev(aliases);
+  assert(cfg_shortcut_remove_alias("org.example.App.desktop",1)==0);custom=cfg_shortcut_field("org.example.App.desktop",3);assert(custom&&!strcmp(custom,"телега, messenger"));g_free(custom);
+  aliases=cfg_shortcut_aliases("org.example.Other.desktop");assert(aliases&&g_strv_length(aliases)==2);g_strfreev(aliases);
+  assert(!cfg_runner_provider_enabled("google")&&cfg_runner_provider_enabled("chatgpt"));
   assert(cfg_shortcut_hidden("org.example.App.desktop"));assert(cfg_shortcut_hide("org.example.App.desktop",0)==0);
   assert(cfg_place_widget(M_SETTINGS,1,M_START)==0&&cfg_zone(M_SETTINGS)==1&&cfg_panel_undo_available());assert(cfg_panel_undo()==0);
   assert(cfg_place_widget(M_SPACER,1,0)==0&&cfg_zone(M_SPACER)==1);assert(cfg_remove_widget(M_SPACER)==0);assert(cfg_panel_undo()==0);

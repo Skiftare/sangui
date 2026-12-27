@@ -21,6 +21,7 @@
 #include "settings_controls.h"
 #include "settings_groups.h"
 #include "semantic_icons_settings.h"
+#include "plugin_settings.h"
 /* Picker backend is provided by the shared chooser feature. Weak declarations
  * keep this scoped settings patch independently testable before integration. */
 #if __has_include("file_chooser.h")
@@ -208,6 +209,7 @@ struct host {
     FileChooser *settings_chooser;int settings_chooser_code,settings_chooser_page;
     SemanticSettingsView settings_icons;
     bool shot_portal_lowered;
+    PluginSettings *plugin_settings;
     unsigned settings_place_revision,settings_chooser_place_revision;int settings_native_target;bool settings_native_down;
     char settings_chooser_output[128],shortcut_chooser_id[256];bool shortcut_chooser_lowered;
     char settings_search_cache[256];
@@ -463,7 +465,7 @@ static void settings_picker_cancel(struct host*s){
 static int settings_picker_kind(int code){
  if(code>=200&&code<200+semantic_icons_count())return FILE_CHOOSE_PNG;
  switch(code){case SET_PROFILE_AVATAR:return FILE_CHOOSE_AVATAR;case SET_BG:case SET_WALLPAPER:case SET_VIDEO_POSTER:return FILE_CHOOSE_IMAGE;
- case SET_VIDEO_FILE:return FILE_CHOOSE_VIDEO;case SET_CAPTURE_DIRECTORY:case 76:return FILE_CHOOSE_DIRECTORY;case 77:return FILE_CHOOSE_ICON;
+ case SET_VIDEO_FILE:return FILE_CHOOSE_VIDEO;case SET_CAPTURE_DIRECTORY:case 76:return FILE_CHOOSE_DIRECTORY;case 300:return FILE_CHOOSE_PLUGIN;case 77:return FILE_CHOOSE_ICON;
  default:return 0;}
 }
 static bool settings_picker_begin(struct host*s,int code){
@@ -482,6 +484,7 @@ static bool settings_picker_begin(struct host*s,int code){
  else if(code==76){current=g_strdup(s->settings_place_path);title="Choose local directory";}
  else if(code==77){current=g_strdup(s->settings_place_icon);title="Choose shortcut icon";}
  else if(code>=200&&code<200+semantic_icons_count())title="Choose a custom PNG mask";
+ else if(code==300){title="Choose reviewed plugin manifest.json";}
  s->settings_chooser=native?file_chooser_begin_native(kind,current&&g_path_is_absolute(current)?current:NULL,title,""):file_chooser_begin(kind,current&&g_path_is_absolute(current)?current:NULL,title,"");g_free(current);
  if(!s->settings_chooser){snprintf(s->notice,sizeof s->notice,"File chooser unavailable. Type the path or change chooser preference.");s->pending|=REDRAW;return false;}
  s->settings_chooser_code=code;s->settings_chooser_page=settings_page(s);s->settings_chooser_place_revision=s->settings_place_revision;
@@ -492,7 +495,8 @@ static int settings_picker_finish(struct host*s){
  if(state==1)return 0;int code=s->settings_chooser_code,rc=-1;
  const char*path=state==2?file_chooser_path(s->settings_chooser):NULL;
  if(state==2&&path&&strlen(path)<=4095&&g_path_is_absolute(path)&&g_utf8_validate(path,-1,NULL)&&settings_page(s)==s->settings_chooser_page){
-   if(code==SET_PROFILE_AVATAR){rc=cfg_set_profile_avatar(path);if(!rc)profile_avatar_clear();}
+   if(code==300&&s->settings_tab==SG_PLUGINS&&s->plugin_settings){plugin_settings_selected(s->plugin_settings,path);rc=0;}
+   else if(code==SET_PROFILE_AVATAR){rc=cfg_set_profile_avatar(path);if(!rc)profile_avatar_clear();}
    else if(code==SET_BG)rc=cfg_set_background_path(path);
    else if(code==SET_WALLPAPER)rc=cfg_set_wallpaper_path(path);
    else if(code>=200&&code<200+semantic_icons_count()&&s->settings_tab==SG_ICONS){rc=semantic_live_import(semantic_icons_role(code-200),path)?0:-1;if(!rc)config_revision++;}
@@ -753,10 +757,10 @@ static int zone(struct host*s,int x,int y){
    struct setting_hit*r=setting_hit_at(s,x,y);if(r)return setting_enabled(r->code)?(r->kind==SETTING_BROWSE?22500:22000)+r->code:-1;
    if(s->settings_tab==0){int i=widget_hit_at(s,x,y);if(i>=0)return 10000+i;}
    x-=settings_origin(s);if(x<20||x>=580)return -1;
+   if(s->settings_tab==SG_PLUGINS)return plugin_settings_hit(s->plugin_settings,x,y,s->height);
    int row=settings_body_row(s,y);if(row>=0){struct setting_hit*r=setting_by_row(s,row);return r&&!setting_enabled(r->code)?-1:23000+row;}
    if(s->settings_tab==SG_THEMES&&y>=202&&y<202+settings_rows(s)*40&&(y-202)%40<36&&s->settings_scroll+(y-202)/40<cfg_theme_count())return 320+(y-202)/40;
    if(s->settings_tab==SG_THEMES&&y>=116&&y<156)return 319;
-   if(s->settings_tab==SG_PLUGINS&&y>=164&&y<164+settings_rows(s)*40&&(y-164)%40<36&&s->settings_scroll+(y-164)/40<cfg_plugin_count())return 350+(y-164)/40;
    if(s->settings_tab==SG_LEGACY&&y>=128&&y<588&&(y-128)%46<44)return 370+(y-128)/46;
    if(s->settings_tab==SG_LANGUAGE&&y>=168&&y<372&&(y-168)%68<56)return 390+(y-168)/68;
    if(s->settings_tab==SG_TRAY&&y>=232&&y<280)return 395;
@@ -851,7 +855,8 @@ static int pointer_role(struct host*s){
    if(s->setting_dropdown)return setting_popup_pick(s,x,y)>=0?POINTER_HAND:POINTER_DEFAULT;
    int nav=settings_nav_hit(s,x,y);if(nav>=0)return nav==20300?POINTER_TEXT:POINTER_HAND;
    if(settings_content_hidden(s))return POINTER_DEFAULT;
-   if(s->settings_tab==SG_ICONS&&semantic_settings_hit(&s->settings_icons,x-settings_origin(s),y))return POINTER_HAND;
+   if(s->settings_tab==SG_ICONS)return semantic_settings_hit(&s->settings_icons,x-settings_origin(s),y)?POINTER_HAND:POINTER_DEFAULT;
+   if(s->settings_tab==SG_PLUGINS)return plugin_settings_hit(s->plugin_settings,x-settings_origin(s),y,s->height)>=0?POINTER_HAND:POINTER_DEFAULT;
    int place=settings_place_hit(s,x,y);if(place>=0)return place>=24075&&place<=24077?POINTER_TEXT:POINTER_HAND;
    struct setting_hit*control=setting_hit_at(s,x,y);
    if(control){if(!setting_enabled(control->code))return POINTER_DEFAULT;if(control->kind==SETTING_BROWSE)return POINTER_HAND;if(control->kind==SETTING_TEXT)return POINTER_TEXT;
@@ -1380,7 +1385,7 @@ static void destroy(struct host *s) {
     if (!s) return;
     for(int i=0;i<OUTPUT_COUNT;i++)if(panel_surfaces[i]==s)panel_surfaces[i]=NULL;
     if(panel_probe_host==s)panel_probe_host=NULL;
-    settings_picker_cancel(s);
+    settings_picker_cancel(s);plugin_settings_free(s->plugin_settings);s->plugin_settings=NULL;
     for(int i=0;i<2;i++)if(notice_surfaces[i]==s)notice_surfaces[i]=NULL;
     paste_close(s);clip_wipe(s->edit_queue,sizeof s->edit_queue);
     if(paste_mode(s->mode)){clip_wipe(s->query,sizeof s->query);clip_wipe(s->edit_value,sizeof s->edit_value);clip_wipe(s->input_cache,sizeof s->input_cache);}
@@ -1731,6 +1736,7 @@ static int32_t host_poll(uint64_t h,uint64_t acp,int32_t timeout) {
             fd->events |= POLLOUT;
         }
         struct chooser_poll gp;chooser_poll_prepare(&gp,fds,&nf,&timeout,chooser_bus_pending());
+        if((plugin_settings_pending(s->plugin_settings)||plugin_panel_pending())&&(timeout<0||timeout>50))timeout=50;
         int ready = poll(fds,nf,caret_timeout(s,timeout));chooser_poll_done(&gp,fds,ready);
         if (ready < 0 && errno != EINTR) return CLOSED;
         if (ready > 0) {
@@ -1740,6 +1746,8 @@ static int32_t host_poll(uint64_t h,uint64_t acp,int32_t timeout) {
         }
     }
     paste_step(s);
+    if(plugin_settings_step(s->plugin_settings))s->pending|=REDRAW;
+    if(session_owner(s)&&plugin_panel_step())s->pending|=REDRAW;
     if(chooser_bus_pending()&&file_chooser_dispatch)file_chooser_dispatch();
     if(s->settings_chooser&&file_chooser_state&&file_chooser_state(s->settings_chooser)!=FILE_CHOOSE_PENDING)s->pending|=REDRAW;
     if(session_owner(s))clipboard_sync(s);
@@ -2464,11 +2472,14 @@ void sangui_shm_wait(uint64_t main_handle,uint64_t menu_handle,uint64_t settings
     struct host*hosts[8+2*OUTPUT_COUNT]={a,b,host(settings_handle),host(wallpaper_handle),host(tooltip_handle),notice_surfaces[0],notice_surfaces[1],cc_osd_host};struct pollfd fds[160];int n=0;
     for(int i=0;i<OUTPUT_COUNT;i++){hosts[8+i]=video_backgrounds[i];hosts[8+OUTPUT_COUNT+i]=panel_surfaces[i];}
     clipboard_sync(a);
+    if(plugin_panel_step()&&a)a->pending|=REDRAW;
     for(size_t i=0;i<sizeof hosts/sizeof hosts[0];i++){
       struct host*s=hosts[i];if(!s)continue;
       select_output_view(s);
       if(wl_display_dispatch_pending(s->display)<0){s->pending|=CLOSED;return;}
       paste_attach(s);paste_step(s);clipboard_thumbnail_step(s);
+      if(plugin_settings_step(s->plugin_settings))s->pending|=REDRAW;
+      if((plugin_settings_pending(s->plugin_settings)||plugin_panel_pending())&&(timeout<0||timeout>50))timeout=50;
       if(s->pending)return;
       timeout=caret_timeout(s,timeout);
       short events=POLLIN;if(wl_display_flush(s->display)<0){if(errno!=EAGAIN){s->pending|=CLOSED;return;}events|=POLLOUT;}
@@ -2534,8 +2545,8 @@ void sangui_shm_mode(uint64_t h,int32_t mode){struct host*s=host(h);paste_cancel
 
 void sangui_shm_cfg_open(void){cfg_load();semantic_live_load(NULL);}
 void sangui_shm_group_stop(void);
-void sangui_shm_cfg_close(void){sangui_shm_group_stop();clip_thumb_shutdown();window_preview_shutdown();if(hover_image)cairo_surface_destroy(hover_image);hover_image=NULL;taskbar_clear();wallpaper_clear();icons_clear();semantic_live_close();cfg_close();}
-void sangui_shm_cfg_reload(void){icons_clear();cfg_load();semantic_live_load(NULL);taskbar_invalidate();config_revision++;}
+void sangui_shm_cfg_close(void){sangui_shm_group_stop();plugin_panel_cancel();clip_thumb_shutdown();window_preview_shutdown();if(hover_image)cairo_surface_destroy(hover_image);hover_image=NULL;taskbar_clear();wallpaper_clear();icons_clear();semantic_live_close();cfg_close();}
+void sangui_shm_cfg_reload(void){plugin_panel_cancel();icons_clear();cfg_load();semantic_live_load(NULL);taskbar_invalidate();config_revision++;}
 uint32_t sangui_shm_color(int32_t role){return cfg_color(role);}
 int32_t sangui_shm_semantic_icon(uint64_t h,const uint8_t*role,uint64_t n,int32_t x,int32_t y,int32_t size,uint32_t color){struct host*s=host(h);char name[64];if(!s||!s->cr||!role||!n||n>=sizeof name||memchr(role,0,n))return 0;memcpy(name,role,n);name[n]=0;return semantic_live_draw(s->cr,name,x,y,size,color); }
 void sangui_shm_background(uint64_t h){struct host*s=host(h);char*path=cfg_background_path();image_background(s->cr,path,s->width,s->height);g_free(path);}
@@ -2724,7 +2735,7 @@ void sangui_shm_module(uint64_t h,int32_t i,int32_t x,int32_t w){
    }
    if(source>=0&&s->inside){ui_fill(s->cr,s->px-12,s->py-12,24,24,6,card);tray_draw(s->cr,source,s->px-9,s->py-9,18);}
  }
- else if(id>=M_PLUGIN){label(h,cfg_plugin_label(id),x+6,0,H,12,0,fg);}
+ else if(id>=M_PLUGIN){label(h,cfg_sdk_plugin_text(id),x+6,0,H,12,0,fg);}
  cairo_restore(s->cr);
 }
 void sangui_shm_module_reset(uint64_t h){struct host*s=host(h);select_output_view(s);s->module_count=0;s->task_hit_count=0;s->task_visual_count=0;s->task_visual_source=-1;s->task_visual_target=-1;s->task_frames=false;memset(s->module_w,0,sizeof s->module_w);}
@@ -2805,7 +2816,7 @@ int32_t sangui_shm_panel_click(uint64_t h){
    if(id==M_CONTROLS&&sangui_shm_cc_panel_hit(h)){s->popup_x=s->click_x;return 83;}
    if(id==M_WORKSPACES&&dx>=4){int j=(dx-4)/36;if(j<ipc_count())ipc_focus(j);}
    
-   if(id>=M_PLUGIN)spawn_command(cfg_plugin_command(id));
+   if(id>=M_PLUGIN)plugin_panel_click(cfg_module_name(id),cfg_plugin_label(id));
    return 0;
  }
  return 0;
@@ -2866,7 +2877,7 @@ static void widget_symbol(struct host*s,int id,int x,int y){
 int32_t sangui_shm_designer_active(uint64_t h){return host(h)->settings_tab==0&&!settings_content_hidden(host(h));}
 int32_t sangui_shm_designer_module_id(int32_t i){return cfg_instance(i);}
 int32_t sangui_shm_designer_library_count(void){return 19+cfg_plugin_count();}
-int32_t sangui_shm_designer_library_id(int32_t i){const int ids[]={M_WORKSPACES,M_START,M_RUNNER,M_TASKS,M_WM_LAYOUT,M_LANGUAGE,M_CLOCK,M_TRAY,M_SPACER,M_SETTINGS,M_AGENT_HUB,M_CLIPBOARD,M_CPU,M_MEMORY,M_GPU,M_DISK,M_NETWORK,M_MEDIA,M_CONTROLS};return i>=0&&i<19?ids[i]:i>=19&&i<19+cfg_plugin_count()?M_PLUGIN+i-19:0;}
+int32_t sangui_shm_designer_library_id(int32_t i){const int ids[]={M_WORKSPACES,M_START,M_RUNNER,M_TASKS,M_WM_LAYOUT,M_LANGUAGE,M_CLOCK,M_TRAY,M_SPACER,M_SETTINGS,M_AGENT_HUB,M_CLIPBOARD,M_CPU,M_MEMORY,M_GPU,M_DISK,M_NETWORK,M_MEDIA,M_CONTROLS};return i>=0&&i<19?ids[i]:i>=19&&i<19+cfg_plugin_count()?cfg_sdk_plugin_library_id(i-19):0;}
 int32_t sangui_shm_designer_zone_scroll(uint64_t h,int32_t z){return host(h)->widget_scroll[z];}
 int32_t sangui_shm_designer_library_scroll(uint64_t h){return host(h)->widget_library_scroll;}
 void sangui_shm_designer_begin(uint64_t h){
@@ -2987,6 +2998,7 @@ void sangui_shm_setting_popup(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t h
 }
 static void settings_navigate(struct host*s,int page,int row){
  if(page<0||page>SG_ICONS)return;semantic_settings_reset(&s->settings_icons);settings_picker_cancel(s);s->settings_place_revision++;
+ if(page!=SG_PLUGINS&&s->plugin_settings){plugin_settings_free(s->plugin_settings);s->plugin_settings=NULL;}
  s->settings_tab=page==SG_VIDEO?SG_WALLPAPER:page;s->video_settings=page==SG_VIDEO;
  s->settings_group_menu=s->settings_search_focus=false;s->query[0]=0;s->cursor[0]=s->anchor[0]=0;s->settings_search_index=s->settings_search_scroll=0;
  s->settings_scroll=0;s->selected=MAX(0,row);s->settings_place_form=false;s->settings_place_scroll=0;
@@ -3241,13 +3253,8 @@ void sangui_shm_settings(uint64_t h){
    ui_fill(s->cr,20,134,272,74,14,card);ui_fill(s->cr,308,134,272,74,14,card);ui_text(s->cr,a,36,134,74,18,1,fg);ui_text(s->cr,b,324,134,74,18,1,fg);
    ui_fill(s->cr,20,232,560,48,12,accent);ui_center(s->cr,"Manage tray icons",20,232,560,48,15,1,cfg_color(C_ON_ACCENT));ui_text(s->cr,"Drag icons between visible and hidden groups or reorder.",20,296,30,13,0,muted);
  }else if(s->settings_tab==SG_PLUGINS){
-   ui_text(s->cr,"Local widgets",20,124,32,18,1,fg);
-   for(int j=0;j<settings_rows(s)&&j+s->settings_scroll<cfg_plugin_count();j++){
-     int i=1+j+s->settings_scroll,y=164+j*40;bool on=module_pos(M_PLUGIN+i-1)>=0;
-     ui_fill(s->cr,20,y,560,36,8,i==s->selected?cfg_color(C_SELECTED):hover(s,20,y,560,36)?cfg_color(C_HOVER):card);toggle_pill(s,30,y+7,on);
-     ui_text_fit(s->cr,cfg_module_name(M_PLUGIN+i-1),84,y,450,36,14,0,fg);
-   }
-   if(!cfg_plugin_count())ui_text_fit(s->cr,"No local widgets installed. Optional plugins require explicit approval.",20,164,560,32,12,0,muted);
+   if(!s->plugin_settings)s->plugin_settings=plugin_settings_new(!s->display);
+   plugin_settings_draw(s->plugin_settings,s->cr,s->height);
  }else if(s->settings_tab==6){
    ui_text(s->cr,"Surface transparency",20,116,32,18,1,fg);
    ui_fill(s->cr,20,156,560,44,8,card);ui_text(s->cr,"Preset",36,156,44,14,1,fg);
@@ -3376,6 +3383,7 @@ static int setting_activate(struct host*s,struct setting_hit*r,int x,bool key){
 int32_t sangui_shm_settings_event(uint64_t h,int32_t event){
  struct host*s=host(h);
  if(settings_picker_finish(s))return 1;
+ if(plugin_settings_take_change(s->plugin_settings))return 1;
  if(settings_picker_native(s))return 0;
  if(s->settings_chooser){if((event&CLICK)&&settings_nav_hit(s,s->click_x,s->click_y)==20500){settings_picker_cancel(s);s->pending|=CLOSED;}return 0;}
  if(s->setting_visual){s->setting_visual=false;return 4;}
@@ -3410,6 +3418,7 @@ int32_t sangui_shm_settings_event(uint64_t h,int32_t event){
    if(target==20600){s->settings_advanced=!s->settings_advanced;if(!s->settings_advanced&&(setting_advanced_row(s,s->selected)||(s->settings_tab==SG_WALLPAPER&&!s->video_settings&&(s->selected==3||s->selected==4))))s->selected=0;s->pending|=REDRAW;return 1;}
    if(settings_content_hidden(s))return 0;
    if(s->settings_tab==SG_ICONS)return settings_icon_action(s,semantic_settings_click(&s->settings_icons,s->click_x-settings_origin(s),s->click_y));
+   if(s->settings_tab==SG_PLUGINS){int id=plugin_settings_hit(s->plugin_settings,s->click_x-settings_origin(s),s->click_y,s->height);int action=plugin_settings_click(s->plugin_settings,id);if(action==2)settings_picker_begin(s,300);return action!=0;}
    if(s->settings_tab==SG_PLACES){int id=settings_place_hit(s,s->click_x,s->click_y);return id>=0?settings_place_change(s,id):0;}
    struct setting_hit*r=panel_drag?NULL:setting_hit_at(s,s->click_x,s->click_y);if(r)return setting_activate(s,r,s->click_x,false);
  }
@@ -3433,6 +3442,7 @@ int32_t sangui_shm_settings_event(uint64_t h,int32_t event){
    if(s->keycode==10&&s->settings_icons.row>=2)return settings_icon_action(s,SEMANTIC_SETTINGS_IMPORT_BASE+s->settings_icons.row-2);
    return settings_icon_action(s,semantic_settings_key(&s->settings_icons,s->keycode));
  }
+ if((event&KEY)&&s->settings_tab==SG_PLUGINS&&s->keycode==10){settings_picker_begin(s,300);return 1;}
  if((event&KEY)&&s->keycode==10){
    if(s->settings_tab==SG_PLACES&&s->settings_place_form&&(s->selected==1||s->selected==2)){settings_picker_begin(s,75+s->selected);return 1;}
    struct setting_hit*r=setting_by_row(s,s->selected);if(r&&settings_picker_kind(r->code)){settings_picker_begin(s,r->code);return 1;}return 0;
@@ -3463,7 +3473,8 @@ int32_t sangui_shm_settings_event(uint64_t h,int32_t event){
         s->selected=order[CLAMP(i+(s->keycode==2?-1:1),0,n-1)];
       }else {s->selected+=s->keycode==2?-1:1;settings_scroll_to(s);}transition(s);return 1;}
 
-   if(s->keycode==1){if(s->settings_tab==1&&s->selected>0){cfg_set_theme(s->selected-1);icons_clear();}else if(s->settings_tab==3)cfg_set_lang(s->selected);else if(s->settings_tab==4)return 2;else if(s->settings_tab==SG_PLUGINS&&s->selected>0&&s->selected<=cfg_plugin_count()){cfg_toggle(M_PLUGIN+s->selected-1);}
+   if(s->settings_tab==SG_PLUGINS)return 0;
+   if(s->keycode==1){if(s->settings_tab==1&&s->selected>0){cfg_set_theme(s->selected-1);icons_clear();}else if(s->settings_tab==3)cfg_set_lang(s->selected);else if(s->settings_tab==4)return 2;
       else if(s->settings_tab==7&&s->video_settings){if(s->selected==6){s->video_settings=false;s->selected=5;}}
       else if(s->settings_tab==7){if(s->selected==5){s->video_settings=true;s->selected=0;}else if(s->selected==1)cfg_toggle_wallpaper();else if(s->settings_advanced&&s->selected==3)cfg_toggle_theme_export();else if(s->settings_advanced&&s->selected==4)export_requested=true;}return 1;}
  }
@@ -3506,7 +3517,7 @@ int32_t sangui_shm_settings_event(uint64_t h,int32_t event){
  }
  if(s->settings_tab==6&&y>=156&&y<200){s->selected=0;return setting_activate(s,setting_by_row(s,0),0,true);}
  if(s->settings_tab==6&&y>=212&&y<492){s->selected=(y-212)/56+1;return 0;}
- if(s->settings_tab==SG_PLUGINS&&x>=20&&x<580&&y>=164&&y<164+settings_rows(s)*40&&(y-164)%40<36){int i=1+(y-164)/40+s->settings_scroll;if(i-1<cfg_plugin_count()){cfg_toggle(M_PLUGIN+i-1);s->selected=i;return 1;}}
+
  return 0;
 }
 

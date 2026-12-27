@@ -4,7 +4,8 @@
 #include <gdk-pixbuf/gdk-pixbuf.h>
 #include <glib/gstdio.h>
 #include <string.h>
-static GHashTable*cache;
+static GHashTable*cache,*paths;
+static cairo_surface_t*background_cache;static char*background_key;
 static char*search_dir(const char*dir,const char*name){
  const char*ext[]={".png",".svg",".xpm"};
  for(int i=0;i<3;i++){char*p=g_strdup_printf("%s/%s%s",dir,name,ext[i]);if(g_file_test(p,G_FILE_TEST_IS_REGULAR))return p;g_free(p);}return NULL;
@@ -30,7 +31,7 @@ static char*theme_search(const char*root,const char*theme,const char*name,int de
  for(int i=0;i<10&&!result;i++){char*p=g_build_filename(dir,sub[i],NULL);result=search_dir(p,name);g_free(p);}}
  g_key_file_unref(k);g_free(index);g_free(dir);return result;
 }
-static char*resolve(const char*name){
+static char*resolve_uncached(const char*name){
  if(!name||!*name||strchr(name,'/')||strstr(name,".."))return NULL;
  const char*themes[]={cfg_icon_theme(),"hicolor","Adwaita","breeze"};
  const char*const*sys=g_get_system_data_dirs();char*root=g_build_filename(g_get_user_data_dir(),"icons",NULL);
@@ -41,6 +42,14 @@ static char*resolve(const char*name){
  }
  for(int i=0;sys[i]&&!result;i++){char*d=g_build_filename(sys[i],"pixmaps",NULL);result=search_dir(d,name);g_free(d);}
  g_free(root);g_free(legacy);return result;
+}
+static char*resolve(const char*name){
+ if(!name||!*name)return NULL;
+ if(!paths)paths=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
+ char*key=g_strdup_printf("%s:%s",cfg_icon_theme(),name);const char*old=g_hash_table_lookup(paths,key);
+ if(old){g_free(key);return *old?g_strdup(old):NULL;}
+ if(g_hash_table_size(paths)>=192)g_hash_table_remove_all(paths);
+ char*p=resolve_uncached(name);g_hash_table_insert(paths,key,g_strdup(p?p:""));return p;
 }
 static cairo_surface_t*load_image(const char*path,int w,int h){
  if(!path||!*path||w<=0||h<=0||w>2048||h>2048)return NULL;
@@ -62,9 +71,10 @@ int icon_draw(cairo_t*cr,GIcon*icon,int x,int y,int size){
  if(!icon)return 0;char*p=NULL;
  if(G_IS_FILE_ICON(icon))p=g_file_get_path(g_file_icon_get_file(G_FILE_ICON(icon)));
  else if(G_IS_THEMED_ICON(icon)){const char*const*names=g_themed_icon_get_names(G_THEMED_ICON(icon));for(int i=0;names[i]&&!p;i++)p=resolve(names[i]);}
- if(!p)return 0;cairo_surface_t*s=cached(p,size);g_free(p);if(!s)return 0;
+ if(!p)return 0;cairo_matrix_t mat;cairo_get_matrix(cr,&mat);double scale=mat.xx;if(scale<1||scale>4)scale=1;
+ int px=(int)(size*scale+0.5);cairo_surface_t*s=cached(p,px);g_free(p);if(!s)return 0;
  int w=cairo_image_surface_get_width(s),h=cairo_image_surface_get_height(s);
- cairo_set_source_surface(cr,s,x+(size-w)/2,y+(size-h)/2);cairo_paint(cr);return 1;
+ cairo_save(cr);cairo_translate(cr,x+(size-w/scale)/2,y+(size-h/scale)/2);cairo_scale(cr,1/scale,1/scale);cairo_set_source_surface(cr,s,0,0);cairo_paint(cr);cairo_restore(cr);return 1;
 }
 int icon_class(cairo_t*cr,const char*name,int x,int y,int size){
  if(!name||!*name||strchr(name,'/'))return 0;
@@ -73,9 +83,13 @@ int icon_class(cairo_t*cr,const char*name,int x,int y,int size){
  int ok=0;if(a){ok=icon_draw(cr,g_app_info_get_icon(G_APP_INFO(a)),x,y,size);g_object_unref(a);}
  if(!ok){GIcon*i=g_themed_icon_new(name);ok=icon_draw(cr,i,x,y,size);g_object_unref(i);}return ok;
 }
+void background_clear(void){if(background_cache)cairo_surface_destroy(background_cache);background_cache=NULL;g_clear_pointer(&background_key,g_free);}
 int image_background(cairo_t*cr,const char*path,int w,int h){
- cairo_surface_t*s=load_image(path,w,h);if(!s)return 0;
+ if(!path||!*path){background_clear();return 0;}
+ char*k=g_strdup_printf("%s:%dx%d",path,w,h);
+ if(!background_key||strcmp(background_key,k)){background_clear();background_key=k;k=NULL;background_cache=load_image(path,w,h);}
+ g_free(k);if(!background_cache)return 0;cairo_surface_t*s=background_cache;
  int iw=cairo_image_surface_get_width(s),ih=cairo_image_surface_get_height(s);cairo_save(cr);
- cairo_scale(cr,(double)w/iw,(double)h/ih);cairo_set_source_surface(cr,s,0,0);cairo_paint_with_alpha(cr,0.22);cairo_restore(cr);cairo_surface_destroy(s);return 1;
+ cairo_scale(cr,(double)w/iw,(double)h/ih);cairo_set_source_surface(cr,s,0,0);cairo_paint_with_alpha(cr,0.12);cairo_restore(cr);return 1;
 }
-void icons_clear(void){if(cache)g_hash_table_destroy(cache);cache=NULL;}
+void icons_clear(void){if(cache)g_hash_table_destroy(cache);cache=NULL;if(paths)g_hash_table_destroy(paths);paths=NULL;background_clear();}

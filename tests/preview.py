@@ -55,13 +55,13 @@ def main():
         env["XDG_CONFIG_HOME"]=str(Path(temp)/"config")
         png = Path(temp)/"preview.png"
         subprocess.run([str(binary), "--preview", str(png)], env=env, check=True)
-        peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+        
         w,h,rows = load_png(png)
-        assert (w,h) == (1920,36)
-        bg=(18,16,20); accent=(237,98,122)
+        assert (w,h) == (1920,40)
+        bg=(17,19,27); accent=(244,143,164)
         def pixel(x,y): return tuple(rows[y][3*x:3*x+3])
-        assert pixel(0,0)==(64,56,66)
-        assert pixel(40,5)==accent
+        assert pixel(0,0)==(60,64,82)
+        assert pixel(60,9)==accent
         assert sum(pixel(x,y)!=bg for y in range(8,28) for x in range(1800,1919))>20
         # A controlled XDG application directory: real GIO catalog, not production user data.
         data=Path(temp)/"data"; apps=data/"applications"; apps.mkdir(parents=True)
@@ -80,6 +80,16 @@ def main():
         assert latin[146:242]==russian[146:242]
         assert latin[146:242]!=none[146:242]
         assert all_apps[146:242]!=latin[146:242]
+        render(["--preview-surface","start","2"],"start2.png",(1240,1240))
+        render(["--preview-panel","1280","1"],"bar-compact.png",(1280,40))
+        render(["--preview-panel","1920","2"],"bar2.png",(3840,80))
+        for n in (0,1,5):
+            rr=render(["--preview-panel","1920","1",str(n)],f"tasks-{n}.png",(1920,40))
+            dock_width=48+2+44+(2+40*n if n else 0)
+            x=(1920-dock_width)//2+12
+            assert any(tuple(rr[y][3*z:3*z+3])==accent for y in range(10,30) for z in range(x,x+24)), (n,x)
+        render(["--preview-panel","800","1","42"],"many.png",(800,40))
+        render(["--preview-surface","tray","2"],"tray2.png",(720,880))
         # Controlled config must affect actual native rendering.
         root=Path(env["XDG_CONFIG_HOME"])/"sangui";root.mkdir(parents=True)
         (root/"config.ini").write_text("[appearance]\ntheme=Paper\n[panel]\nmodules=start;clock;settings;\n[folders]\nWork=Telegram.desktop;\n")
@@ -89,7 +99,7 @@ def main():
         marker=Path(temp)/"executed"
         render(["--preview-runner",">touch "+str(marker)],"runner.png",(440,500))
         assert not marker.exists()
-        print(f"PASS: actual CPU panel, XDG search/grid, Russian-layout fallback, theme/folder configuration, constructor and safe runner preview; bar peak RSS {peak} KiB")
+        print(f"PASS: actual CPU panel, XDG search/grid, Russian-layout fallback, theme/folder configuration, constructor and safe runner preview; integer scale 1× and 2×")
 
 
 

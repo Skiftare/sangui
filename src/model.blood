@@ -17,15 +17,24 @@ pub fn clock_label(dt: std.time.DateTime) -> str {
     full[0..5].clone()
 }
 
-pub const BAR_HEIGHT: i32 = 36
+pub const BAR_HEIGHT: i32 = 40
 
 @derive(Copy, Eq)
 priv struct Rect { x: i32, y: i32, w: i32, h: i32 }
 
-priv fn quit_rect(width: i32, height: i32) -> Rect {
-    Rect { x: std.num.max(0, width - 58), y: std.num.max(0, (height - 24) / 2), w: std.num.min(48, width), h: std.num.min(24, height) }
-}
-
 priv fn hit(r: Rect, x: i32, y: i32) -> bool {
     x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h
+}
+
+@derive(Copy, Eq)
+pub struct Zones { left: i32, center_x: i32, center: i32, right_x: i32, right: i32 }
+
+pub fn fit_zones(width: i32, l: i32, c: i32, r: i32) -> Zones {
+    let w = std.num.max(0, width)
+    let left = std.num.min(l, if l + r > w { w / 2 } else { w })
+    let right = std.num.min(r, w - left)
+    let center = std.num.min(c, std.num.max(0, w - left - right))
+    let max_x = w - right - center
+    let x = std.num.max(left, std.num.min((w - center) / 2, max_x))
+    Zones { left: left, center_x: x, center: center, right_x: w - right, right: right }
 }

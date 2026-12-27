@@ -13,12 +13,27 @@ test "wall clock is zero padded" {
     assert clock_label(std.time.at_offset(t, 9 * 3600 + 5 * 60)) == "09:05"
 }
 
-test "quit bounds move with the panel and include only their interior" {
-    let r = quit_rect(1920, BAR_HEIGHT)
-    assert r == Rect { x: 1862, y: 6, w: 48, h: 24 }
-    assert hit(r, 1862, 6)
-    assert hit(r, 1909, 29)
-    assert !hit(r, 1910, 29)
-    assert !hit(r, 1909, 30)
-    assert quit_rect(20, 10) == Rect { x: 0, y: 0, w: 20, h: 10 }
+test "logical panel height and hit-test edges" {
+    assert BAR_HEIGHT == 40
+    let r = Rect { x: 8, y: 4, w: 32, h: 32 }
+    assert hit(r, 8, 4)
+    assert hit(r, 39, 35)
+    assert !hit(r, 40, 35)
+    assert !hit(r, 39, 36)
+}
+
+test "entire app dock is centered across zero one and many windows" {
+    let zero = fit_zones(1920, 120, 94, 200)
+    assert zero.center_x == 913
+    let one = fit_zones(1920, 120, 134, 200)
+    assert one.center_x == 893
+    let five = fit_zones(1920, 120, 294, 200)
+    assert five.center_x == 813
+    let many = fit_zones(800, 150, 1000, 200)
+    assert many.center == 450
+    assert many.center_x == 150
+    assert many.center_x + many.center <= many.right_x
+    let tiny = fit_zones(200, 200, 500, 300)
+    assert tiny.center == 0
+    assert tiny.left <= tiny.right_x
 }

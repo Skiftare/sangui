@@ -4,14 +4,14 @@
 #include <string.h>
 int main(void){
   GError*err=NULL;char*dir=g_dir_make_tmp("sangui-config-XXXXXX",&err);assert(dir);g_setenv("XDG_CONFIG_HOME",dir,TRUE);
-  cfg_load();assert(cfg_nmodules()==10);assert(cfg_module(0)==M_WORKSPACES);
-  assert(cfg_move(M_START,-1)==0 && cfg_module(1)==M_START);
-  assert(cfg_toggle(M_TRAY)==0 && cfg_nmodules()==9);
+  cfg_load();assert(cfg_nmodules()==8);assert(cfg_module(0)==M_WORKSPACES);
+  assert(cfg_move(M_START,1)==0 && cfg_module(2)==M_START);assert(cfg_set_zone(M_START,2)==0);assert(cfg_zone(M_START)==2);
+  assert(cfg_toggle(M_TRAY)==0 && cfg_nmodules()==7);
   assert(cfg_set_theme(1)==0 && !strcmp(cfg_theme(),"Tundra"));
-  cfg_cycle_lang();assert(cfg_lang_mode()==1);
+  assert(cfg_lang_mode()==1 && !cfg_labels() && cfg_motion());cfg_cycle_lang();assert(cfg_lang_mode()==2);cfg_toggle_motion();
   assert(cfg_toggle_pin("org.example.App.desktop")==0);
   cfg_close();cfg_load();
-  assert(cfg_module(1)==M_START && cfg_nmodules()==9 && !strcmp(cfg_theme(),"Tundra") && cfg_lang_mode()==1);
+  assert(cfg_module(2)==M_START && cfg_zone(M_START)==2 && cfg_nmodules()==7 && !strcmp(cfg_theme(),"Tundra") && cfg_lang_mode()==2 && !cfg_motion());
   char**pins=cfg_pins();assert(pins && !strcmp(pins[0],"org.example.App.desktop") && !pins[1]);g_strfreev(pins);
   assert(cfg_toggle_pin("org.example.App.desktop")==0);
   cfg_close();

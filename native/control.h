@@ -1,6 +1,6 @@
 #ifndef SANGUI_CONTROL_H
 #define SANGUI_CONTROL_H
-enum { CTL_NONE, CTL_START, CTL_RUNNER, CTL_SETTINGS, CTL_RELOAD, CTL_STOP };
+enum { CTL_NONE, CTL_START, CTL_RUNNER, CTL_SETTINGS, CTL_RELOAD, CTL_STOP, CTL_TRAY };
 int ctl_open(void);
 int ctl_fd(void);
 int ctl_next(void);

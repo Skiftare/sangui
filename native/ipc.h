@@ -17,5 +17,6 @@ const char *ipc_task_class(int i);
 int ipc_task_active(int i);
 int ipc_task_focus(int i);
 void ipc_preview(void);
+void ipc_preview_count(int count);
 int ipc_focus(int i);
 #endif

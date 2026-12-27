@@ -4,11 +4,11 @@ A native, customizable Wayland desktop shell written in Blood. Hyprland first; a
 
 ## Current development build
 
-- **Panel:** bottom layer-shell bar, configurable modules, native workspace tabs, open Hyprland windows (click to focus), actual themed app icons, active-workspace/general layout indicator, language (full name / two letters / keyboard-layout flag), clock and settings. Empty task lists and unavailable IPC are not replaced with dummy data. No Quit button.
+- **Panel:** bottom layer-shell bar with compact icon-only app dock, left/center/right zones, configurable modules, native workspace tabs, open Hyprland windows (click to focus), actual themed app icons, active-workspace/general layout indicator, language (full name / two letters / keyboard-layout flag), clock. Empty task lists and unavailable IPC are not replaced with dummy data. No Quit button.
 - **Start:** paged four-column application grid, live UTF-8 search including Russian physical-key fallback, XDG application icon lookup, pinned apps (right-click a card to toggle), folders from config, click or Enter to launch. Right-click does not launch. Arrows navigate; Escape backs out of folders/closes.
 - **Runner:** separate application list; type `>` for explicit command mode (shell-style quoting, no shell expansion/pipelines). Only Enter runs the command; typing/preview never executes.
-- **Constructor:** settings popup with toggleable modules, persistent reorder arrows and theme/background tabs. Select an installed theme to apply, cycle local menu-background images, choose language representation. `sangui reload` rereads manually edited configuration.
-- **Tray:** StatusNotifierItem/AppIndicator host, starts a watcher only if none owns the standard name; uses existing watcher otherwise. Item icon theme/pixmap, dynamic registration/removal/status, click Activate, middle SecondaryActivate, right ContextMenu or basic D-BusMenu popup (submenu, enabled/visible, toggle indicators). No XEmbed fallback. The full D-Bus protocol has not been live-tested.
+- **Constructor:** dedicated settings opened from Start, CLI or optional keybind, live schematic, toggleable modules, persistent drag-to-zone and reorder, separate Themes, Appearance, Language, Tray and Plugins sections. Select an installed theme to apply, cycle local menu-background images, choose language representation. `sangui reload` rereads manually edited configuration.
+- **Tray:** StatusNotifierItem/AppIndicator host, starts a watcher only if none owns the standard name; uses existing watcher otherwise. Visible and hidden groups, drag reorder and drag between groups (SNI Id based, persisted), item icon theme/pixmap, dynamic registration/removal/status, click Activate, middle SecondaryActivate, right ContextMenu or basic D-BusMenu popup (submenu, enabled/visible, toggle indicators). No XEmbed fallback. The full D-Bus protocol has not been live-tested.
 - **Extensions:** local declarative module manifests (API v1), explicit click actions, user installed themes and icon themes. No automatic remote downloads or native plugin loading.
 
 ## Arch / CachyOS
@@ -32,7 +32,8 @@ Stop any old panel first. Sangui uses a private, per-display control socket unde
 ```sh
 sangui toggle     # Start
 sangui runner     # app/command runner
-sangui settings   # panel constructor / themes
+sangui settings   # panel designer, also available in Start
+sangui tray       # visible/hidden SNI groups
 sangui reload     # read local config again
 sangui stop       # stop shell; no Quit widget
 ```
@@ -61,14 +62,28 @@ Use the absolute binary path if it isn't installed in PATH. The release bind is 
 
 ## Configuration
 
-The constructor persists changes to `$XDG_CONFIG_HOME/sangui/config.ini` (defaults to `~/.config/sangui/config.ini`). The order is literal; spacer and tasks divide remaining space. Hiding every widget is recoverable via `sangui settings` or editing the file and reloading.
+The constructor persists changes to `$XDG_CONFIG_HOME/sangui/config.ini` (defaults to `~/.config/sangui/config.ini`). The order is literal within each zone; the center zone is centered by its actual measured total width and clamped between the left/right zones. Narrow displays clip available task slots and show a count when space allows. Hiding every widget is recoverable via `sangui settings` or editing the file and reloading.
 
 ```ini
 [panel]
-modules=workspaces;spacer;start;tasks;wm-layout;language;tray;clock;screenshot;settings;
+modules=workspaces;start;runner;tasks;wm-layout;language;tray;clock;
 language=1
+labels=false
+padding=4
+gap=2
+
+[zones]
+workspaces=0
+start=1
+runner=1
+tasks=1
+wm-layout=2
+language=2
+tray=2
+clock=2
 
 [appearance]
+motion=true
 theme=Sangui
 icons=breeze
 background=
@@ -81,7 +96,7 @@ Development=code.desktop;org.gnome.Builder.desktop;
 Media=org.videolan.VLC.desktop;org.gimp.GIMP.desktop;
 ```
 
-Desktop IDs must match installed .desktop filenames (examples may not exist on your machine). Right-click grid items toggles pins; folders are configured locally and their names appear as grid cards. The grid pages automatically as arrow selection advances. Language 0=full, 1=two letters, 2=flag when known; otherwise two-letter or neutral fallback. Flags indicate keyboard-layout conventions, not nationality.
+Desktop IDs must match installed .desktop filenames (examples may not exist on your machine). Right-click grid items toggles pins; folders are configured locally and their names appear as grid cards. The grid pages automatically as arrow selection advances. Language 0=full, 1=two letters (default), 2=flag when known; otherwise two-letter or neutral fallback. Flags indicate keyboard-layout conventions, not nationality. Change format in the Language settings; clicking the indicator does not change it. Labels are off by default. Zones 0/1/2 mean left/center/right. Move a module by clicking its L/C/R selector or dragging its grip into a zone in the panel preview; the Appearance tab moves Start, Run, and tasks together. Panel padding and gap are logical pixels. Settings changes apply and persist immediately. Animations can be disabled in Appearance; transitions are frame-callback driven and do not continuously redraw while idle.
 
 ### Themes and menu backgrounds
 
@@ -121,11 +136,15 @@ Reload, then enable `notes` in the constructor. The plugin identifier is the fil
 ./sangui --preview-menu-search 'еуд' menu-search.png
 ./sangui --preview-runner '>echo hello' runner.png
 ./sangui --preview-settings settings.png
+./sangui --preview-panel 1920 2 panel-2x.png
+./sangui --preview-surface start 2 start-2x.png
+./sangui --preview-surface tray-overflow 1 tray.png
 python3 tests/preview.py ./sangui
 cc tests/ipc_test.c -ljson-c -o ipc-test && ./ipc-test
 cc tests/control_test.c -o control-test && ./control-test
 cc tests/config_test.c native/config.c $(pkg-config --cflags --libs glib-2.0) -o config-test && ./config-test
 cc tests/tray_test.c native/icons.c native/config.c $(pkg-config --cflags --libs gio-unix-2.0 gio-2.0 glib-2.0 gobject-2.0 cairo gdk-pixbuf-2.0) -o tray-test && ./tray-test
+cc tests/ui_test.c native/{ipc,control,config,icons,tray,screenshot,ui,wlr-layer-shell-unstable-v1-protocol,xdg-shell-protocol}.c $(pkg-config --cflags --libs wayland-client cairo xkbcommon gio-unix-2.0 json-c gdk-pixbuf-2.0) -o ui-test && ./ui-test
 python3 tests/mock_wayland.py ./sangui
 ```
 
@@ -133,7 +152,7 @@ The bar preview uses explicitly deterministic preview workspace/window/layout da
 
 ## Performance/limitations
 
-Two owned CPU pixel buffers per layer surface, released/reused only after compositor release; no GPU renderer. Dynamic system libraries handle fonts, SVG/PNG icon loading, D-Bus and application launch. No Qt/GTK/browser runtime. Icons have a bounded 96-image cache; only active menu resources are retained. The event loop sleeps on the Wayland/control/compositor sockets and clock timeout; GDBus callbacks are serviced on that loop (up to ~1 second idle delay). Hyprland refreshes relevant snapshots on socket2 events, rather than polling every frame.
+Two owned CPU pixel buffers per layer surface, released/reused only after compositor release; no GPU renderer. Surface transitions use compositor frame callbacks only for the ~140 ms transition window; pointer motion within a single hit region does not request another frame. Dynamic system libraries handle fonts, SVG/PNG icon loading, D-Bus and application launch. No Qt/GTK/browser runtime. Icons have a bounded 96-image cache; only active menu resources are retained. The event loop sleeps on the Wayland/control/compositor sockets and clock timeout; GDBus callbacks are serviced on that loop (up to ~1 second idle delay). Hyprland refreshes relevant snapshots on socket2 events, rather than polling every frame.
 
 Still experimental: real compositor testing, output selection/per-monitor bars, fractional scale, window minimize/grouping, tray tooltips and full D-BusMenu edge cases, full IME/Compose, drag/drop folder editing, native desktop wallpaper service, notification center, quick settings, accessibility and rich plugin widgets are not complete. Per-workspace layout is used if exposed by IPC; otherwise the glyph reflects the global layout option. Niri retains workspace/title/layout, not full taskbar parity.
 
@@ -147,7 +166,7 @@ Still experimental: real compositor testing, output selection/per-monitor bars, 
 
 ## Screenshot tool
 
-Optional dependencies: `sudo pacman -S --needed grim slurp wl-clipboard`. The screenshot module is enabled by default for new configurations; existing custom bars can add `screenshot` in the constructor. Click the camera to choose region/full screen(s), optionally enable clipboard copy, then confirm by selecting the mode. Escape or cancellation in slurp does not save anything. No automatic clipboard copy.
+Optional dependencies: `sudo pacman -S --needed grim slurp wl-clipboard`. No screenshot button is enabled by default. Use Print or the CLI. The optional module can be enabled in the constructor if desired. Escape or cancellation in slurp does not save anything. No automatic clipboard copy.
 
 ```sh
 sangui screenshot region
@@ -174,3 +193,18 @@ bind = SHIFT, Print, exec, sangui screenshot screen
 ```
 
 Window-specific screenshots are deferred until output scale/transform and compositor window geometry can be tested reliably. Fake CLI fixtures verify argument boundaries, cancellation, unique paths, copy opt-in and cleanup without capturing a real display. Actual grim/slurp integration requires a supported Wayland screencopy session and remains unverified here.
+
+
+### Tray management
+
+The chevron opens the visible and hidden icon groups. Drag icons within a group or to the other group; dragging a visible bar icon onto its chevron hides it. Click to activate and right-click for the application's own actions. Items with stable SNI Id values retain their visibility and order after restart; unknown transient IDs stay visible until identified. Management is also accessible from the Tray settings tab.
+
+### Cursor positioning on Hyprland
+
+Sangui uses the standard focus dispatcher. Hyprland's [current dispatchers](https://wiki.hypr.land/configuring/core/dispatchers/) do not document a per-focus no-warp option. If you want to disable compositor cursor warps globally, you can optionally set [cursor.no_warps](https://wiki.hypr.land/configuring/core/config-options/) in Hyprland Lua:
+
+```lua
+hl.config({ cursor = { no_warps = true } })
+```
+
+Legacy hyprland.conf: `cursor { no_warps = true }`. This affects other focus actions/keybindings too; Sangui does not write or temporarily toggle your compositor configuration.

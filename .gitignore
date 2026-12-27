@@ -21,3 +21,8 @@ __pycache__/
 /control-test
 /tray-test
 /screenshot.png
+/ui-test
+/sangui-baseline
+/*-after.png
+/*-2x.png
+/panel-compact.png

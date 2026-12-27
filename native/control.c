@@ -29,6 +29,7 @@ static int decode(const char*c){
     if(!strcmp(c,"settings"))return CTL_SETTINGS;
     if(!strcmp(c,"reload"))return CTL_RELOAD;
     if(!strcmp(c,"stop"))return CTL_STOP;
+    if(!strcmp(c,"tray"))return CTL_TRAY;
     return CTL_NONE;
 }
 int ctl_open(void){

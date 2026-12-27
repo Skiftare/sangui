@@ -193,3 +193,8 @@ int ipc_task_focus(int i){
     char q[180];snprintf(q,sizeof q,"/dispatch hl.dsp.focus({ window = \"address:%s\" })",tasks[i].address);if(hypr_dispatch(q))return 0;
     snprintf(q,sizeof q,"/dispatch focuswindow address:%s",tasks[i].address);return hypr_dispatch(q)?0:-1;
 }
+
+void ipc_preview_count(int count){
+ ipc_preview();if(count<0)count=0;if(count>64)count=64;nt=count;
+ for(int i=0;i<nt;i++){snprintf(tasks[i].address,sizeof tasks[i].address,"0x%x",i+1);snprintf(tasks[i].title,sizeof tasks[i].title,"Preview: App %d",i+1);snprintf(tasks[i].class_name,sizeof tasks[i].class_name,"%s",i%2?"chromium":"blender");tasks[i].active=i==0;}
+}

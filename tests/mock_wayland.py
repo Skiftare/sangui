@@ -67,7 +67,7 @@ class Server:
 
     def configure(self, width):
         self.serial += 1
-        self.send(self.layer, 0, words(self.serial, width, 36))
+        self.send(self.layer, 0, words(self.serial, width, 40))
 
     def request(self, oid, opcode, p):
         kind = self.objects[oid]
@@ -109,9 +109,9 @@ class Server:
                 self.frames.append((ident, w, h, stride, pixels, self.scale))
                 self.pending_buffer = None
             elif not self.frames:
-                assert self.layer_props[0] == (0, 36)
+                assert self.layer_props[0] == (0, 40)
                 assert self.layer_props[1] == (14,)
-                assert self.layer_props[2] == (36,)
+                assert self.layer_props[2] == (40,)
                 assert self.layer_props[4] == (0,)
                 if self.output: self.send(self.surface, 0, words(self.output))
                 self.configure(1920)
@@ -183,14 +183,14 @@ class Server:
 
 def validate(frame, logical_width):
     ident, w, h, stride, pixels, scale = frame
-    assert (w, h) == (logical_width * scale, 36 * scale)
-    bg = bytes((0x14, 0x10, 0x12))  # BGRA on little-endian Linux, ignore X byte
-    accent = bytes((0x7A, 0x62, 0xED))
+    assert (w, h) == (logical_width * scale, 40 * scale)
+    bg = bytes((0x1b,0x13,0x11))  # BGRA on little-endian Linux, ignore X byte
+    accent = bytes((0xa4,0x8f,0xf4))
     quitbg = bytes((0x2d, 0x25, 0x29))
     def sample(x, y):
         off = (y*scale)*stride + x*scale*4
         return pixels[off:off+3]
-    assert sample(0, 0)==bytes((0x42,0x38,0x40)) and sample(logical_width//4,18)==bg
+    assert sample(0, 0)==bytes((0x52,0x40,0x3c)) and sample(logical_width//4,18)==bg
     assert any(pixels[i:i+3]==accent for i in range(0,stride*h,4)), "Start/settings accent not painted"
     assert sum(sample(x,y)!=bg for y in range(8,28) for x in range(logical_width-130,logical_width-5))>15
     return ident
@@ -255,7 +255,7 @@ def main():
                     server.send(server.output, 3, words(2)); server.send(server.output, 2)
                     scaled = server.until_frames(4)
                     validate(scaled, 1600)
-                    print("PASS: output scale 2, actual 3200x72 buffer")
+                    print("PASS: output scale 2, actual 3200x80 buffer")
                     subprocess.run([str(binary),"stop"],env=env,check=True)
                     out, err = proc.communicate(timeout=5)
                     assert proc.returncode == 0, (out, err, proc.returncode)

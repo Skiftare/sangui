@@ -72,6 +72,7 @@ priv extern service ShmHost {
     fn apps(h: u64) = "sangui_shm_apps"
     fn menu_event(h: u64, event: i32) -> i32 = "sangui_shm_menu_event"
     fn ipc_preview_count(n: i32) = "sangui_shm_ipc_preview_count"
+    fn ipc_preview_attention() = "sangui_shm_ipc_preview_attention"
     fn ipc_preview() = "sangui_shm_ipc_preview"
     fn title(h: u64, x: i32, y: i32, w: i32, height: i32) = "sangui_shm_title"
     fn query(h: u64, q: [u8]) = "sangui_shm_query"
@@ -189,6 +190,17 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost }
     defer ShmHost.cfg_close()
     refresh_palette()
     let args = std.os.args()
+    if args.len()==3 && args[0]=="--preview-taskbar" {
+        let scale=ShmHost.parse_int(std.bytes.of_str(args[1]))
+        let p=ShmHost.preview_scaled(1280,BAR_HEIGHT,scale)
+        if p==0 { return 2u8 }
+        defer ShmHost.close(p)
+        ShmHost.ipc_preview_count(3)
+        ShmHost.ipc_preview_attention()
+        defer ShmHost.ipc_close()
+        if draw(p,.Hyprland,"09:41")!=1||ShmHost.save(p,std.bytes.of_str(args[2]))!=0 { return 2u8 }
+        return 0u8
+    }
     if (args.len() == 4 || args.len() == 5) && args[0] == "--preview-panel" {
         let w = ShmHost.parse_int(std.bytes.of_str(args[1]))
         let scale = ShmHost.parse_int(std.bytes.of_str(args[2]))

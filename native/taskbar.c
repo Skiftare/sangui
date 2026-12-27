@@ -8,7 +8,7 @@
 
 typedef struct {
  char key[TASKBAR_KEY], id[256], name[256], class_name[128];
- int members[64], n, active, pinned;
+ int members[64], n, active, pinned, attention;
  GIcon *icon;
 } Task;
 static Task *items[TASKBAR_LIMIT];
@@ -71,7 +71,7 @@ static void refresh(void){
    if(*id&&!separate_preview)snprintf(key,sizeof key,"app:%s",id);
    else snprintf(key,sizeof key,"window:%s",ipc_task_address(i));
    Task*t=append(next,&n,key,id,ipc_task_class(i));if(!t||t->n>=64)continue;
-   if(ipc_task_active(i))t->active=t->n;
+   if(ipc_task_active(i))t->active=t->n;if(ipc_task_urgent(i))t->attention=1;
    t->members[t->n++]=i;
  }
  Task*ordered[TASKBAR_LIMIT]={0};int k=0;
@@ -105,6 +105,7 @@ const char*taskbar_address(int i,int member){Task*t=at(i);return t&&member>=0&&m
 const char*taskbar_member_title(int i,int member){Task*t=at(i);return t&&member>=0&&member<t->n?ipc_task_title(t->members[member]):"";}
 int taskbar_windows(int i){Task*t=at(i);return t?t->n:0;}
 int taskbar_active(int i){Task*t=at(i);return t&&t->active>=0;}
+int taskbar_attention(int i){Task*t=at(i);return t&&t->attention;}
 int taskbar_pinned(int i){Task*t=at(i);return t&&t->pinned;}
 int taskbar_find(const char*key){refresh();for(int i=0;i<count;i++)if(!strcmp(key,items[i]->key))return i;return -1;}
 int taskbar_move(const char*source,const char*target){

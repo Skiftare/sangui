@@ -16,6 +16,8 @@ int ipc_task_count(void);
 const char *ipc_task_title(int i);
 const char *ipc_task_class(int i);
 int ipc_task_active(int i);
+int ipc_task_urgent(int i);
+void ipc_preview_attention(void);
 int ipc_task_focus(int i);
 int ipc_task_focus_address(const char*address);
 int ipc_task_close_address(const char*address);

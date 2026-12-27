@@ -16,6 +16,7 @@ const char *taskbar_address(int i,int member);
 const char *taskbar_member_title(int i,int member);
 int taskbar_windows(int i);
 int taskbar_active(int i);
+int taskbar_attention(int i);
 int taskbar_pinned(int i);
 int taskbar_find(const char *key);
 int taskbar_move(const char *source,const char *target);

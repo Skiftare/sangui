@@ -21,5 +21,7 @@ int main(void){
  a=json_tokener_parse("{\"id\":4,\"tiledLayout\":\"scrolling\"}");read_wm_layout(a);assert(!strcmp(ipc_wm_layout(),"scrolling"));json_object_put(a);
  a=json_tokener_parse("{\"id\":5,\"tiledLayout\":\"dwindle\",\"layout\":\"scrolling\"}");read_wm_layout(a);assert(!strcmp(ipc_wm_layout(),"dwindle"));json_object_put(a);
  a=json_tokener_parse("{\"id\":6,\"tiledLayout\":\"unknown\"}");read_wm_layout(a);assert(!*ipc_wm_layout());json_object_put(a);
+ a=json_tokener_parse("[{\"address\":\"0x2a\",\"mapped\":true},{\"address\":\"0x2b\",\"mapped\":true}]");read_tasks(a,"0x2a");assert(mark_urgent("2b")&&ipc_task_urgent(1));assert(!mark_urgent("2a")&&!mark_urgent("bad!"));
+ read_tasks(a,"0x2a");assert(ipc_task_urgent(1));read_tasks(a,"0x2b");assert(!ipc_task_urgent(1));json_object_put(a);
  puts("PASS: Niri events and Hyprland workspace/task snapshot parser");
 }

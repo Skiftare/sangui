@@ -17,7 +17,7 @@
 static struct ws { long long id; char label[32]; bool active; } workspaces[MAX_WS];
 static int count, kind, eventfd=-1;
 static char title[256], wm_layout[32]="";
-static struct task {char address[40],title[256],class_name[128],initial_class[128];bool active;} tasks[64];
+static struct task {char address[40],title[256],class_name[128],initial_class[128];bool active,urgent;} tasks[64];
 static int nt;static unsigned task_revision;static uint64_t layout_checked;
 static bool address_ok(const char*a){if(!a||strncmp(a,"0x",2)||!a[2]||strlen(a)>35)return false;for(a+=2;*a;a++)if(!strchr("0123456789abcdefABCDEF",*a))return false;return true;}
 static struct {long long id; char title[256];} windows[128];
@@ -63,7 +63,9 @@ static void read_tasks(struct json_object*a,const char*active){
        struct task*t=&tasks[nt++];snprintf(t->address,sizeof t->address,"%s",addr);
        snprintf(t->title,sizeof t->title,"%s",str(v,"title"));snprintf(t->class_name,sizeof t->class_name,"%s",str(v,"class"));
        snprintf(t->initial_class,sizeof t->initial_class,"%s",str(v,"initialClass"));
-       t->active=!strcmp(addr,active);
+       t->active=!strcmp(addr,active);t->urgent=field(v,"urgent")?yes(v,"urgent"):false;
+       if(!field(v,"urgent"))for(int j=0;j<old_count;j++)if(!strcmp(old[j].address,addr)){t->urgent=old[j].urgent;break;}
+       if(t->active)t->urgent=false;
     }
     int pos=0;
     for(int i=0;i<old_count;i++)for(int j=pos;j<nt;j++)if(!strcmp(old[i].address,tasks[j].address)){
@@ -75,6 +77,14 @@ static bool read_wm_layout(struct json_object*a){
     const char*l=str(a,"tiledLayout");if(!*l)l=str(a,"layout");
     if(!strcmp(l,"unknown")||strlen(l)>=sizeof wm_layout)l="";
     bool changed=strcmp(wm_layout,l)!=0;snprintf(wm_layout,sizeof wm_layout,"%s",l);layout_checked=monotonic_ms();return changed;
+}
+static bool mark_urgent(const char*wire){
+ const char*a=wire;if(!strncmp(a,"0x",2))a+=2;size_t len=strlen(a);
+ if(!len||len>16||strspn(a,"0123456789abcdefABCDEF")!=len)return false;
+ while(*a=='0'&&a[1])a++;
+ for(int i=0;i<nt;i++){const char*b=tasks[i].address+2;while(*b=='0'&&b[1])b++;
+   if(!strcasecmp(a,b)&&!tasks[i].active&&!tasks[i].urgent){tasks[i].urgent=true;task_revision++;return true;}
+ }return false;
 }
 static void hypr_refresh(unsigned flags){
     if(flags&1){
@@ -143,7 +153,7 @@ int ipc_open(void){
 }
 int ipc_fd(void){return eventfd;}
 int ipc_events(void){
-    if(eventfd<0)return 0;bool changed=false;unsigned refresh=0;
+    if(eventfd<0)return 0;bool changed=false;unsigned refresh=0;char urgent[64][40];int nu=0;
     for(int rounds=0;rounds<8;rounds++){
         if(used==sizeof eventbuf-1){used=0;ipc_close();return 1;}
         ssize_t n=read(eventfd,eventbuf+used,sizeof eventbuf-1-used);
@@ -152,6 +162,7 @@ int ipc_events(void){
         used+=(size_t)n;eventbuf[used]=0;char*start=eventbuf,*end;
         while((end=memchr(start,'\n',used-(size_t)(start-eventbuf)))){
           *end=0;if(kind==1){changed |= niri_event(start);}
+          else if(!strncmp(start,"urgent>>",8)&&nu<64){snprintf(urgent[nu++],40,"%s",start+8);}
           else if(!strncmp(start,"activelayout",12)){refresh|=4;}
           else if(!strncmp(start,"configreloaded",14)){refresh|=7;}
           else if(!strncmp(start,"activespecial",13)||!strncmp(start,"workspace",9)||!strncmp(start,"focusedmon",10)||!strncmp(start,"createworkspace",15)||!strncmp(start,"destroyworkspace",16)||!strncmp(start,"moveworkspace",13)||!strncmp(start,"renameworkspace",15))refresh|=3;
@@ -160,7 +171,7 @@ int ipc_events(void){
         }
         size_t remain=used-(size_t)(start-eventbuf);memmove(eventbuf,start,remain);used=remain;
     }
-    if(refresh){hypr_refresh(refresh);changed=true;}return changed;
+    if(refresh){hypr_refresh(refresh);changed=true;}for(int i=0;i<nu;i++)changed|=mark_urgent(urgent[i]);return changed;
 }
 void ipc_close(void){if(eventfd>=0)close(eventfd);eventfd=-1;count=0;used=0;nw=0;focused=0;nt=0;task_revision++;wm_layout[0]=0;title[0]=0;strcpy(layout,"—");if(layouts)json_object_put(layouts);layouts=NULL;}
 int ipc_layout_tick(void){
@@ -202,6 +213,8 @@ int ipc_task_count(void){return nt;}
 const char *ipc_task_title(int i){return i>=0&&i<nt?tasks[i].title:"";}
 const char *ipc_task_class(int i){return i>=0&&i<nt?tasks[i].class_name:"";}
 int ipc_task_active(int i){return i>=0&&i<nt&&tasks[i].active;}
+int ipc_task_urgent(int i){return i>=0&&i<nt&&tasks[i].urgent;}
+void ipc_preview_attention(void){if(nt>2&&!tasks[2].active){tasks[2].urgent=true;snprintf(tasks[2].class_name,sizeof tasks[2].class_name,"gimp");snprintf(tasks[2].title,sizeof tasks[2].title,"Preview: attention");task_revision++;}}
 const char *ipc_task_address(int i){return i>=0&&i<nt?tasks[i].address:"";}
 const char *ipc_task_initial_class(int i){return i>=0&&i<nt?tasks[i].initial_class:"";}
 unsigned ipc_task_revision(void){return task_revision;}
@@ -222,5 +235,5 @@ int ipc_task_focus(int i){return ipc_task_focus_address(ipc_task_address(i));}
 
 void ipc_preview_count(int count){
  ipc_preview();task_revision++;if(count<0)count=0;if(count>64)count=64;nt=count;
- for(int i=0;i<nt;i++){snprintf(tasks[i].address,sizeof tasks[i].address,"0x%x",i+1);snprintf(tasks[i].title,sizeof tasks[i].title,"Preview: App %d",i+1);snprintf(tasks[i].class_name,sizeof tasks[i].class_name,"%s",i%2?"chromium":"blender");tasks[i].initial_class[0]=0;tasks[i].active=i==0;}
+ for(int i=0;i<nt;i++){snprintf(tasks[i].address,sizeof tasks[i].address,"0x%x",i+1);snprintf(tasks[i].title,sizeof tasks[i].title,"Preview: App %d",i+1);snprintf(tasks[i].class_name,sizeof tasks[i].class_name,"%s",i%2?"chromium":"blender");tasks[i].initial_class[0]=0;tasks[i].active=i==0;tasks[i].urgent=false;}
 }

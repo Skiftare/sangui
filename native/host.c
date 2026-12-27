@@ -990,24 +990,28 @@ void sangui_shm_module(uint64_t h,int32_t i,int32_t x,int32_t w){
      ui_center(s->cr,ipc_label(a),xx,4,32,H-8,14,1,active?cfg_color(C_ON_ACCENT):fg);
    }
  }else if(id==M_START){
-   bool hot=hover(s,x,0,w,H);ui_fill(s->cr,x+4,4,w-8,H-8,11,hot?blend(card,cfg_color(C_HOVER),motion_progress(s)):card);
-   ui_mark(s->cr,x+12,(H-24)/2,24,accent);
+   bool hot=hover(s,x,0,w,H);int tile=H-8,tx=cfg_labels()?x+4:x+(w-tile)/2;
+   ui_fill(s->cr,tx,4,cfg_labels()?w-8:tile,tile,9,hot?blend(card,cfg_color(C_HOVER),motion_progress(s)):card);
+   ui_mark(s->cr,cfg_labels()?x+12:x+(w-24)/2,(H-24)/2,24,accent);
    if(cfg_labels())ui_text(s->cr,"Start",x+44,0,H,14,1,fg);
  }else if(id==M_RUNNER){
-   if(hover(s,x,0,w,H))ui_fill(s->cr,x+4,4,w-8,H-8,10,blend(card,cfg_color(C_HOVER),motion_progress(s)));
-   ui_search(s->cr,x+12,(H-18)/2,cfg_color(C_TEXT));if(cfg_labels())ui_text(s->cr,"Run",x+40,0,H,14,1,fg);
+   if(hover(s,x,0,w,H)){int tile=H-8;ui_fill(s->cr,cfg_labels()?x+4:x+(w-tile)/2,4,cfg_labels()?w-8:tile,tile,9,blend(card,cfg_color(C_HOVER),motion_progress(s)));}
+   ui_search(s->cr,cfg_labels()?x+12:x+(w-18)/2,(H-18)/2,cfg_color(C_TEXT));if(cfg_labels())ui_text(s->cr,"Run",x+40,0,H,14,1,fg);
  }else if(id==M_TASKS){
    int n=taskbar_count(),tw=cfg_labels()?156:40,visible=w/tw;bool truncated=visible<n;if(truncated&&visible>0)visible--;if(visible>n)visible=n;
    for(int a=0;a<visible;a++){
      int xx=x+a*tw,windows=taskbar_windows(a);bool active=taskbar_active(a),hot=hover(s,xx,0,tw,H);
      if(s->task_hit_count<TASKBAR_LIMIT){struct task_hit*t=&s->task_hits[s->task_hit_count++];t->x=xx;t->w=tw;snprintf(t->key,sizeof t->key,"%s",taskbar_key(a));}
-     if(active||hot)ui_fill(s->cr,xx+2,4,tw-4,H-8,10,active?cfg_color(C_SELECTED):blend(card,cfg_color(C_HOVER),motion_progress(s)));
-     if(windows)ui_fill(s->cr,xx+(tw-14)/2,H-5,14,2,1,active?accent:cfg_color(C_MUTED));
-     int ix=cfg_labels()?xx+8:xx+(tw-26)/2;
-     if(!taskbar_draw_icon(s->cr,a,ix,(H-26)/2,26)){
-       const char*c=taskbar_name(a);ui_fill(s->cr,ix,(H-26)/2,26,26,8,cfg_color(C_LINE));
-       if(c&&*c&&g_utf8_validate(c,-1,NULL)){char*t=g_utf8_substring(c,0,1);ui_center(s->cr,t,ix,(H-26)/2,26,26,14,1,fg);g_free(t);}
+     int tile=H-8,tx=cfg_labels()?xx+2:xx+(tw-tile)/2,tile_w=cfg_labels()?tw-4:tile;
+     if(active||hot){ui_fill(s->cr,tx,4,tile_w,tile,9,active?blend(card,fg,.16):blend(card,cfg_color(C_HOVER),motion_progress(s)));
+       if(active)ui_outline(s->cr,tx,4,tile_w,tile,9,1,blend(card,cfg_color(C_MUTED),.44));}
+     if(windows)ui_fill(s->cr,xx+(tw-12)/2,H-3,12,2,1,active?fg:cfg_color(C_MUTED));
+     int ix=cfg_labels()?xx+8:xx+(tw-24)/2;
+     if(!taskbar_draw_icon(s->cr,a,ix,(H-24)/2,24)){
+       const char*c=taskbar_name(a);ui_fill(s->cr,ix,(H-24)/2,24,24,7,cfg_color(C_LINE));
+       if(c&&*c&&g_utf8_validate(c,-1,NULL)){char*t=g_utf8_substring(c,0,1);ui_center(s->cr,t,ix,(H-24)/2,24,24,14,1,fg);g_free(t);}
      }
+     if(taskbar_attention(a)){ui_fill(s->cr,tx+tile_w-9,3,9,9,4.5,cfg_color(C_PANEL));ui_fill(s->cr,tx+tile_w-7,5,5,5,2.5,0xe7655d);}
      if(windows>1){char number[8];snprintf(number,sizeof number,"%d",windows);ui_fill(s->cr,xx+tw-15,2,14,13,5,cfg_color(C_PANEL));ui_center(s->cr,number,xx+tw-15,2,14,13,10,1,fg);}
      if(cfg_labels()&&tw>=70){cairo_save(s->cr);cairo_rectangle(s->cr,xx+40,0,tw-44,H);cairo_clip(s->cr);ui_text(s->cr,taskbar_title(a),xx+40,0,H,13,0,fg);cairo_restore(s->cr);}
    }
@@ -1387,6 +1391,7 @@ int32_t sangui_shm_tray_overflow_event(uint64_t h,int32_t event){
 void sangui_shm_tray_overflow_preview(void){tray_overflow_preview();}
 
 void sangui_shm_ipc_preview_count(int32_t n){taskbar_preview_separate();ipc_preview_count(n);}
+void sangui_shm_ipc_preview_attention(void){ipc_preview_attention();}
 
 uint64_t sangui_shm_editor_load(const uint8_t*p,uint64_t n){
  if(!n||n>=4096||memchr(p,0,n))return 0;

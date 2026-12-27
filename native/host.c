@@ -4,6 +4,7 @@
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
 #include "focus_grab.h"
+#include "pointer_cursor.h"
 #include "lock_bridge.h"
 #include <errno.h>
 #include <math.h>
@@ -71,6 +72,8 @@ struct host {
     struct wl_surface *surface;
     struct wl_seat *seat;
     struct wl_pointer *pointer;
+    struct pointer_cursor pointer_cursor;
+    struct {int x,y,w,h,role;} cursor_hits[32];int cursor_hit_count;
     struct wl_keyboard *keyboard;
     struct xkb_context *xkb;
     struct xkb_keymap *keymap;
@@ -364,23 +367,79 @@ static void start_code_event(struct host*s,unsigned code,bool eligible){
     s->code_tail=next;s->pending|=REDRAW;
 }
 static bool input_click(struct host*s,int x,int y);
+void sangui_shm_cursor_region(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t height,int32_t role){
+ struct host*s=host(h);if(w<=0||height<=0||s->cursor_hit_count>=32)return;
+ if(role!=POINTER_DEFAULT&&role!=POINTER_HAND&&role!=POINTER_CROSSHAIR&&role!=POINTER_TEXT&&role!=POINTER_GRAB&&role!=POINTER_GRABBING)return;
+ int i=s->cursor_hit_count++;s->cursor_hits[i].x=x;s->cursor_hits[i].y=y;s->cursor_hits[i].w=w;s->cursor_hits[i].h=height;s->cursor_hits[i].role=role;
+}
+static bool in_rect(int x,int y,int left,int top,int width,int height){return x>=left&&x<left+width&&y>=top&&y<top+height;}
+static int pointer_role(struct host*s){
+ if(!s->inside)return POINTER_DEFAULT;
+ int x=s->px,y=s->py;
+ if(s->task_dragged||s->tray_dragged||s->widget_dragged)return POINTER_GRABBING;
+ bool text=(s->mode==1||s->mode==2)?s->app_context!=1:s->mode==7&&s->editor_entry_active;
+ if(text&&s->input_field==(s->app_context==2)&&in_rect(x,y,s->input_x,s->input_y,s->input_w,s->input_h))return POINTER_TEXT;
+ for(int i=s->cursor_hit_count-1;i>=0;i--)if(in_rect(x,y,s->cursor_hits[i].x,s->cursor_hits[i].y,s->cursor_hits[i].w,s->cursor_hits[i].h))return s->cursor_hits[i].role;
+ if(s->mode==70||s->mode==7)return POINTER_DEFAULT;
+ if(s->app_context==2){
+   int field=context_edit_pick(s,x,y);
+   if(field>=0){int row=context_field_row(s),yy=s->context_y+36+field*row;bool compact=row<40;
+     int ix=s->context_x+(compact?76:12),iy=yy+(compact?1:19);
+     if(in_rect(x,y,ix,iy,s->context_x+s->context_w-12-ix,compact?MAX(18,row-2):MIN(25,row-20)))return POINTER_TEXT;
+     return POINTER_HAND;
+   }
+   return zone(s,x,y)==924?POINTER_HAND:POINTER_DEFAULT;
+ }
+ if(s->app_context==1)return context_pick(s,x,y)>=0?POINTER_HAND:POINTER_DEFAULT;
+ if(s->mode==3){
+   if(s->toplevel){
+     bool l=x<6,r=x>=s->width-6,t=y<6,b=y>=s->height-6;
+     if(t&&(l||r))return l?POINTER_NW:POINTER_NE;if(b&&(l||r))return l?POINTER_SW:POINTER_SE;
+     if(t)return POINTER_N;if(b)return POINTER_S;if(l)return POINTER_W;if(r)return POINTER_E;
+   }
+   if(in_rect(x,y,s->width-44,8,36,36))return POINTER_HAND;
+   if(s->toplevel&&y<44)return POINTER_GRAB;
+   if(s->width>=780&&in_rect(x,y,12,84,160,396))return POINTER_HAND;
+   int dx=x-settings_origin(s);
+   if(s->width<780&&in_rect(dx,y,20,70,558,36))return POINTER_HAND;
+   if(s->settings_tab==0){
+     if(widget_hit_at(s,x,y)>=0||(y>=140&&y<164&&widget_zone_at(s,x,y)>=0))return POINTER_GRAB;
+     if(in_rect(dx,y,510,108,70,26)||s->widget_selected&&y>=480&&y<508&&(dx>=84&&dx<186||dx>=280&&dx<372||dx>=450&&dx<562))return POINTER_HAND;
+     return POINTER_DEFAULT;
+   }
+   if(dx<20||dx>=580)return POINTER_DEFAULT;
+   if(s->settings_tab==1||s->settings_tab==5){if(y>=164&&y<164+settings_rows(s)*40)return POINTER_HAND;}
+   if(s->settings_tab==2&&y>=128&&y<528||s->settings_tab==3&&y>=168&&y<372||s->settings_tab==4&&y>=232&&y<280||s->settings_tab==6&&y>=156&&y<492||s->settings_tab==7&&y>=378+wallpaper_preview_height(s)-224&&y<570+wallpaper_preview_height(s)-224||s->settings_tab==8&&y>=116&&y<512)return POINTER_HAND;
+   return POINTER_DEFAULT;
+ }
+ int z=zone(s,x,y);
+ if(s->mode==1){if(z==90||z==91||z>=100&&z<116&&s->offset+z-100<s->folder_count+s->result_count)return POINTER_HAND;return POINTER_DEFAULT;}
+ if(s->mode==2){int fy=runner_bottom(s)?s->height-60:0;return z>=200||in_rect(x,y,s->width-52,fy+18,36,24)?POINTER_HAND:POINTER_DEFAULT;}
+ if(s->mode==0&&z>=1000){int i=(z-1000)/128;if(i>=s->module_count)return POINTER_DEFAULT;
+   int id=s->module_id[i];return id==M_START||id==M_RUNNER||id==M_TASKS||id==M_TRAY||id==M_WORKSPACES||id==M_SETTINGS||id>=M_PLUGIN?POINTER_HAND:POINTER_DEFAULT;}
+ if(s->mode==4||s->mode==5||s->mode==6||s->mode==8)return z>=0?POINTER_HAND:POINTER_DEFAULT;
+ return POINTER_DEFAULT;
+}
+static void cursor_update(struct host*s){
+ if(s->inside)pointer_cursor_update(&s->pointer_cursor,s->compositor,s->shm,s->pointer,pointer_role(s),s->scale);
+}
 static void pointer_enter(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *surface, wl_fixed_t x, wl_fixed_t y) {
     (void)p; (void)serial;
     struct host *s = d;
-    s->inside = surface == s->surface;
-    s->px = wl_fixed_to_int(x); s->py = wl_fixed_to_int(y);hover_update(s);
+    s->inside = surface == s->surface;s->pointer_cursor.serial=s->inside?serial:0;
+    s->px = wl_fixed_to_int(x); s->py = wl_fixed_to_int(y);hover_update(s);cursor_update(s);
 }
-static void pointer_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *surface) { (void)p; (void)serial; (void)surface; struct host*s=d;s->inside=false;if(!s->pointer_pressed&&s->mode==3){if(s->widget_dragged)s->pending|=REDRAW;s->pressed_widget=0;s->widget_dragged=false;s->widget_zone=-1;}hover_update(s); }
+static void pointer_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *surface) { (void)p; (void)serial; (void)surface; struct host*s=d;s->inside=false;pointer_cursor_leave(&s->pointer_cursor);if(!s->pointer_pressed&&s->mode==3){if(s->widget_dragged)s->pending|=REDRAW;s->pressed_widget=0;s->widget_dragged=false;s->widget_zone=-1;}hover_update(s); }
 static void pointer_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t x, wl_fixed_t y) {
     (void)p; (void)t;
     struct host *s = d;
     s->px = wl_fixed_to_int(x); s->py = wl_fixed_to_int(y);
-    if(s->mode==70){editor_event(s,27);return;}
-    if(s->mode==7){if(s->editor_down)editor_event(s,2);return;}
+    if(s->mode==70){cursor_update(s);editor_event(s,27);return;}
+    if(s->mode==7){cursor_update(s);if(s->editor_down)editor_event(s,2);return;}
     if(s->pointer_pressed&&s->mode==3&&s->settings_tab==0&&(s->pressed_widget||s->widget_zone>=0)&&(abs(s->px-s->press_x)>6||abs(s->py-s->press_y)>6)){s->widget_dragged=true;s->pending|=REDRAW;}
     if(s->pressed_task[0]&&(abs(s->px-s->press_x)>8||abs(s->py-s->press_y)>8)){s->task_dragged=true;s->pending|=REDRAW;}
     if(s->pressed_tray&&(abs(s->px-s->press_x)>6||abs(s->py-s->press_y)>6)){s->tray_dragged=true;s->pending|=REDRAW;}
-    hover_update(s);
+    hover_update(s);cursor_update(s);
 }
 static void pointer_button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t t, uint32_t button, uint32_t state) {
     (void)p; (void)serial; (void)t;
@@ -555,7 +614,7 @@ static void seat_caps(void *d, struct wl_seat *seat, uint32_t caps) {
         s->pointer = wl_seat_get_pointer(seat);
         if (s->pointer) wl_pointer_add_listener(s->pointer, &pointer_listener, s);
     } else if (!(caps & WL_SEAT_CAPABILITY_POINTER) && s->pointer) {
-        wl_pointer_destroy(s->pointer); s->pointer = NULL; s->inside = false;
+        pointer_cursor_detach(&s->pointer_cursor);wl_pointer_destroy(s->pointer); s->pointer = NULL; s->inside = false;
     }
 }
 static const struct wl_seat_listener seat_listener = { .capabilities = seat_caps };
@@ -574,6 +633,8 @@ static void global(void *d, struct wl_registry *reg, uint32_t name, const char *
         s->wm=wl_registry_bind(reg,name,&xdg_wm_base_interface,version<3?version:3);if(s->wm)xdg_wm_base_add_listener(s->wm,&wm_listener,s);
     } else if(!strcmp(iface,sangui_focus_manager_interface.name)&&s->menu&&s->mode!=3&&s->mode!=7&&s->mode!=10&&s->mode!=70&&!s->focus_manager){
         s->focus_manager=wl_registry_bind(reg,name,&sangui_focus_manager_interface,1);
+    } else if (!strcmp(iface,"wp_cursor_shape_manager_v1")){
+        pointer_cursor_bind(&s->pointer_cursor,reg,name,version);
     } else if (!strcmp(iface, wl_seat_interface.name) && !s->seat) {
         s->seat = wl_registry_bind(reg, name, &wl_seat_interface, 1);
         s->seat_name = name;
@@ -601,7 +662,7 @@ static void global_remove(void *d, struct wl_registry *reg, uint32_t name) {
     }
     if (s->seat && s->seat_name == name) {
         if(s->keyboard) {wl_keyboard_destroy(s->keyboard);s->keyboard=NULL;}
-        if (s->pointer) wl_pointer_destroy(s->pointer);
+        if (s->pointer){pointer_cursor_detach(&s->pointer_cursor);wl_pointer_destroy(s->pointer);}
         wl_seat_destroy(s->seat);
         s->pointer = NULL; s->seat = NULL; s->inside = false;
     }
@@ -661,6 +722,7 @@ static void destroy(struct host *s) {
     g_list_free_full(s->apps,g_object_unref);
     for(int i=0;i<s->folder_count;i++)g_free(s->folders[i]);
     for (int i = 0; i < BUFFER_COUNT; ++i) free_buffer(&s->buffers[i]);
+    pointer_cursor_destroy(&s->pointer_cursor);
     if (s->pointer) wl_pointer_destroy(s->pointer);
     if (s->seat) wl_seat_destroy(s->seat);
     for (int i = 0; i < OUTPUT_COUNT; ++i) if (s->outputs[i].wl){output_detach(&s->outputs[i]);wl_output_destroy(s->outputs[i].wl);}
@@ -797,7 +859,7 @@ int32_t sangui_shm_begin(uint64_t h) {
     s->drawing = b;
     s->cr = cairo_create(b->image);
     if (cairo_status(s->cr) != CAIRO_STATUS_SUCCESS) { cairo_destroy(s->cr); s->cr = NULL; s->drawing = NULL; return -1; }
-    cairo_scale(s->cr, s->scale, s->scale);
+    cairo_scale(s->cr, s->scale, s->scale);s->cursor_hit_count=0;
     return 1;
 }
 static void color(cairo_t *cr, uint32_t rgb) { cairo_set_source_rgb(cr, ((rgb >> 16) & 255) / 255.0, ((rgb >> 8) & 255) / 255.0, (rgb & 255) / 255.0); }
@@ -878,6 +940,7 @@ int32_t sangui_shm_present(uint64_t h) {
     cairo_surface_flush(b->image);
     if (status != CAIRO_STATUS_SUCCESS || cairo_surface_status(b->image) != CAIRO_STATUS_SUCCESS) return -1;
     if (!s->display) return 0; /* preview uses the same buffer and draw code */
+    cursor_update(s);
     struct damage d=(s->mode==9||(s->mode==7&&!s->editor_entry_active))?(struct damage){0,0,b->w,b->h}:frame_damage(s->shown_scale==s->scale?s->shown:NULL,b);
     bool animate=((s->animating&&cfg_motion())||s->runner_frames)&&!s->frame_callback;
     if(s->input_context!=s->app_context||s->input_context_x!=s->context_x||s->input_context_y!=s->context_y||s->input_context_w!=s->context_w||s->input_context_h!=s->context_h)s->input_dirty=true;

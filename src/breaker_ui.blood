@@ -18,6 +18,7 @@ priv fn breaker_center(h:u64,t:str,x:i32,y:i32,w:i32,height:i32,size:i32,bold:i3
 priv fn breaker_text(h:u64,t:str,x:i32,y:i32,height:i32,size:i32,bold:i32,col:u32) needs {ShmHost} {
     ShmHost.text(h,std.bytes.of_str(t),x,y,height,size,bold,col)
 }
+priv fn breaker_close_rect()->Rect {Rect{x:426,y:0,w:54,h:39}}
 priv fn draw_breaker(h:u64,s:Breaker)->i32 needs {ShmHost} {
     let ready=ShmHost.begin(h)
     if ready<=0 {return ready}
@@ -70,6 +71,9 @@ priv fn draw_breaker(h:u64,s:Breaker)->i32 needs {ShmHost} {
     let sec=s.ticks*8/1000
     breaker_text(h,"${sec}s active",ox+151,oy+509,18,11,1,BC_MUTED)
     breaker_text(h,"Left / Right  Move     P   Pause     Esc   Exit",ox+24,oy+532,18,12,0,BC_MUTED)
+    let close=breaker_close_rect()
+    ShmHost.cursor_region(h,ox+close.x,oy+close.y,close.w,close.h,CURSOR_HAND)
+    ShmHost.cursor_region(h,fx,fy,FIELD_W,FIELD_H,CURSOR_CROSSHAIR)
     breaker_text(h,"×",ox+440,oy+4,30,22,1,BC_MUTED)
     if ShmHost.present(h)<0 {return -1}
     1
@@ -133,7 +137,7 @@ priv fn run_breaker()->u8 needs {ShmHost} {
             else if kind==25 {left=false;right=false;s=breaker_pause(s);carry=0u64}
             else if kind==27&&s.phase==1&&mx>=24&&mx<456&&my>=88&&my<502 {s=breaker_move(s,(mx-24)*256)}
             else if kind==26 {
-                if mx>=426&&my<39&&my>=0 {return 0u8}
+                if hit(breaker_close_rect(),mx,my) {return 0u8}
                 if mx>=24&&mx<456&&my>=88&&my<502 {
                     s=breaker_move(s,(mx-24)*256)
                     if s.phase!=1 {s=breaker_toggle(s);carry=0u64}

@@ -77,3 +77,8 @@ test "Breaker misses exhaust three lives and restart clears all progress" {
     assert s.ticks==0
     assert s.round==1
 }
+
+test "close control uses the same bounds for pointer and click" {
+    let r=breaker_close_rect()
+    assert hit(r,450,18)&&!hit(r,220,70)&&!hit(r,450,40)
+}

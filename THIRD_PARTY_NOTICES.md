@@ -113,3 +113,9 @@ IN THE SOFTWARE.
 
 
 The optional locker includes generated ext-session-lock-v1 protocol bindings from wayland-protocols 1.44 (Copyright 2021 Isaac Freund). Their MIT notice is retained in each generated file; see [lockscreen/README.md](lockscreen/README.md).
+
+## Cursor shape protocol
+
+The minimal pointer bindings derive from wayland-protocols cursor-shape-v1.
+Copyright 2018 The Chromium Authors; Copyright 2023 Simon Ser.
+Their MIT permission and disclaimer are the same as those reproduced for the xdg-output protocol above.

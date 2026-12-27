@@ -45,6 +45,7 @@ priv fn editor_paint(h: u64, image: u64, r: Rect, marks: [Mark], labels: [str], 
 }
 priv fn label(h: u64, t: str, x: i32, y: i32, wid: i32, bg: u32) needs { ShmHost } {
     ShmHost.editor_button(h,x,y,wid,32,bg)
+    ShmHost.cursor_region(h,x,y,wid,32,CURSOR_HAND)
     ShmHost.text(h,std.bytes.of_str(t),x+8,y,32,13,1,if bg==ShmHost.color(3) { ShmHost.color(0) } else { ShmHost.color(4) })
 }
 priv const EDITOR_COLORS: [u32; 5] = [0xff626e,0xffd166,0x68e3ad,0x66b8ff,0xffffff]
@@ -54,6 +55,7 @@ priv fn controls(h: u64, tool: i32, color: i32, width: i32, status: str) needs {
     while i < 5 {
         label(h,names[i.to_u64()].clone(),16+i*74,12,70,if tool==i+1 { ShmHost.color(3) } else { ShmHost.color(2) })
         ShmHost.editor_button(h,16+i*34,54,30,30,EDITOR_COLORS[i.to_u64()])
+        ShmHost.cursor_region(h,16+i*34,54,30,30,CURSOR_HAND)
         if color==i { ShmHost.rect(h,16+i*34,86,30,3,ShmHost.color(4)) }
         i=i+1
     }
@@ -118,6 +120,7 @@ priv fn select_region(h:u64,image:u64) -> u64 needs { ShmHost } {
             if ready==1 {
                 ShmHost.fill(h,ShmHost.color(0))
                 ShmHost.editor_image(h,image,area.x,area.y,area.w,area.h)
+                ShmHost.cursor_region(h,area.x,area.y,area.w,area.h,CURSOR_CROSSHAIR)
                 ShmHost.text(h,std.bytes.of_str("Drag to select a region · Esc cancel"),16,8,36,16,1,ShmHost.color(4))
                 if active {
                     let r=region_rect(area,x0,y0,x1,y1)
@@ -200,6 +203,7 @@ priv fn run_editor_session(h:u64,image:u64) -> u8 needs { ShmHost } {
                 ShmHost.fill(h,ShmHost.color(0))
                 let r=image_area(h,image,100)
                 editor_paint(h,image,r,marks.view_of(),labels.view_of(),at)
+                ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_CROSSHAIR)
                 if active && tool!=1 && tool!=5 {
                     ShmHost.editor_transform(h,r.x,r.y,r.w,r.h,ShmHost.editor_w(image),ShmHost.editor_h(image))
                     paint_mark(h,make_mark(tool,x0,y0,x1,y1,width,EDITOR_COLORS[color.to_u64()],group,-1),"")

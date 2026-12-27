@@ -3,6 +3,7 @@ namespace sangui
 priv extern service ShmHost {
     fn start_code_pop(h:u64)->u64 = "sangui_shm_start_code_pop"
     fn breaker_spawn()->i32 = "sangui_shm_breaker_spawn"
+    fn cursor_region(h:u64,x:i32,y:i32,w:i32,height:i32,role:i32) = "sangui_shm_cursor_region"
     fn editor_button(h: u64, x: i32, y: i32, w: i32, height: i32, bg: u32) = "sangui_shm_editor_button"
     fn editor_load(p: [u8]) -> u64 = "sangui_shm_editor_load"
     fn editor_capture(mode: i32) -> u64 = "sangui_shm_editor_capture"

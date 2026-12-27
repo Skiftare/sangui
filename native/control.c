@@ -31,6 +31,8 @@ static int decode(const char*c){
     if(!strcmp(c,"stop"))return CTL_STOP;
     if(!strcmp(c,"tray"))return CTL_TRAY;
     if(!strcmp(c,"layout-refresh"))return CTL_LAYOUT;
+    if(!strcmp(c,"capture-region"))return CTL_CAPTURE_REGION;
+    if(!strcmp(c,"capture-screen"))return CTL_CAPTURE_SCREEN;
     return CTL_NONE;
 }
 int ctl_open(void){

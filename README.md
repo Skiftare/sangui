@@ -85,6 +85,8 @@ end)
 
 For older/custom layout switch scripts, invoke `sangui layout-refresh` after the change has taken effect. Sangui does not write these bindings or change compositor settings.
 
+To capture menus and the panel as they appear at the moment of a screenshot, bind Win+Shift+S to `sangui screenshot edit region` and Print to `sangui screenshot edit screen`. When the shell is running, these commands first ask it to freeze the currently mapped desktop, before the editor receives focus. The editor receives a private anonymous PNG file descriptor. Nothing is saved or copied until you choose an export; external slurp/hyprshot bindings cannot provide this ordering guarantee.
+
 ## Configuration
 
 The constructor persists changes to `$XDG_CONFIG_HOME/sangui/config.ini` (defaults to `~/.config/sangui/config.ini`). The order is literal within each zone; the center zone is centered by its actual measured total width and clamped between the left/right zones. Narrow displays clip available task slots and show a count when space allows. Hiding every widget is recoverable via `sangui settings` or editing the file and reloading.

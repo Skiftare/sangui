@@ -26,12 +26,22 @@ static char*new_path(void){
  close(fd);return path;
 }
 static bool binary_available(const char*name){char*p=g_find_program_in_path(name);bool ok=p!=NULL;g_free(p);return ok;}
+struct grim_wait {GMainLoop*loop;GError*err;bool ok;};
+static void grim_done(GObject*object,GAsyncResult*result,gpointer data){
+ struct grim_wait*w=data;w->ok=g_subprocess_wait_check_finish(G_SUBPROCESS(object),result,&w->err);g_main_loop_quit(w->loop);
+}
+static gboolean grim_timeout(gpointer data){g_subprocess_force_exit(G_SUBPROCESS(data));return G_SOURCE_REMOVE;}
 static int run_grim(const char*geometry,const char*path){
- char*full[]={"grim","-t","png",(char*)path,NULL};
- char*region[]={"grim","-t","png","-g",(char*)geometry,(char*)path,NULL};
- GError*err=NULL;int status=0;bool ok=g_spawn_sync(NULL,geometry?region:full,NULL,G_SPAWN_SEARCH_PATH,NULL,NULL,NULL,NULL,&status,&err);
- if(ok)ok=g_spawn_check_wait_status(status,&err);
- if(err){fprintf(stderr,"sangui: grim: %s\n",err->message);g_error_free(err);}return ok?0:-1;
+ const char*full[]={"grim","-t","png",path,NULL};
+ const char*region[]={"grim","-t","png","-g",geometry,path,NULL};
+ GError*err=NULL;GSubprocess*p=g_subprocess_newv(geometry?region:full,G_SUBPROCESS_FLAGS_NONE,&err);
+ if(!p){if(err){fprintf(stderr,"sangui: grim: %s\n",err->message);g_error_free(err);}return -1;}
+ GMainContext*ctx=g_main_context_new();g_main_context_push_thread_default(ctx);
+ struct grim_wait w={.loop=g_main_loop_new(ctx,FALSE)};
+ GSource*deadline=g_timeout_source_new(3000);g_source_set_callback(deadline,grim_timeout,p,NULL);g_source_attach(deadline,ctx);
+ g_subprocess_wait_check_async(p,NULL,grim_done,&w);g_main_loop_run(w.loop);
+ g_source_destroy(deadline);g_source_unref(deadline);g_main_loop_unref(w.loop);g_main_context_pop_thread_default(ctx);g_main_context_unref(ctx);g_object_unref(p);
+ if(w.err){fprintf(stderr,"sangui: grim: %s\n",w.err->message);g_error_free(w.err);}return w.ok?0:-1;
 }
 static int copy_png(const char*path){
  int fd=open(path,O_RDONLY|O_CLOEXEC);if(fd<0)return -1;
@@ -87,4 +97,16 @@ int screenshot_spawn(int mode,bool copy){
  char*argv[]={"/proc/self/exe","screenshot",mode==1?"region":"screen",copy?"--copy":NULL,NULL};
  GError*err=NULL;bool ok=g_spawn_async(NULL,argv,NULL,0,NULL,NULL,NULL,&err);
  if(err){fprintf(stderr,"sangui: %s\n",err->message);g_error_free(err);}return ok?0:-1;
+}
+
+int screenshot_spawn_frozen(int mode){
+ if(mode!=1&&mode!=2)return -1;
+ char*path=NULL;if(screenshot_capture(2,&path)||!path)return -1;
+ int fd=open(path,O_RDONLY|O_CLOEXEC|O_NOFOLLOW);g_remove(path);g_free(path);if(fd<0)return -1;
+ GSubprocessLauncher*launcher=g_subprocess_launcher_new(G_SUBPROCESS_FLAGS_NONE);
+ g_subprocess_launcher_take_fd(launcher,fd,3);
+ const char*argv[]={"/proc/self/exe","--frozen-capture",mode==1?"region":"screen",NULL};
+ GError*err=NULL;GSubprocess*child=g_subprocess_launcher_spawnv(launcher,argv,&err);g_object_unref(launcher);
+ if(err){fprintf(stderr,"sangui: frozen capture: %s\n",err->message);g_error_free(err);}
+ if(!child)return -1;g_object_unref(child);return 0;
 }

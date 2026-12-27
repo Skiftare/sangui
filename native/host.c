@@ -1730,6 +1730,7 @@ int32_t sangui_shm_tray_menu_event(uint64_t h,int32_t event){
 void sangui_shm_tray_menu_close(void){tray_menu_close();}
 
 int32_t sangui_shm_screenshot(int32_t mode,int32_t copy){return screenshot_run(mode,copy!=0);}
+int32_t sangui_shm_capture_frozen(int32_t mode){return screenshot_spawn_frozen(mode);}
 void sangui_shm_screenshot_menu(uint64_t h){
  struct host*s=host(h);section_header(s,"Screenshot","Choose what to capture");
  const char*labels[]={"Select a region","Entire screen(s)"};

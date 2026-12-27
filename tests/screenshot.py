@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 
@@ -43,6 +44,8 @@ printf '\\211PNG\\015\\012\\032\\012' > "$path"''')
 /bin/cat > "$SANGUI_FIXTURE_COPY"''')
         third=Path(call("screen","--copy"));assert copied.read_bytes()==third.read_bytes()
         script("grim","exit 1");before=set(first.parent.iterdir());call("screen",code=2);assert set(first.parent.iterdir())==before
+        script("grim","exec /bin/sleep 8");start=time.monotonic();call("screen",code=2)
+        assert time.monotonic()-start<5 and set(first.parent.iterdir())==before
         call("window",code=2)
         print("PASS: missing dependencies, exact region/screen argv, unique XDG path, cancel, malformed geometry, optional copy, failure cleanup, unsupported window mode")
 

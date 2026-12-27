@@ -1,0 +1,27 @@
+namespace sangui
+
+test "detect Niri and Hyprland without guessing" {
+    assert detect_compositor(true, false) == .Niri
+    assert detect_compositor(false, true) == .Hyprland
+    assert detect_compositor(false, false) == .Unknown
+    assert detect_compositor(true, true) == .Unknown
+}
+
+test "wall clock is zero padded" {
+    let t = std.time.Timestamp { ns: 0 }
+    let midnight = std.time.utc(t)
+    let offset = std.time.at_offset(t, 9 * 3600 + 5 * 60)
+    assert clock_label(midnight) == "00:00"
+    assert clock_label(offset) == "09:05"
+}
+
+test "bar reserves its height without taking focus" {
+    let options = panel_options()
+    assert options.layer == .Some(.Top)
+    assert options.exclusive_zone == 36
+    assert options.top == .Some(0)
+    assert options.left == .Some(0)
+    assert options.right == .Some(0)
+    assert options.bottom == .None
+    assert options.keyboard == .None
+}

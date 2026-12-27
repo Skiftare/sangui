@@ -2,4 +2,7 @@ Package {
     name: "sangui"
     version: "0.1.0"
     entry: "sangui.main"
+    toolchain: "0.0.25"
+    caps: [.Env, .Clock, .Stdio]
+    deps: [Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }]
 }

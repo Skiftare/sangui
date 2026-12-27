@@ -35,6 +35,8 @@ int main(void){
  s->app_context=0;s->mode=1;s->pending=0;pointer_leave(s,NULL,0,NULL);assert(!(s->pending&CLOSED));grab_cleared(s,NULL);assert(s->pending&CLOSED);
  s->mode=3;s->pending=0;key_leave(s,NULL,0,NULL);assert(!(s->pending&CLOSED));
  s->width=900;s->height=680;assert(settings_origin(s)==240&&settings_rows(s)==11);
+ uint64_t fresh=sangui_shm_preview(900,680);assert(fresh);struct host*settings=host(fresh);sangui_shm_mode(fresh,3);settings->inside=true;
+ pointer_motion(settings,NULL,0,wl_fixed_from_int(450),wl_fixed_from_int(220));assert(!settings->widget_dragged&&settings->widget_zone==-1);sangui_shm_close(fresh);
  s->widget_zone=-1;s->inside=true;s->settings_tab=0;
  assert(sangui_shm_begin(h)==1);sangui_shm_fill(h,cfg_color(C_BG));sangui_shm_designer_begin(h);sangui_shm_designer_zone(h,1,208,140,184,124);
  sangui_shm_designer_module(h,M_START,1,212,164,55,42);
@@ -43,6 +45,10 @@ int main(void){
  pointer_motion(s,NULL,0,wl_fixed_from_int(480),wl_fixed_from_int(185));assert(s->widget_dragged);
  pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_RELEASED);assert(sangui_shm_settings_event(h,CLICK)==1&&module_pos(M_SETTINGS)>=0&&cfg_zone(M_SETTINGS)==1);
  assert(cfg_panel_undo()==0&&module_pos(M_SETTINGS)<0);
+ s->px=270;s->py=148;pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_PRESSED);assert(s->widget_zone==0&&!s->pressed_widget);
+ pointer_motion(s,NULL,0,wl_fixed_from_int(459),wl_fixed_from_int(148));assert(s->widget_dragged);
+ pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_RELEASED);assert(sangui_shm_settings_event(h,CLICK)==1&&cfg_zone(M_WORKSPACES)==1);assert(cfg_panel_undo()==0&&cfg_zone(M_WORKSPACES)==0);
+ pointer_motion(s,NULL,0,wl_fixed_from_int(500),wl_fixed_from_int(230));assert(!s->widget_dragged&&s->widget_zone==-1);
  s->px=480;s->py=185;pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_PRESSED);assert(s->pressed_widget==M_START);
  pointer_motion(s,NULL,0,wl_fixed_from_int(920),wl_fixed_from_int(560));pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_RELEASED);assert(sangui_shm_settings_event(h,CLICK)==0&&module_pos(M_START)>=0&&cfg_zone(M_START)==1);
 

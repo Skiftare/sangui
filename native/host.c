@@ -322,13 +322,13 @@ static void pointer_enter(void *d, struct wl_pointer *p, uint32_t serial, struct
     s->inside = surface == s->surface;
     s->px = wl_fixed_to_int(x); s->py = wl_fixed_to_int(y);hover_update(s);
 }
-static void pointer_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *surface) { (void)p; (void)serial; (void)surface; struct host*s=d;s->inside=false;hover_update(s); }
+static void pointer_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *surface) { (void)p; (void)serial; (void)surface; struct host*s=d;s->inside=false;if(!s->pointer_pressed&&s->mode==3){if(s->widget_dragged)s->pending|=REDRAW;s->pressed_widget=0;s->widget_dragged=false;s->widget_zone=-1;}hover_update(s); }
 static void pointer_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t x, wl_fixed_t y) {
     (void)p; (void)t;
     struct host *s = d;
     s->px = wl_fixed_to_int(x); s->py = wl_fixed_to_int(y);
     if(s->mode==7){if(s->editor_down)editor_event(s,2);return;}
-    if(s->mode==3&&s->settings_tab==0&&(s->pressed_widget||s->widget_zone>=0)&&(abs(s->px-s->press_x)>6||abs(s->py-s->press_y)>6)){s->widget_dragged=true;s->pending|=REDRAW;}
+    if(s->pointer_pressed&&s->mode==3&&s->settings_tab==0&&(s->pressed_widget||s->widget_zone>=0)&&(abs(s->px-s->press_x)>6||abs(s->py-s->press_y)>6)){s->widget_dragged=true;s->pending|=REDRAW;}
     if(s->pressed_task[0]&&(abs(s->px-s->press_x)>8||abs(s->py-s->press_y)>8)){s->task_dragged=true;s->pending|=REDRAW;}
     if(s->pressed_tray&&(abs(s->px-s->press_x)>6||abs(s->py-s->press_y)>6)){s->tray_dragged=true;s->pending|=REDRAW;}
     hover_update(s);
@@ -342,6 +342,7 @@ static void pointer_button(void *d, struct wl_pointer *p, uint32_t serial, uint3
       int hover=task_hit_at(s,s->px);if(hover>=0)snprintf(s->hover_block,sizeof s->hover_block,"%s",s->task_hits[hover].key);
     }
     if(s->inside&&button==0x110&&state==WL_POINTER_BUTTON_STATE_PRESSED){
+      s->pressed_widget=0;s->widget_dragged=false;s->widget_zone=-1;
       if(s->toplevel&&s->seat){
         uint32_t edge=0;if(s->px<6)edge|=4;else if(s->px>=s->width-6)edge|=8;if(s->py<6)edge|=1;else if(s->py>=s->height-6)edge|=2;
         if(edge){xdg_toplevel_resize(s->toplevel,s->seat,serial,edge);return;}
@@ -604,7 +605,7 @@ static uint64_t open_layer(int32_t height, int mode, struct host *parent, int le
     if (height <= 0 || height > 1024) return 0;
     struct host *s = calloc(1, sizeof(*s));
     if (!s) return 0;
-    s->scale = 1; s->hover_zone=-1; s->popup_x=-1; s->bar_height = height; s->menu=menu; s->mode=mode;s->entry_focus=mode==1||mode==2;
+    s->scale = 1; s->hover_zone=-1; s->popup_x=-1;s->widget_zone=-1; s->bar_height = height; s->menu=menu; s->mode=mode;s->entry_focus=mode==1||mode==2;
     if(parent){s->popup_parent=parent;s->popup_left=left;s->requested_w=width;s->requested_h=height;}
     if(parent&&mode==10){s->hover_tray=parent->hover_tray;snprintf(s->hover_task,sizeof s->hover_task,"%s",parent->hover_task);snprintf(s->hover_address,sizeof s->hover_address,"%s",parent->hover_address);}
     if(parent&&mode==8){snprintf(s->context_task,sizeof s->context_task,"%s",parent->context_task);snprintf(s->context_address,sizeof s->context_address,"%s",parent->context_address);snprintf(s->context_id,sizeof s->context_id,"%s",parent->context_id);}
@@ -824,7 +825,7 @@ uint64_t sangui_shm_preview_scaled(int32_t w, int32_t height,int32_t scale) {
     if (w <= 0 || w > 16384 || height <= 0 || height > 16384||scale<1||scale>4) return 0;
     struct host *s = calloc(1, sizeof(*s));
     if (!s) return 0;
-    s->width = w; s->height = height; s->scale = scale; s->hover_zone=-1;s->configured = true;
+    s->width = w; s->height = height; s->scale = scale; s->hover_zone=-1;s->widget_zone=-1;s->configured = true;
     return (uint64_t)(uintptr_t)s;
 }
 void sangui_shm_preview_resize(uint64_t h,int32_t w,int32_t height){struct host*s=host(h);if(!s->display&&!s->drawing&&w>0&&height>0){s->width=w;s->height=height;}}
@@ -1177,7 +1178,7 @@ int32_t sangui_shm_ctl_open(void){return ctl_open();}
 void sangui_shm_ctl_close(void){ctl_close();}
 int32_t sangui_shm_ctl_next(void){return ctl_next();}
 int32_t sangui_shm_ctl_send(const uint8_t*c,uint64_t n){char b[32];if(n>=sizeof b||memchr(c,0,n))return -1;memcpy(b,c,n);b[n]=0;return ctl_send(b);}
-void sangui_shm_mode(uint64_t h,int32_t mode){host(h)->mode=mode;host(h)->entry_focus=mode==1||mode==2;}
+void sangui_shm_mode(uint64_t h,int32_t mode){struct host*s=host(h);s->mode=mode;s->entry_focus=mode==1||mode==2;s->pressed_widget=0;s->widget_dragged=false;s->widget_zone=-1;}
 
 void sangui_shm_cfg_open(void){cfg_load();}
 void sangui_shm_cfg_close(void){window_preview_shutdown();if(hover_image)cairo_surface_destroy(hover_image);hover_image=NULL;taskbar_clear();wallpaper_clear();icons_clear();cfg_close();}
@@ -1549,10 +1550,10 @@ int32_t sangui_shm_settings_event(uint64_t h,int32_t event){
  }
  if(!(event&CLICK)||s->click_button!=0x110)return 0;
  int x=s->click_x,y=s->click_y,origin=settings_origin(s);
- if((s->toplevel||s->width>=780)&&x>=s->width-44&&y>=8&&y<44&&!s->pressed_widget){s->pending|=CLOSED;return 0;}
- if(s->width>=780&&x>=12&&x<172&&y>=84&&y<436&&!s->pressed_widget){s->settings_tab=(y-84)/44;s->settings_scroll=s->selected=0;return 1;}
+ if((s->toplevel||s->width>=780)&&x>=s->width-44&&y>=8&&y<44&&!s->pressed_widget&&!s->widget_dragged){s->pending|=CLOSED;return 0;}
+ if(s->width>=780&&x>=12&&x<172&&y>=84&&y<436&&!s->pressed_widget&&!s->widget_dragged){s->settings_tab=(y-84)/44;s->settings_scroll=s->selected=0;return 1;}
  x-=origin;
- if(s->width<780&&y>=70&&y<106&&x>=20&&x<584&&!s->pressed_widget){s->settings_tab=(x-20)/70;s->settings_scroll=s->selected=0;transition(s);return 1;}
+ if(s->width<780&&y>=70&&y<106&&x>=20&&x<584&&!s->pressed_widget&&!s->widget_dragged){s->settings_tab=(x-20)/70;s->settings_scroll=s->selected=0;transition(s);return 1;}
  if(s->settings_tab==0){
    int pressed=s->pressed_widget,z=widget_zone_at(s,s->click_x,y),hit=widget_hit_at(s,s->click_x,y),origin_zone=s->widget_zone;
    bool drag=s->widget_dragged||abs(s->press_x-s->click_x)>6||abs(s->press_y-y)>6;s->pressed_widget=0;s->widget_dragged=false;s->widget_zone=-1;

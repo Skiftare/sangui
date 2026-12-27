@@ -1,0 +1,75 @@
+namespace sangui
+
+pub const VIDEO_CARD_W:i32=440
+pub const VIDEO_CARD_H:i32=320
+
+// Card actions intentionally do not execute or persist anything: the host
+// processes a confirmed output/file selection and increments its revision.
+pub const VIDEO_PICK_OUTPUT:i32=1
+pub const VIDEO_TOGGLE_MODE:i32=2
+pub const VIDEO_PICK_FILE:i32=3
+pub const VIDEO_PICK_POSTER:i32=4
+pub const VIDEO_TOGGLE_HWDEC:i32=5
+pub const VIDEO_RETRY:i32=6
+
+priv fn video_control_rect(id:i32)->Rect {
+    Rect{x:142,y:42+(id-1)*38,w:282,h:32}
+}
+priv fn video_card_hit(x:i32,y:i32,enabled:bool)->i32 {
+    let i=1i32
+    while i<=6 {
+        if (enabled||i<=2)&&hit(video_control_rect(i),x,y) {return i}
+        i=i+1
+    }
+    0
+}
+
+priv fn video_fit(h:u64,t:str,width:i32)->str needs {ShmHost} {
+    if ShmHost.text_width(h,std.bytes.of_str(t),12,0)<=width {return t.clone()}
+    let i=0u64
+    let best=0u64
+    while i<t.len() {
+        let n=utf_next(t,i)
+        let short=t[0..n].clone();short.push("…")
+        if ShmHost.text_width(h,std.bytes.of_str(short),12,0)>width {break}
+        best=n;i=n
+    }
+    let result=t[0..best].clone();result.push("…");result
+}
+priv fn video_text(h:u64,t:str,x:i32,y:i32,w:i32,bold:i32,col:u32) needs {ShmHost} {
+    let short=video_fit(h,t,w)
+    ShmHost.text(h,std.bytes.of_str(short),x,y,30,12,bold,col)
+}
+priv fn video_card_draw(h:u64,ox:i32,oy:i32,output:str,enabled:bool,file_label:str,poster_label:str,hwdec:bool,phase:i32) needs {ShmHost} {
+    let fg=ShmHost.color(4)
+    let muted=ShmHost.color(5)
+    let line=ShmHost.color(6)
+    let accent=ShmHost.color(3)
+    let card=ShmHost.color(2)
+    ShmHost.rect(h,ox,oy,VIDEO_CARD_W,VIDEO_CARD_H,ShmHost.color(0))
+    ShmHost.text(h,std.bytes.of_str("Video wallpaper"),ox+16,oy+4,30,18,1,fg)
+    let labels:[str;6]=["Output","Mode","Video file","Poster / palette","Hardware decode","Player"]
+    let vals:[str;6]=[output.clone(),if enabled {"Local video · Change"} else {"Static · Change"},if file_label=="" {"Choose local video…"} else {file_label.clone()},if poster_label=="" {"Use static wallpaper"} else {poster_label.clone()},if hwdec {"Auto-safe"} else {"Off"},if phase==VIDEO_RUNNING {"Restart"} else {"Retry (explicit)"}]
+    let i=1i32
+    while i<=6 {
+        let r=video_control_rect(i)
+        let active=enabled||i<=2
+        video_text(h,labels[(i-1).to_u64()],ox+16,oy+r.y,120,0,muted)
+        ShmHost.rect(h,ox+r.x,oy+r.y,r.w,r.h,line)
+        ShmHost.rect(h,ox+r.x+1,oy+r.y+1,r.w-2,r.h-2,card)
+        video_text(h,vals[(i-1).to_u64()],ox+r.x+10,oy+r.y+1,r.w-20,0,if active {fg} else {muted})
+        if active {ShmHost.cursor_region(h,ox+r.x,oy+r.y,r.w,r.h,CURSOR_HAND)}
+        i=i+1
+    }
+    video_text(h,video_status_label(phase),ox+16,oy+270,408,1,if phase==VIDEO_RUNNING {accent} else {muted})
+    video_text(h,"Muted · Loop · More CPU/GPU use than static",ox+16,oy+291,408,0,muted)
+}
+priv fn preview_video_wallpaper(path:str)->u8 needs {ShmHost} {
+    let h=ShmHost.preview(VIDEO_CARD_W,VIDEO_CARD_H)
+    if h==0 {return 2u8}
+    defer ShmHost.close(h)
+    if ShmHost.begin(h)<=0 {return 2u8}
+    video_card_draw(h,0,0,"DP-1",true,"ocean-loop.webm","ocean-poster.jpg",false,VIDEO_MISSING)
+    if ShmHost.present(h)<0||ShmHost.save(h,std.bytes.of_str(path))!=0 {return 2u8}
+    0u8
+}

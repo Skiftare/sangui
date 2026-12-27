@@ -1,0 +1,52 @@
+namespace sangui
+
+test "video wallpaper options never include user paths and constrain input" {
+    let opts=video_options("/tmp/a video 'quotes; &.mp4",false)
+    assert opts=="no-config no-audio loop-file=inf ytdl=no load-scripts=no demuxer=lavf demuxer-lavf-format=mov demuxer-lavf-o=protocol_whitelist=file"
+    assert video_options("/tmp/clip.webm",true).ends_with("demuxer-lavf-format=matroska demuxer-lavf-o=protocol_whitelist=file hwdec=auto-safe")
+    assert video_options("/tmp/clip.MKV",false).contains("format=matroska")
+    assert video_options("https://example.com/film.mp4",false)==""
+    assert video_options("relative.mp4",false)==""
+    assert video_options("/tmp/playlist.m3u",false)==""
+}
+test "video output matching is exact and never expands wildcards" {
+    assert video_output_ok("DP-1")
+    assert !video_output_ok("ALL")
+    assert !video_output_ok("*")
+    assert !video_output_ok("-DP-1")
+    assert !video_output_ok("DP-1 DP-2")
+    let outputs:[str;3]=["DP-1","HDMI-A-1","DP-10"]
+    assert video_output_index(outputs,"DP-10")==2
+    assert video_output_index(outputs,"DP-2")== -1
+    assert video_output_index(outputs,"ALL")== -1
+}
+test "video starts only on explicit enable and attempts once per selection revision" {
+    assert video_action(video_new(),false,true,true,1)==VIDEO_KEEP
+    assert video_action(video_new(),true,false,true,1)==VIDEO_KEEP
+    assert video_action(video_new(),true,true,true,1)==VIDEO_START
+    let s=VideoState {handle:11,revision:1,attempted:true,phase:VIDEO_RUNNING}
+    assert video_action(s,true,true,true,1)==VIDEO_KEEP
+    assert video_action(s,true,true,true,2)==VIDEO_REPLACE
+    assert video_action(s,false,true,true,1)==VIDEO_STOP
+    assert video_action(s,true,false,true,1)==VIDEO_STOP
+    let failed=VideoState {handle:0,revision:1,attempted:true,phase:VIDEO_FAILED}
+    assert video_action(failed,true,true,true,1)==VIDEO_KEEP
+    assert video_action(failed,true,true,true,2)==VIDEO_START
+    assert video_action(failed,true,false,true,1)==VIDEO_STOP
+}
+test "video static fallback keeps poster choice and has no periodic wait" {
+    assert video_palette_source(false,"/tmp/poster.jpg","Pulse")=="Pulse"
+    assert video_palette_source(true,"","Pulse")=="Pulse"
+    assert video_palette_source(true,"/tmp/poster.jpg","Pulse")=="/tmp/poster.jpg"
+    assert video_palette_source(true,"https://poster","Pulse")=="Pulse"
+    assert video_wait_ms(video_new())== -1
+    assert video_wait_ms(VideoState {handle:1,revision:1,attempted:true,phase:VIDEO_RUNNING})==1000
+}
+test "video wallpaper card hit targets are bounded and static hides decoder controls" {
+    assert video_card_hit(143,43,false)==VIDEO_PICK_OUTPUT
+    assert video_card_hit(143,81,false)==VIDEO_TOGGLE_MODE
+    assert video_card_hit(143,119,false)==0
+    assert video_card_hit(143,119,true)==VIDEO_PICK_FILE
+    assert video_card_hit(423,232,true)==VIDEO_RETRY
+    assert video_card_hit(424,232,true)==0
+}

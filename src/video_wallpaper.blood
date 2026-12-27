@@ -1,0 +1,115 @@
+namespace sangui
+
+pub const VIDEO_STATIC:i32=0
+pub const VIDEO_MISSING:i32=1
+pub const VIDEO_RUNNING:i32=2
+pub const VIDEO_FAILED:i32=3
+pub const VIDEO_INVALID:i32=4
+
+pub const VIDEO_KEEP:i32=0
+pub const VIDEO_START:i32=1
+pub const VIDEO_STOP:i32=2
+pub const VIDEO_REPLACE:i32=3
+
+// Keep exactly one state per compositor output name, not registry/index order.
+pub struct VideoState {handle:u64,revision:u64,attempted:bool,phase:i32}
+
+priv extern service VideoHost {
+    fn available()->i32 = "sangui_shm_video_available"
+    fn start(output:[u8],path:[u8],options:[u8])->u64 = "sangui_shm_video_start"
+    fn status(handle:u64)->i32 = "sangui_shm_video_status"
+    fn close(handle:u64) = "sangui_shm_video_close"
+}
+
+priv fn video_new()->VideoState {
+    VideoState {handle:0,revision:0,attempted:false,phase:VIDEO_STATIC}
+}
+priv fn video_output_ok(output:str)->bool {
+    if output==""||output=="ALL"||output.starts_with("-")||output.len()>=128 {return false}
+    let i=0u64
+    while i<output.len() {
+        let c=output.byte(i)
+        if !((c>=48&&c<=57)||(c>=65&&c<=90)||(c>=97&&c<=122)||c==45||c==46||c==95) {return false}
+        i=i+1
+    }
+    true
+}
+priv fn video_output_index(outputs:[str],name:str)->i32 {
+    if !video_output_ok(name) {return -1}
+    let i=0u64
+    while i<outputs.len() {
+        if outputs[i]==name {return i.to_i32()}
+        i=i+1
+    }
+    -1
+}
+
+priv fn video_absolute(path:str)->bool {
+    if !path.starts_with("/")||path.len()>4095 {return false}
+    let i=0u64
+    while i<path.len() {if path.byte(i)==0 {return false};i=i+1}
+    true
+}
+priv fn video_options(path:str,hwdec:bool)->str {
+    if !video_absolute(path) {return ""}
+    let p=std.text.ascii_lower_str(path)
+    let fmt=if p.ends_with(".mp4")||p.ends_with(".mov")||p.ends_with(".m4v") {"mov"}
+        else if p.ends_with(".mkv")||p.ends_with(".webm") {"matroska"}
+        else if p.ends_with(".avi") {"avi"}
+        else if p.ends_with(".ogv") {"ogg"}
+        else {""}
+    if fmt=="" {return ""}
+    let opts="no-config no-audio loop-file=inf ytdl=no load-scripts=no demuxer=lavf demuxer-lavf-format=${fmt} demuxer-lavf-o=protocol_whitelist=file"
+    if hwdec {opts.push(" hwdec=auto-safe")}
+    opts
+}
+// Revision belongs to the individual selection. Reconnect clears attempted.
+// A failed player must not consume CPU in a restart loop.
+priv fn video_action(s:VideoState,managed:bool,connected:bool,enabled:bool,revision:u64)->i32 {
+    if !managed||!connected||!enabled {
+        return if s.handle!=0||s.attempted {VIDEO_STOP} else {VIDEO_KEEP}
+    }
+    if s.attempted&&s.revision==revision {return VIDEO_KEEP}
+    if s.handle!=0 {VIDEO_REPLACE} else {VIDEO_START}
+}
+priv fn video_wait_ms(s:VideoState)->i32 {
+    if s.handle!=0 {1000} else {-1}
+}
+priv fn video_palette_source(enabled:bool,poster:str,static_image:str)->str {
+    if enabled&&video_absolute(poster) {poster.clone()} else {static_image.clone()}
+}
+priv fn video_status_label(phase:i32)->str {
+    if phase==VIDEO_RUNNING {"Player running (unverified)"}
+    else if phase==VIDEO_MISSING {"mpvpaper not installed · static fallback"}
+    else if phase==VIDEO_FAILED {"Could not play · static fallback"}
+    else if phase==VIDEO_INVALID {"Invalid local video/output · static fallback"}
+    else {"Static wallpaper"}
+}
+
+priv fn video_stop(s:VideoState)->VideoState needs {VideoHost} {
+    if s.handle!=0 {VideoHost.close(s.handle)}
+    video_new()
+}
+priv fn video_reconcile(s:VideoState,managed:bool,connected:bool,enabled:bool,revision:u64,output:str,path:str,hwdec:bool)->VideoState needs {VideoHost} {
+    let action=video_action(s,managed,connected,enabled,revision)
+    if action==VIDEO_STOP {return video_stop(s)}
+    if action==VIDEO_START||action==VIDEO_REPLACE {
+        if s.handle!=0 {VideoHost.close(s.handle)}
+        let opts=video_options(path,hwdec)
+        let phase=VIDEO_INVALID
+        let handle=0u64
+        if opts!=""&&video_output_ok(output) {
+            if VideoHost.available()==0 {phase=VIDEO_MISSING}
+            else {
+                handle=VideoHost.start(std.bytes.of_str(output),std.bytes.of_str(path),std.bytes.of_str(opts))
+                phase=if handle==0 {VIDEO_FAILED} else {VIDEO_RUNNING}
+            }
+        }
+        return VideoState {handle:handle,revision:revision,attempted:true,phase:phase}
+    }
+    if s.handle!=0&&VideoHost.status(s.handle)==0 {
+        VideoHost.close(s.handle)
+        return VideoState {handle:0,revision:s.revision,attempted:true,phase:VIDEO_FAILED}
+    }
+    s
+}

@@ -101,6 +101,10 @@ priv extern service ShmHost {
     fn screenshot_event(h: u64, event: i32) -> i32 = "sangui_shm_screenshot_event"
     fn tray_close() = "sangui_shm_tray_close"
     fn mode(h: u64, mode: i32) = "sangui_shm_mode"
+    fn catalog_prepare(h:u64)->i32 = "sangui_shm_catalog_prepare"
+    fn catalog_query(h:u64,mut out:[u8])->i32 = "sangui_shm_catalog_query"
+    fn catalog_record(h:u64,i:i32,mut out:[u8])->u32 = "sangui_shm_catalog_record"
+    fn catalog_commit(h:u64,indices:[i32]) = "sangui_shm_catalog_commit"
     fn apps(h: u64) = "sangui_shm_apps"
     fn menu_event(h: u64, event: i32) -> i32 = "sangui_shm_menu_event"
     fn ipc_preview_count(n: i32) = "sangui_shm_ipc_preview_count"
@@ -218,6 +222,7 @@ priv fn draw_designer(h:u64) needs {ShmHost} {
 }
 
 priv fn draw_menu(h: u64, mode: i32) -> i32 needs { ShmHost } {
+    if mode==1||mode==2 {refresh_app_catalog(h)}
     let ready = ShmHost.begin(h)
     if ready <= 0 { return ready }
     ShmHost.fill(h, ShmHost.color(0))
@@ -531,7 +536,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost }
             }
             if menu != 0 {
                 let me = ShmHost.poll(menu, 0)
-                if mode==1||mode==2 {apply_text_input(menu)}
+                if mode==1||mode==2 {apply_text_input(menu);refresh_app_catalog(menu)}
                 let outcome: i32 = if (me & 1) != 0 { 1 }
                     else if mode == 3 { ShmHost.settings_event(menu, me) }
                     else if mode == 4 { ShmHost.tray_menu_event(menu, me) }

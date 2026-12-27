@@ -47,3 +47,16 @@ python3 benchmarks/live.py ./sangui --seconds 10 --output live.json
 ```
 
 This starts only its own shell process, requests idle/Start/Runner/Settings/tray states via the control socket, samples /proc every 250ms, and terminates its own process. PSS is included if /proc/smaps_rollup is readable; CPU is percent of a single core, HWM cumulative. Verify the requested popup actually maps in your session. No screenshots, window capture, app launch, compositor configuration or user records are collected. A running previous Sangui instance causes a clean error rather than being stopped.
+
+## Blood search migration
+
+A 300-app isolated XDG fixture with mixed Cyrillic/Latin names, query `телеграм`, one warmup and seven cold-process renders per binary. The existing wait4 helper measures CPU and peak RSS including startup, catalog load and PNG generation, not interactive keystroke latency.
+
+| Ranker | CPU median (range), ms | Peak RSS median (range), KiB |
+| --- | ---: | ---: |
+| Previous C, first pass | 71.63 (60.66–84.50) | 10888 (10848–10956) |
+| Blood, first pass | 80.56 (59.86–105.52) | 10948 (10892–10980) |
+| Previous C, interleaved repeat | 111.05 (68.12–197.76) | 10896 (10828–11004) |
+| Blood, ASCII fast path, interleaved repeat | 81.52 (54.83–94.25) | 10960 (10904–11024) |
+
+CPU measurements fluctuate substantially in the shared environment, so these do not establish a speedup. Median peak RSS changed by approximately 60–64 KiB. The ranker migration preserves actual search pixels and eliminates duplicate C ranking/transliteration logic; GLib remains the Unicode normalization boundary. A real long-lived search interaction benchmark is still needed.

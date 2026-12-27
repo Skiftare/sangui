@@ -140,3 +140,15 @@ test "Unicode editing preserves byte boundaries and word selection" {
     assert r.cursor==2&&r.anchor==4
     assert edit_text(r.text,r.cursor,r.anchor,9,"",false,0).text=="ав"
 }
+
+test "Blood ranker preserves transliteration and wrong physical keyboard layout" {
+    let q=make_search_query("телеграм")
+    assert rank_search(q,"telegram","org.telegram.desktop")==1
+    assert rank_search(q,"телеграм","telegram-other.desktop")==0
+    assert rank_search(q,"telegram x","telegram-x.desktop")>1
+    assert rank_search(make_search_query("еуд"),"telegram","telegram.desktop")==5
+    assert rank_search(make_search_query("brauzer"),"браузер","browser.desktop")==1
+    assert rank_search(make_search_query("skhema"),"схема","schemes.desktop")<100
+    assert rank_search(make_search_query(""),"hello","hello.desktop")==0
+    assert rank_search(make_search_query("no match"),"hello","hello.desktop")==100
+}

@@ -78,7 +78,8 @@ struct host {
     int keycode;
     char query[256];
     GList *apps;
-    GAppInfo *results[512];
+    GAppInfo *results[512],*candidates[2048];
+    int candidate_count;
     char *folders[32];
     int folder_count;
     char folder[128];
@@ -803,37 +804,41 @@ int32_t sangui_shm_save(uint64_t h, const uint8_t *path, uint64_t len) {
 }
 
 static gint app_compare(gconstpointer a,gconstpointer b){return g_utf8_collate(g_app_info_get_display_name((GAppInfo*)a),g_app_info_get_display_name((GAppInfo*)b));}
-static void app_filter(struct host*s){
-    if(s->filter_valid&&s->filter_revision==config_revision&&!strcmp(s->filtered_query,s->query)&&!strcmp(s->filtered_folder,s->folder)){
-      int page=s->mode==1?16:9;s->offset=(s->selected/page)*page;return;
-    }
-    snprintf(s->filtered_query,sizeof s->filtered_query,"%s",s->query);snprintf(s->filtered_folder,sizeof s->filtered_folder,"%s",s->folder);s->filter_valid=true;s->filter_revision=config_revision;
-    if(!s->apps)s->apps=g_list_sort(g_app_info_get_all(),app_compare);
-    for(int i=0;i<s->folder_count;i++)g_free(s->folders[i]);s->folder_count=0;
-    s->result_count=0;
-    if(s->mode==1&&!s->query[0]&&!s->folder[0]){char**fs=cfg_folders();if(fs){for(int i=0;fs[i]&&s->folder_count<32;i++)if(strlen(fs[i])<sizeof s->folder)s->folders[s->folder_count++]=g_strdup(fs[i]);g_strfreev(fs);}}
-    char**pins=s->mode==1&&s->folder[0]?cfg_folder_apps(s->folder):NULL;
-    SearchQuery q=search_query(s->query);
-    if(!s->query[0]&&pins)for(int i=0;pins[i]&&s->result_count<512;i++)for(GList*l=s->apps;l;l=l->next){GAppInfo*a=l->data;const char*id=g_app_info_get_id(a);if(id&&!strcmp(id,pins[i])&&g_app_info_should_show(a)&&!cfg_shortcut_hidden(id)){s->results[s->result_count++]=a;break;}}
-    if(!s->folder[0]||s->query[0]){
-      int ranks[512]={0};
-      for(GList*l=s->apps;l;l=l->next){
-        GAppInfo*a=l->data;const char*id=g_app_info_get_id(a);if(!g_app_info_should_show(a)||(s->mode==1&&cfg_shortcut_hidden(id)))continue;
-        char*name=cfg_shortcut_field(id,0);int rank=search_rank(&q,name?name:g_app_info_get_display_name(a),id);g_free(name);
-        if(rank>=100)continue;
-        bool dup=false;for(int z=0;z<s->result_count;z++)if(s->results[z]==a)dup=true;if(dup)continue;
-        int pos=s->result_count;
-        while(pos>0&&ranks[pos-1]>rank)pos--;
-        if(pos>=512)continue;
-        int move=s->result_count-pos;if(s->result_count==512)move--;
-        memmove(s->results+pos+1,s->results+pos,move*sizeof s->results[0]);
-        memmove(ranks+pos+1,ranks+pos,move*sizeof ranks[0]);
-        s->results[pos]=a;ranks[pos]=rank;if(s->result_count<512)s->result_count++;
-      }
-    }
-    search_query_clear(&q);g_strfreev(pins);
-    int total=s->result_count+s->folder_count;if(s->selected>=total)s->selected=total?total-1:0;
-    int page=s->mode==1?16:9;s->offset=(s->selected/page)*page;
+static bool app_eligible(struct host*s,GAppInfo*a){
+ const char*id=g_app_info_get_id(a);return cfg_valid_desktop_id(id)&&g_app_info_should_show(a)&&!(s->mode==1&&cfg_shortcut_hidden(id));
+}
+static void app_page(struct host*s){int total=s->result_count+s->folder_count;if(s->selected>=total)s->selected=total?total-1:0;int page=s->mode==1?16:9;s->offset=(s->selected/page)*page;}
+int32_t sangui_shm_catalog_prepare(uint64_t h){
+ struct host*s=host(h);
+ if(s->filter_valid&&s->filter_revision==config_revision&&!strcmp(s->filtered_query,s->query)&&!strcmp(s->filtered_folder,s->folder)){app_page(s);return -1;}
+ snprintf(s->filtered_query,sizeof s->filtered_query,"%s",s->query);snprintf(s->filtered_folder,sizeof s->filtered_folder,"%s",s->folder);
+ s->filter_valid=true;s->filter_revision=config_revision;
+ if(!s->apps)s->apps=g_list_sort(g_app_info_get_all(),app_compare);
+ for(int i=0;i<s->folder_count;i++)g_free(s->folders[i]);s->folder_count=0;s->result_count=0;s->candidate_count=0;
+ if(s->mode==1&&!s->query[0]&&!s->folder[0]){char**fs=cfg_folders();if(fs){for(int i=0;fs[i]&&s->folder_count<32;i++)if(strlen(fs[i])<sizeof s->folder)s->folders[s->folder_count++]=g_strdup(fs[i]);g_strfreev(fs);}}
+ if(s->mode==1&&s->folder[0]&&!s->query[0]){
+   char**apps=cfg_folder_apps(s->folder);if(apps)for(int i=0;apps[i]&&s->candidate_count<512;i++)for(GList*l=s->apps;l;l=l->next){
+     GAppInfo*a=l->data;const char*id=g_app_info_get_id(a);if(id&&!strcmp(id,apps[i])&&app_eligible(s,a)){
+       bool duplicate=false;for(int j=0;j<s->candidate_count;j++)if(s->candidates[j]==a)duplicate=true;
+       if(!duplicate)s->candidates[s->candidate_count++]=a;break;
+     }
+   }g_strfreev(apps);
+ }else for(GList*l=s->apps;l&&s->candidate_count<2048;l=l->next){GAppInfo*a=l->data;if(app_eligible(s,a))s->candidates[s->candidate_count++]=a;}
+ return s->candidate_count;
+}
+static size_t folded_bytes(const char*text,uint8_t*out,size_t cap){
+ char*f=search_fold(text);size_t n=strlen(f);if(n>cap){n=cap;while(n&&((unsigned char)f[n]&0xc0)==0x80)n--;}memcpy(out,f,n);g_free(f);return n;
+}
+int32_t sangui_shm_catalog_query(uint64_t h,uint8_t*out,uint64_t cap){return folded_bytes(host(h)->query,out,cap);}
+uint32_t sangui_shm_catalog_record(uint64_t h,int32_t i,uint8_t*out,uint64_t cap){
+ struct host*s=host(h);if(i<0||i>=s->candidate_count||cap<1024)return 0;
+ GAppInfo*a=s->candidates[i];const char*id=g_app_info_get_id(a);char*custom=cfg_shortcut_field(id,0);
+ size_t n=folded_bytes(custom?custom:g_app_info_get_display_name(a),out,512),d=folded_bytes(id,out+n,512);g_free(custom);return (uint32_t)n|((uint32_t)d<<16);
+}
+void sangui_shm_catalog_commit(uint64_t h,const int32_t*indices,uint64_t n){
+ struct host*s=host(h);s->result_count=0;
+ for(uint64_t i=0;i<n&&i<512;i++)if(indices[i]>=0&&indices[i]<s->candidate_count)s->results[s->result_count++]=s->candidates[indices[i]];
+ app_page(s);
 }
 static void label(uint64_t h,const char*t,int x,int y,int height,int size,int bold,uint32_t color){
     if(!t || !g_utf8_validate(t,-1,NULL))return;
@@ -965,7 +970,6 @@ void sangui_shm_apps(uint64_t h){
    ui_text(s->cr,s->notice[0]?s->notice:"Remove > to return to app search",20,278,30,13,0,s->notice[0]?accent:muted);
    g_strfreev(argv);g_clear_error(&err);footer(s,"Enter runs the command  ·  Esc closes");return;
  }
- app_filter(s);
  int total=s->folder_count+s->result_count;
  char count[64];snprintf(count,sizeof count,"%d %s",total,total==1?"result":"results");
  ui_text(s->cr,s->folder[0]?s->folder:s->query[0]?"Search results":s->mode==1?"Applications & folders":"Applications",20,118,26,14,1,fg);
@@ -1022,7 +1026,7 @@ int32_t sangui_shm_menu_event(uint64_t h,int32_t event){
           ok=g_spawn_async(NULL,argv,NULL,G_SPAWN_SEARCH_PATH,NULL,NULL,NULL,&err);
         g_strfreev(argv);if(err){snprintf(s->notice,sizeof s->notice,"Could not run command: %.130s",err->message);g_error_free(err);s->pending|=REDRAW;}return ok?1:0;
     }
-    app_filter(s);int pick=-1;
+    int pick=-1;
     int total=s->result_count+s->folder_count,step=s->mode==1?4:1;
     int old_selected=s->selected;
     if(event&KEY){if(s->keycode==1)pick=s->selected;else if(s->keycode==2&&s->selected>=step)s->selected-=step;else if(s->keycode==3&&s->selected<total-1){int next=s->selected+step;s->selected=next<total?next:total-1;}else if(s->keycode==4&&s->selected>0)s->selected--;else if(s->keycode==5&&s->selected+1<total)s->selected++;}

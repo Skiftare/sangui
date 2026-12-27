@@ -2,13 +2,8 @@
 #include <assert.h>
 #include <string.h>
 int main(void){
- SearchQuery q=search_query("телеграм");
- assert(search_rank(&q,"Telegram","org.telegram.desktop")==1);
- assert(search_rank(&q,"Телеграм","telegram-other.desktop")==0);
- assert(search_rank(&q,"Telegram X","telegram-x.desktop")>1);assert(search_rank(&q,"Телеграм Бот","telegram-bot.desktop")>1);
- search_query_clear(&q);
- q=search_query("еуд");assert(search_rank(&q,"Telegram","telegram.desktop")==5);search_query_clear(&q);
- q=search_query("BRAUZER");assert(search_rank(&q,"Браузер","browser.desktop")==1);search_query_clear(&q);
- q=search_query("SKHEMA");assert(search_rank(&q,"СХЕМА","schemes.desktop")<100);search_query_clear(&q);
+ char*f=search_fold("ТЕЛЕГРАМ");assert(!strcmp(f,"телеграм"));g_free(f);
+ f=search_fold("Ｔｅｌｅｇｒａｍ");assert(!strcmp(f,"telegram"));g_free(f);
+ f=search_fold("\xff");assert(!*f);g_free(f);
  return 0;
 }

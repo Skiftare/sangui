@@ -1,0 +1,104 @@
+namespace sangui
+
+priv struct SearchQuery {folded:str,latin:str,layout:str}
+
+priv fn normalize_latin(s:str)->str {
+    let out=s.clone()
+    if out.contains("shch") {out=out.replace("shch","sch")}
+    if out.contains("kh") {out=out.replace("kh","h")}
+    if out.contains("yo") {out=out.replace("yo","e")}
+    if out.contains("jo") {out=out.replace("jo","e")}
+    if out.contains("iy") {out=out.replace("iy","i")}
+    if out.contains("ij") {out=out.replace("ij","i")}
+    out
+}
+priv fn latinize(s:str)->str {
+    let i=0u64
+    while i<s.len()&&s.byte(i)<128 {i=i+1}
+    if i==s.len() {return normalize_latin(s)}
+    let letters:[str;32]=["a","b","v","g","d","e","zh","z","i","y","k","l","m","n","o","p","r","s","t","u","f","kh","ts","ch","sh","shch","","y","","e","yu","ya"]
+    let out=""
+    let p=0u64
+    while p<s.len() {
+        let c=utf_code(s,p)
+        let next=utf_next(s,p)
+        if c>=0x430&&c<=0x44f {out.push(letters[(c-0x430).to_u64()].clone())}
+        else if c==0x451 {out.push("yo")}
+        else {out.push(s[p..next].clone())}
+        p=next
+    }
+    normalize_latin(out)
+}
+
+priv fn keyboard_layout(s:str)->str {
+    let ru:[str;33]=["й","ц","у","к","е","н","г","ш","щ","з","х","ъ","ф","ы","в","а","п","р","о","л","д","ж","э","я","ч","с","м","и","т","ь","б","ю","ё"]
+    let en="qwertyuiop[]asdfghjkl;'zxcvbnm,.`"
+    let out=""
+    let p=0u64
+    while p<s.len() {
+        let next=utf_next(s,p)
+        let c=s[p..next].clone()
+        let matched=false
+        let i=0u64
+        while i<33 {
+            if c==ru[i] {out.push(en[i..i+1].clone());matched=true;break}
+            if c==en[i..i+1].clone() {out.push(ru[i].clone());matched=true;break}
+            i=i+1
+        }
+        if !matched {out.push(c)}
+        p=next
+    }
+    out
+}
+priv fn make_search_query(folded:str)->SearchQuery {
+    SearchQuery {folded:folded.clone(),latin:latinize(folded),layout:keyboard_layout(folded)}
+}
+priv fn match_rank(q:str,n:str,id:str,base:i32)->i32 {
+    if q=="" {return 0}
+    if n==q||id==q {return base}
+    if n.starts_with(q)||id.starts_with(q) {return base+3}
+    if n.contains(q)||id.contains(q) {base+6} else {100}
+}
+priv fn rank_search(q:SearchQuery,name:str,desktop_id:str)->i32 {
+    if q.folded=="" {return 0}
+    let id=if desktop_id.ends_with(".desktop") {desktop_id[0..desktop_id.len()-8].clone()} else {desktop_id.clone()}
+    let rank=match_rank(q.folded,name,id,0)
+    if rank>1&&q.latin!="" {rank=std.num.min(rank,match_rank(q.latin,latinize(name),latinize(id),1))}
+    if rank>2&&q.layout!=q.folded {rank=std.num.min(rank,match_rank(q.layout,name,id,2))}
+    rank
+}
+
+priv fn refresh_app_catalog(h:u64) needs {ShmHost} {
+    let count=ShmHost.catalog_prepare(h)
+    if count<0 {return}
+    let buf=Vec.filled<u8>(1024,0)
+    let query_len=ShmHost.catalog_query(h,mut buf.view_of_mut())
+    let q=make_search_query(std.text.from_utf8_lossy(buf.view_of()[0..query_len.to_u64()]))
+    let result:Vec<i32>=[]
+    if q.folded=="" {
+        let i=0i32
+        while i<count&&i<512 {result.push(i);i=i+1}
+    }else{
+        let ranks=Vec.filled<i32>(count.to_u64(),100)
+        let i=0i32
+        while i<count {
+            let code=ShmHost.catalog_record(h,i,mut buf.view_of_mut())
+            let name_len=(code&65535).to_u64()
+            let id_len=(code>>16).to_u64()
+            let name=std.text.from_utf8_lossy(buf.view_of()[0..name_len])
+            let id=std.text.from_utf8_lossy(buf.view_of()[name_len..name_len+id_len])
+            ranks[i.to_u64()]=rank_search(q,name,id)
+            i=i+1
+        }
+        let rank=0i32
+        while rank<=8&&result.len()<512 {
+            i=0
+            while i<count&&result.len()<512 {
+                if ranks[i.to_u64()]==rank {result.push(i)}
+                i=i+1
+            }
+            rank=rank+1
+        }
+    }
+    ShmHost.catalog_commit(h,result.view_of())
+}

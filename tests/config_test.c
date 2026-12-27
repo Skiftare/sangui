@@ -1,0 +1,26 @@
+#include "../native/config.h"
+#include <assert.h>
+#include <glib/gstdio.h>
+#include <string.h>
+int main(void){
+  GError*err=NULL;char*dir=g_dir_make_tmp("sangui-config-XXXXXX",&err);assert(dir);g_setenv("XDG_CONFIG_HOME",dir,TRUE);
+  cfg_load();assert(cfg_nmodules()==9);assert(cfg_module(0)==M_WORKSPACES);
+  assert(cfg_move(M_START,-1)==0 && cfg_module(1)==M_START);
+  assert(cfg_toggle(M_TRAY)==0 && cfg_nmodules()==8);
+  assert(cfg_set_theme(1)==0 && !strcmp(cfg_theme(),"Tundra"));
+  cfg_cycle_lang();assert(cfg_lang_mode()==1);
+  assert(cfg_toggle_pin("org.example.App.desktop")==0);
+  cfg_close();cfg_load();
+  assert(cfg_module(1)==M_START && cfg_nmodules()==8 && !strcmp(cfg_theme(),"Tundra") && cfg_lang_mode()==1);
+  char**pins=cfg_pins();assert(pins && !strcmp(pins[0],"org.example.App.desktop") && !pins[1]);g_strfreev(pins);
+  assert(cfg_toggle_pin("org.example.App.desktop")==0);
+  cfg_close();
+  char*base=g_build_filename(dir,"sangui",NULL),*config=g_build_filename(base,"config.ini",NULL);
+  char*plugins=g_build_filename(base,"plugins",NULL);assert(g_mkdir(plugins,0700)==0);
+  char*plugin=g_build_filename(plugins,"hello.ini",NULL);assert(g_file_set_contents(plugin,"[plugin]\napi=1\nlabel=Hello\ncommand=/bin/true\n",-1,NULL));
+  cfg_load();assert(cfg_plugin_count()==1 && !strcmp(cfg_plugin_label(M_PLUGIN),"Hello"));assert(cfg_toggle(M_PLUGIN)==0);
+  cfg_close();cfg_load();assert(cfg_module(cfg_nmodules()-1)==M_PLUGIN);
+  cfg_close();g_remove(plugin);g_rmdir(plugins);g_remove(config);g_rmdir(base);g_rmdir(dir);
+  g_free(plugin);g_free(plugins);g_free(config);g_free(base);g_free(dir);
+  g_print("PASS: module order, theme/language persistence, pinned apps and declarative plugins\n");
+}

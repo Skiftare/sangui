@@ -1,19 +1,20 @@
-# Sangui — native Wayland shell
+# Sangui
 
-Lightweight Windows-like panel and application launcher, written in Blood for Niri and Hyprland. The interface is inspired by [RSHELL](https://github.com/krimax409/RSHELL) (bottom bar, centered Start, workspace tabs, local indexed search, fine lines and mono text), but it uses Sangui's own palette, code and layout. No RSHELL code or assets are included.
+A native, customizable Wayland desktop shell written in Blood. Hyprland first; a partial Niri adapter is retained. The renderer uses Wayland shared memory and Cairo, not wgpu, Vulkan, Qt, GTK or a webview. Inspired by [RSHELL](https://github.com/krimax409/RSHELL), [Noctalia](https://noctalia.dev/shell) and [Omarchy](https://learn.omacom.io/2/the-omarchy-manual/); the source and visual assets here are independent.
 
-## Features in this experimental desktop branch
+## Current development build
 
-- Bottom layer-shell panel (36 logical pixels, exclusive zone) with centered Start, workspace buttons, focused window title, layout name, local clock.
-- Separate 440×500 launcher surface. Search installed XDG desktop entries; GIO handles visibility, desktop entry parsing and application launching. Search matches folded name/desktop ID and common Russian-to-Latin physical-key fallback (e.g. `еуд` → `tel`). Up/down, Enter, Escape, Backspace and click selection work through xkbcommon keyboard input. Nine visible results; refine search for additional applications.
-- Niri uses its JSON event stream; Hyprland uses socket2 and bounded event-triggered snapshots via socket1. The workspace buttons use native IPC, no shell command interpolation. Missing IPC is shown as no workspace state and a dash for the layout.
-- Native Wayland shared-memory buffers plus Cairo; no wgpu/Vulkan/Qt/GTK/WebView. GIO/GLib, xkbcommon and json-c are lightweight system dependencies (GIO is not GTK). Two lazily allocated bounded buffers per surface; launcher resources are released on close. Wait on Wayland/compositor sockets and 1-second clock timeout. No periodic IPC queries when idle.
-- Integer output scaling, single panel on compositor-chosen output. Menu uses exclusive keyboard focus only when open. No full IME/Compose, key repeat, pins, icons, app task list, SNI tray, audio/net controls, fractional scale or multi-output support yet; focused-window status is not a full task switcher. Niri/Hyprland behavior needs a real session test.
+- **Panel:** bottom layer-shell bar, configurable modules, native workspace tabs, open Hyprland windows (click to focus), actual themed app icons, active-workspace/general layout indicator, language (full name / two letters / keyboard-layout flag), clock and settings. Empty task lists and unavailable IPC are not replaced with dummy data. No Quit button.
+- **Start:** paged four-column application grid, live UTF-8 search including Russian physical-key fallback, XDG application icon lookup, pinned apps (right-click a card to toggle), folders from config, click or Enter to launch. Right-click does not launch. Arrows navigate; Escape backs out of folders/closes.
+- **Runner:** separate application list; type `>` for explicit command mode (shell-style quoting, no shell expansion/pipelines). Only Enter runs the command; typing/preview never executes.
+- **Constructor:** settings popup with toggleable modules, persistent reorder arrows and theme/background tabs. Select an installed theme to apply, cycle local menu-background images, choose language representation. `sangui reload` rereads manually edited configuration.
+- **Tray:** StatusNotifierItem/AppIndicator host, starts a watcher only if none owns the standard name; uses existing watcher otherwise. Item icon theme/pixmap, dynamic registration/removal/status, click Activate, middle SecondaryActivate, right ContextMenu or basic D-BusMenu popup (submenu, enabled/visible, toggle indicators). No XEmbed fallback. The full D-Bus protocol has not been live-tested.
+- **Extensions:** local declarative module manifests (API v1), explicit click actions, user installed themes and icon themes. No automatic remote downloads or native plugin loading.
 
 ## Arch / CachyOS
 
 ```sh
-sudo pacman -S --needed base-devel clang lld git wayland cairo libxkbcommon glib2 json-c ttf-dejavu
+sudo pacman -S --needed base-devel clang lld git wayland cairo libxkbcommon glib2 json-c gdk-pixbuf2 librsvg ttf-dejavu hicolor-icon-theme
 # Install Blood 0.0.25 using https://github.com/anomalyco/blood#readme
 blood toolchain install 0.0.25
 unset BLOOD_CC
@@ -24,40 +25,19 @@ blood build --release -o ./sangui
 ./sangui
 ```
 
-The manifest uses Arch GLib include directories. Other distributions with different header locations may require a compiler wrapper with `pkg-config --cflags gio-unix-2.0`.
-Stop your previous bar before trying Sangui. You can close it via `sangui stop` or Ctrl+C in the terminal. Start opens and closes the launcher; select an app and launch, or Escape to close.
+SVG decoding uses the installed GdkPixbuf loader. GLib/GdkPixbuf are not GTK. Icon search handles the configured theme and inheritance, XDG directories, hicolor/Adwaita/Breeze and pixmaps; missing icons fall back to a monogram. Other distributions with different GLib/GdkPixbuf header directories may need a Clang wrapper with `pkg-config --cflags gio-unix-2.0 gdk-pixbuf-2.0`.
 
-## Preview and tests
+Stop any old panel first. Sangui uses a private, per-display control socket under XDG_RUNTIME_DIR (single daemon per Wayland display).
 
 ```sh
-./sangui --preview preview.png
-./sangui --preview-menu menu.png
-./sangui --preview-menu-search 'еуд' menu-search.png
-python3 tests/preview.py ./sangui
-cc tests/ipc_test.c -ljson-c -o ipc-test && ./ipc-test
-python3 tests/mock_wayland.py ./sangui
+sangui toggle     # Start
+sangui runner     # app/command runner
+sangui settings   # panel constructor / themes
+sangui reload     # read local config again
+sangui stop       # stop shell; no Quit widget
 ```
 
-The panel preview uses explicitly deterministic fixture data (workspace 2, English layout, demo focused title, 09:41). The launcher preview uses your actual application catalog. The Python preview test isolates the catalog under a temporary XDG directory. Native IPC parser tests are real C code with fixture JSON; they do not prove compatibility with a running compositor. The optional protocol smoke fixture requires UNIX sockets; unavailable in the cloud sandbox, so the real Wayland and compositor sessions have not been independently verified. Headless measurements are not live idle PSS/RSS.
-
-## Architecture
-
-- Blood `src/main.blood`, `src/model.blood`: panel and menu layout, clock, selection/lifecycle and dispatch.
-- `native/host.c`: Wayland protocol, bounded CPU buffers, Cairo primitives, xkbcommon keyboard, GIO catalog and filtering.
-- `native/ipc.c`: compositor adapters and state.
-- `native/*protocol*`: generated protocol bindings, see third-party notices.
-
-The original GPU prototype is preserved at commit `851c4973`. Main uses the CPU renderer.
-
-### Verified development measurements
-
-Blood 0.0.25, Clang 19.1.7, Linux x86_64: release ELF 205,280 bytes (shared system libraries excluded). In headless preview runs, observed peak child RSS was about 9.75 MiB for the panel and 8.67 MiB for the launcher, including one render and PNG write. These are separate process runs, not simultaneous live panel+launcher measurements or comparable to RSHELL's live PSS. All three Blood tests, typecheck, lint, release build, real preview/search and fixture IPC parser tests passed. No wgpu or Vulkan in the binary's dynamic dependencies.
-
-## Runtime controls and Hyprland binds
-
-Run one daemon per Wayland display. The Quit button is removed; use `sangui stop`, Ctrl+C, or the service manager to stop it. `sangui toggle` opens/closes Start; `sangui runner` toggles a separate runner. Prefix a runner query with `>` for explicit command mode, then press Enter. Argument quoting is supported, shell expansion/pipelines are deliberately not; no execution takes place while typing.
-
-For current Lua-based Hyprland config:
+For current Hyprland Lua config, the official [solo modifier release binding](https://wiki.hypr.land/configuring/core/binds/#binding-modkeys-only) is:
 
 ```lua
 hl.on("hyprland.start", function()
@@ -65,14 +45,102 @@ hl.on("hyprland.start", function()
 end)
 hl.bind("Super_L", hl.dsp.exec_cmd("sangui toggle"), { release = true })
 hl.bind("SUPER + Space", hl.dsp.exec_cmd("sangui runner"))
+hl.bind("SUPER + SHIFT + Space", hl.dsp.exec_cmd("sangui settings"))
 ```
 
-For legacy hyprland.conf use release bind as documented:
+For older hyprland.conf:
 
 ```conf
 exec-once = sangui
 bindr = SUPER, SUPER_L, exec, sangui toggle
 bind = SUPER, SPACE, exec, sangui runner
+bind = SUPER SHIFT, SPACE, exec, sangui settings
 ```
 
-Use a complete executable path if Sangui is not in PATH. See [Hyprland bind docs](https://wiki.hypr.land/configuring/core/binds/#binding-modkeys-only). The documented Super release pattern is intended not to trigger when part of an ordinary key combo; confirm on your Hyprland version. We have not modified your config or tested the live compositor keyboard binding.
+Use the absolute binary path if it isn't installed in PATH. The release bind is documented to avoid triggering on another Super combination; verify this with your compositor/version and existing binds. Sangui attempts current Lua focus dispatch then legacy focus dispatch, using only validated numeric workspace IDs and hexadecimal window addresses. No config edits are performed automatically.
+
+## Configuration
+
+The constructor persists changes to `$XDG_CONFIG_HOME/sangui/config.ini` (defaults to `~/.config/sangui/config.ini`). The order is literal; spacer and tasks divide remaining space. Hiding every widget is recoverable via `sangui settings` or editing the file and reloading.
+
+```ini
+[panel]
+modules=workspaces;spacer;start;tasks;wm-layout;language;tray;clock;settings;
+language=1
+
+[appearance]
+theme=Sangui
+icons=breeze
+background=
+
+[start]
+pins=org.telegram.desktop.desktop;firefox.desktop;
+
+[folders]
+Development=code.desktop;org.gnome.Builder.desktop;
+Media=org.videolan.VLC.desktop;org.gimp.GIMP.desktop;
+```
+
+Desktop IDs must match installed .desktop filenames (examples may not exist on your machine). Right-click grid items toggles pins; folders are configured locally and their names appear as grid cards. The grid pages automatically as arrow selection advances. Language 0=full, 1=two letters, 2=flag when known; otherwise two-letter or neutral fallback. Flags indicate keyboard-layout conventions, not nationality.
+
+### Themes and menu backgrounds
+
+Built-in **Sangui**, **Tundra**, **Paper**. Create a file under `~/.config/sangui/themes/Graphite.ini`:
+
+```ini
+[colors]
+background=#15181d
+panel=#101317
+card=#242932
+accent=#89b4fa
+text=#e4e6eb
+muted=#a4a9b5
+line=#343943
+```
+
+Select it in Settings → Themes, or set `theme=Graphite` and reload. Theme files are data, not executable scripts. Place PNG/JPG/WebP files in `~/.config/sangui/backgrounds/`; Settings → Background cycles them and previews them directly in the menu surface. This controls **Sangui menu** backgrounds, not the compositor desktop wallpaper or system-wide GTK/terminal theme. Images are size-bounded, translucent behind the UI.
+
+### Plugin API v1
+
+Create `~/.config/sangui/plugins/notes.ini`:
+
+```ini
+[plugin]
+api=1
+label=Notes
+command=xdg-open "/home/you/Notes"
+```
+
+Reload, then enable `notes` in the constructor. The plugin identifier is the filename without `.ini`. Its label is displayed in a bar slot, command runs **only on explicit click** with argument parsing (not shell interpolation); label-only widgets omit `command`. Maximum 16 local plugin manifests. No scripts run at discovery or reload. API v1 is deliberately declarative; dynamic script-output widgets, sandboxed external service providers and native UI extensions are not yet implemented.
+
+## Tests and preview
+
+```sh
+./sangui --preview preview.png
+./sangui --preview-menu menu.png
+./sangui --preview-menu-search 'еуд' menu-search.png
+./sangui --preview-runner '>echo hello' runner.png
+./sangui --preview-settings settings.png
+python3 tests/preview.py ./sangui
+cc tests/ipc_test.c -ljson-c -o ipc-test && ./ipc-test
+cc tests/control_test.c -o control-test && ./control-test
+cc tests/config_test.c native/config.c $(pkg-config --cflags --libs glib-2.0) -o config-test && ./config-test
+cc tests/tray_test.c native/icons.c native/config.c $(pkg-config --cflags --libs gio-unix-2.0 gio-2.0 glib-2.0 gobject-2.0 cairo gdk-pixbuf-2.0) -o tray-test && ./tray-test
+python3 tests/mock_wayland.py ./sangui
+```
+
+The bar preview uses explicitly deterministic preview workspace/window/layout data, not real live state. Menu preview uses actual XDG apps; tests isolate them under temporary XDG directories. Native tests exercise event/snapshot parsing, config persistence, control command whitelist, SNI registration/visibility/removal, ARGB decoding and D-BusMenu layout parsing. They are **not** substitute for running Hyprland/Niri or a real Discord/Telegram tray. The optional protocol fixture needs UNIX sockets, which are unavailable in the cloud sandbox. On a real Hyprland session, verify: solo Super vs Super-key combinations, menu keyboard focus, active and inactive tasks/workspaces, external tray watcher coexistence, menu activation, themes/settings persistence, and memory over time.
+
+## Performance/limitations
+
+Two owned CPU pixel buffers per layer surface, released/reused only after compositor release; no GPU renderer. Dynamic system libraries handle fonts, SVG/PNG icon loading, D-Bus and application launch. No Qt/GTK/browser runtime. Icons have a bounded 96-image cache; only active menu resources are retained. The event loop sleeps on the Wayland/control/compositor sockets and clock timeout; GDBus callbacks are serviced on that loop (up to ~1 second idle delay). Hyprland refreshes relevant snapshots on socket2 events, rather than polling every frame.
+
+Still experimental: real compositor testing, output selection/per-monitor bars, fractional scale, window minimize/grouping, tray tooltips and full D-BusMenu edge cases, full IME/Compose, drag/drop folder editing, native desktop wallpaper service, notification center, quick settings, accessibility and rich plugin widgets are not complete. Per-workspace layout is used if exposed by IPC; otherwise the glyph reflects the global layout option. Niri retains workspace/title/layout, not full taskbar parity.
+
+## Architecture
+
+- Blood `src/main.blood`, `src/model.blood`: dynamic module layout, timer, shell lifecycle, menu/control dispatch.
+- C FFI `native/host.c`: Wayland protocol/pixels, input, menu and widget primitives.
+- `native/ipc.c`, `control.c`: compositor adapters and private shell-control socket.
+- `native/config.c`, `icons.c`, `tray.c`: persisted local configuration, XDG icon decoding, D-Bus tray.
+- `native/*protocol*`: generated protocol bindings, see third-party notices.

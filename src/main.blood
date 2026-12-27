@@ -7,6 +7,24 @@ priv extern service ShmHost {
     fn ctl_close() = "sangui_shm_ctl_close"
     fn ctl_next() -> i32 = "sangui_shm_ctl_next"
     fn ctl_send(c: [u8]) -> i32 = "sangui_shm_ctl_send"
+    fn cfg_open() = "sangui_shm_cfg_open"
+    fn cfg_close() = "sangui_shm_cfg_close"
+    fn cfg_reload() = "sangui_shm_cfg_reload"
+    fn color(role: i32) -> u32 = "sangui_shm_color"
+    fn background(h: u64) = "sangui_shm_background"
+    fn modules() -> i32 = "sangui_shm_modules"
+    fn module_kind(i: i32) -> i32 = "sangui_shm_module_kind"
+    fn module_width(i: i32) -> i32 = "sangui_shm_module_width"
+    fn module_reset(h: u64) = "sangui_shm_module_reset"
+    fn module_draw(h: u64, i: i32, x: i32, w: i32) = "sangui_shm_module"
+    fn panel_click(h: u64) -> i32 = "sangui_shm_panel_click"
+    fn settings(h: u64) = "sangui_shm_settings"
+    fn settings_event(h: u64, event: i32) -> i32 = "sangui_shm_settings_event"
+    fn tray_open() = "sangui_shm_tray_open"
+    fn tray_menu(h: u64) = "sangui_shm_tray_menu"
+    fn tray_menu_event(h: u64, event: i32) -> i32 = "sangui_shm_tray_menu_event"
+    fn tray_menu_close() = "sangui_shm_tray_menu_close"
+    fn tray_close() = "sangui_shm_tray_close"
     fn mode(h: u64, mode: i32) = "sangui_shm_mode"
     fn apps(h: u64) = "sangui_shm_apps"
     fn menu_event(h: u64, event: i32) -> i32 = "sangui_shm_menu_event"
@@ -43,41 +61,39 @@ priv fn current_time() -> str needs { std.sys.Clock } {
     }
 }
 
-priv fn draw(h: u64, compositor: Compositor, clock: str) -> i32 needs { ShmHost } {
+priv fn draw(h: u64, _compositor: Compositor, clock: str) -> i32 needs { ShmHost } {
     let ready = ShmHost.begin(h)
     if ready <= 0 { return ready }
     let w = ShmHost.width(h)
     let height = ShmHost.height(h)
-    ShmHost.fill(h, 0x121014u32)
-    ShmHost.rect(h, 0, 0, w, 1, 0x403842u32)
-
-    let start = std.bytes.of_str("START")
-    let sx = std.num.max(6, w / 2 - 38)
-    ShmHost.rect(h, sx, 4, 76, height - 8, 0x42343eu32)
-    ShmHost.rect(h, sx + 8, 11, 6, 6, 0xed627au32)
-    ShmHost.rect(h, sx + 16, 11, 6, 6, 0xed627au32)
-    ShmHost.rect(h, sx + 8, 19, 6, 6, 0xed627au32)
-    ShmHost.rect(h, sx + 16, 19, 6, 6, 0xed627au32)
-    ShmHost.text(h, start, sx + 28, 0, height, 12, 1, 0xf6e9efu32)
-    let count = std.num.min(ShmHost.workspace_count(), std.num.max(0, (sx - 12) / 36))
-    let i = 0
+    ShmHost.fill(h, ShmHost.color(1))
+    ShmHost.rect(h, 0, 0, w, 1, ShmHost.color(6))
+    ShmHost.module_reset(h)
+    let count = ShmHost.modules()
+    let fixed: i32 = 0
+    let flex: i32 = 0
+    let i: i32 = 0
     while i < count {
-        ShmHost.workspace(h, i, 6 + 36 * i, 5, 32, height - 10)
+        let mw = ShmHost.module_width(i)
+        if mw < 0 { flex = flex + 1 } else { fixed = fixed + mw }
         i = i + 1
     }
-    let comp = std.bytes.of_str(compositor_name(compositor))
-    let tx = 6 + count * 36 + 10
-    if sx > tx + 10 { ShmHost.title(h, tx, 0, sx - tx - 10, height) }
-    let time = std.bytes.of_str(clock)
-    let time_x = w - 12 - ShmHost.text_width(h, time, 14, 1)
-    if time_x > 220 {
-        ShmHost.layout(h, time_x - 122, 0, 112, height)
-        let cx = sx + 88
-        if cx + ShmHost.text_width(h, comp, 13, 0) < time_x - 130 {
-            ShmHost.text(h, comp, cx, 0, height, 13, 0, 0x9b8e9eu32)
+    let remaining = std.num.max(0, w - fixed)
+    let x: i32 = 0
+    i = 0
+    while i < count {
+        let preferred = ShmHost.module_width(i)
+        let mw = if preferred < 0 { if flex > 0 { remaining / flex } else { 0 } } else { preferred }
+        let width = std.num.min(mw, std.num.max(0, w - x))
+        if width > 0 {
+            ShmHost.module_draw(h, i, x, width)
+            if ShmHost.module_kind(i) == 6 {
+                ShmHost.text(h, std.bytes.of_str(clock), x + 7, 0, height, 14, 1, ShmHost.color(4))
+            }
         }
+        x = x + width
+        i = i + 1
     }
-    if time_x >= 0 { ShmHost.text(h, time, time_x, 0, height, 14, 1, 0xf6e9efu32) }
     if ShmHost.present(h) < 0 { return -1 }
     1
 }
@@ -85,18 +101,26 @@ priv fn draw(h: u64, compositor: Compositor, clock: str) -> i32 needs { ShmHost 
 priv fn draw_menu(h: u64, mode: i32) -> i32 needs { ShmHost } {
     let ready = ShmHost.begin(h)
     if ready <= 0 { return ready }
-    ShmHost.fill(h, 0x151218u32)
-    ShmHost.rect(h, 0, 0, 440, 2, 0xed627au32)
-    ShmHost.text(h, std.bytes.of_str(if mode == 2 { "SANGUI / RUN" } else { "SANGUI / START" }), 20, 16, 36, 20, 1, 0xf6e9efu32)
-    ShmHost.rect(h, 16, 64, 408, 42, 0x29252du32)
-    ShmHost.text(h, std.bytes.of_str(if mode == 2 { "APPLICATIONS    > COMMAND" } else { "APPLICATIONS" }), 20, 110, 22, 12, 1, 0xb7a8b7u32)
-    ShmHost.apps(h)
-    ShmHost.text(h, std.bytes.of_str("↑ ↓ Select    Enter Launch    Esc Close"), 20, 462, 28, 12, 0, 0xb7a8b7u32)
+    let w = ShmHost.width(h)
+    let height = ShmHost.height(h)
+    ShmHost.fill(h, ShmHost.color(0))
+    ShmHost.background(h)
+    ShmHost.rect(h, 0, 0, w, 2, ShmHost.color(3))
+    if mode == 3 { ShmHost.settings(h) } else if mode == 4 { ShmHost.tray_menu(h) }
+    else {
+        ShmHost.text(h, std.bytes.of_str(if mode == 2 { "SANGUI / RUN" } else { "SANGUI / START" }), 20, 16, 36, 20, 1, ShmHost.color(4))
+        ShmHost.rect(h, 16, 64, w - 32, 42, ShmHost.color(2))
+        ShmHost.text(h, std.bytes.of_str(if mode == 2 { "APPLICATIONS    > COMMAND" } else { "APPLICATIONS / FOLDERS" }), 20, 110, 22, 12, 1, ShmHost.color(5))
+        ShmHost.apps(h)
+        ShmHost.text(h, std.bytes.of_str("Arrows Select    Enter Launch    Esc Back/Close"), 20, height - 34, 28, 12, 0, ShmHost.color(5))
+    }
     if ShmHost.present(h) < 0 { return -1 }
     1
 }
 
 priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost } {
+    ShmHost.cfg_open()
+    defer ShmHost.cfg_close()
     let args = std.os.args()
     if args.len() == 2 && args[0] == "--preview" {
         let preview = ShmHost.preview(1920, BAR_HEIGHT)
@@ -110,24 +134,26 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost }
         }
         return 0u8
     }
-    if args.len() == 2 && args[0] == "--preview-menu" {
-        let preview = ShmHost.preview(440, 500)
+    if args.len() == 2 && (args[0] == "--preview-menu" || args[0] == "--preview-settings") {
+        let pm = if args[0] == "--preview-settings" { 3 } else { 1 }
+        let preview = ShmHost.preview(if pm == 3 { 600 } else { 620 }, 620)
         if preview == 0 { return 2u8 }
         defer ShmHost.close(preview)
-        if draw_menu(preview, 1) != 1 || ShmHost.save(preview, std.bytes.of_str(args[1])) != 0 { return 2u8 }
+        ShmHost.mode(preview, pm)
+        if draw_menu(preview, pm) != 1 || ShmHost.save(preview, std.bytes.of_str(args[1])) != 0 { return 2u8 }
         return 0u8
     }
     if args.len() == 3 && (args[0] == "--preview-menu-search" || args[0] == "--preview-runner") {
-        let preview = ShmHost.preview(440, 500)
+        let preview_mode = if args[0] == "--preview-runner" { 2 } else { 1 }
+        let preview = ShmHost.preview(if preview_mode == 2 { 440 } else { 620 }, if preview_mode == 2 { 500 } else { 620 })
         if preview == 0 { return 2u8 }
         defer ShmHost.close(preview)
         ShmHost.query(preview, std.bytes.of_str(args[1]))
-        let preview_mode = if args[0] == "--preview-runner" { 2 } else { 1 }
         ShmHost.mode(preview, preview_mode)
         if draw_menu(preview, preview_mode) != 1 || ShmHost.save(preview, std.bytes.of_str(args[2])) != 0 { return 2u8 }
         return 0u8
     }
-    if args.len() == 1 && (args[0] == "toggle" || args[0] == "runner" || args[0] == "stop") {
+    if args.len() == 1 && (args[0] == "toggle" || args[0] == "runner" || args[0] == "stop" || args[0] == "reload" || args[0] == "settings") {
         if ShmHost.ctl_send(std.bytes.of_str(args[0])) != 0 {
             std.sys.Stdio.eprintln("sangui: no reachable shell instance in this Wayland session")
             return 2u8
@@ -157,6 +183,8 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost }
         return 2u8
     }
     defer ShmHost.close(h)
+    ShmHost.tray_open()
+    defer ShmHost.tray_close()
     let _ipc = ShmHost.ipc_open()
     defer ShmHost.ipc_close()
     let menu = 0u64
@@ -179,23 +207,16 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost }
         if (event & 1) != 0 { break }
         let control = ShmHost.ctl_next()
         if control == 5 { break }
-        if control == 1 || control == 2 {
-            if menu != 0 && mode == control { ShmHost.close(menu); menu = 0u64 }
+        if control == 4 { ShmHost.cfg_reload(); dirty = true; menu_dirty = true }
+        let action = if (event & 4) != 0 { ShmHost.panel_click(h) } else { 0 }
+        let toggle = if control >= 1 && control <= 3 { control } else { action }
+        if toggle >= 1 && toggle <= 4 {
+            if menu != 0 && mode == toggle && toggle != 4 { ShmHost.close(menu); menu = 0u64 }
             else {
                 if menu != 0 { ShmHost.close(menu) }
-                mode = control
-                menu = ShmHost.menu(500, mode)
+                mode = toggle
+                menu = ShmHost.menu(if mode == 2 { 500 } else if mode == 4 { 440 } else { 620 }, mode)
                 menu_dirty = true
-            }
-        }
-        if (event & 4) != 0 {
-            let x = ShmHost.click_x(h)
-            let sx = std.num.max(6, ShmHost.width(h) / 2 - 38)
-            if x >= sx && x < sx + 76 {
-                if menu != 0 { ShmHost.close(menu); menu = 0u64 }
-                else { mode = 1; menu = ShmHost.menu(500, mode); menu_dirty = true }
-            } else if x >= 6 && x < 6 + 36 * std.num.min(ShmHost.workspace_count(), std.num.max(0, (sx - 12) / 36)) {
-                let _focused = ShmHost.workspace_focus((x - 6) / 36)
             }
         }
         if menu != 0 {
@@ -205,9 +226,13 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost }
             }
             if menu != 0 {
                 let me = ShmHost.poll(menu, 0)
-                if (me & 1) != 0 || ShmHost.menu_event(menu, me) == 1 {
+                if (me & 1) != 0 || (mode != 3 && mode != 4 && ShmHost.menu_event(menu, me) == 1) || (mode == 4 && ShmHost.tray_menu_event(menu, me) == 1) {
+                    if mode == 4 { ShmHost.tray_menu_close() }
                     ShmHost.close(menu); menu = 0u64
-                } else if (me & 2) != 0 { menu_dirty = true }
+                } else {
+                    if mode == 3 && ShmHost.settings_event(menu, me) == 1 { dirty = true; menu_dirty = true }
+                    if (me & 2) != 0 || (me & 4) != 0 { menu_dirty = true }
+                }
             }
         }
         if (event & 2) != 0 { dirty = true }

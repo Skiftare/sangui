@@ -7,9 +7,9 @@ Package {
     ffi: .Some { value: Ffi {
         symbols: ["sangui_shm_*"]
         linux: Link {
-            c_sources: ["native/host.c", "native/ipc.c", "native/control.c", "native/wlr-layer-shell-unstable-v1-protocol.c", "native/xdg-shell-protocol.c"]
-            c_flags: ["-std=c17", "-I/usr/include/glib-2.0", "-I/usr/lib/glib-2.0/include", "-I/usr/include/gio-unix-2.0"]
-            libs: ["wayland-client", "cairo", "xkbcommon", "gio-2.0", "glib-2.0", "gobject-2.0", "json-c"]
+            c_sources: ["native/host.c", "native/ipc.c", "native/control.c", "native/config.c", "native/icons.c", "native/tray.c", "native/wlr-layer-shell-unstable-v1-protocol.c", "native/xdg-shell-protocol.c"]
+            c_flags: ["-std=c17", "-I/usr/include/glib-2.0", "-I/usr/lib/glib-2.0/include", "-I/usr/include/gio-unix-2.0", "-I/usr/include/gdk-pixbuf-2.0"]
+            libs: ["wayland-client", "cairo", "xkbcommon", "gio-2.0", "glib-2.0", "gobject-2.0", "json-c", "gdk_pixbuf-2.0"]
         }
     } }
 }

@@ -10,6 +10,12 @@ int ipc_active(int i);
 const char *ipc_label(int i);
 const char *ipc_layout(void);
 const char *ipc_title(void);
+const char *ipc_wm_layout(void);
+int ipc_task_count(void);
+const char *ipc_task_title(int i);
+const char *ipc_task_class(int i);
+int ipc_task_active(int i);
+int ipc_task_focus(int i);
 void ipc_preview(void);
 int ipc_focus(int i);
 #endif

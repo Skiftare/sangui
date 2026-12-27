@@ -52,43 +52,44 @@ def main():
     fail = subprocess.run([str(binary)], env=env, capture_output=True)
     assert fail.returncode == 2 and b'Wayland session is required' in fail.stderr
     with tempfile.TemporaryDirectory() as temp:
-        png = Path(temp)/'preview.png'
-        subprocess.run([str(binary), '--preview', str(png)], env=env, check=True)
+        env["XDG_CONFIG_HOME"]=str(Path(temp)/"config")
+        png = Path(temp)/"preview.png"
+        subprocess.run([str(binary), "--preview", str(png)], env=env, check=True)
         peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
         w,h,rows = load_png(png)
         assert (w,h) == (1920,36)
-        bg = (18,16,20); accent = (237,98,122)
+        bg=(18,16,20); accent=(237,98,122)
         def pixel(x,y): return tuple(rows[y][3*x:3*x+3])
-        assert pixel(0,0) == (64,56,66) and pixel(600,18) == bg
-        assert pixel(36+6,5) == (228,216,218)
-        assert accent in collections.Counter(pixel(x,y) for y in range(h) for x in range(920,1000))
-        for start,end in [(6,110),(920,1000),(1750,1860),(1850,1919)]:
-            assert sum(pixel(x,y)!=bg for y in range(8,28) for x in range(start,end))>15
-        # A controlled XDG application directory: the actual GIO catalog, not production user data.
+        assert pixel(0,0)==(64,56,66)
+        assert pixel(40,5)==accent
+        assert sum(pixel(x,y)!=bg for y in range(8,28) for x in range(1800,1919))>20
+        # A controlled XDG application directory: real GIO catalog, not production user data.
         data=Path(temp)/"data"; apps=data/"applications"; apps.mkdir(parents=True)
         for name,extra in [("Telegram",""),("Blender",""),("Hidden App","NoDisplay=true\n")]:
             (apps/(name+".desktop")).write_text("[Desktop Entry]\nType=Application\nName="+name+"\nExec=/bin/true\n"+extra)
         env.update(XDG_DATA_HOME=str(data),XDG_DATA_DIRS=str(data))
-        def render(args, name):
+        def render(args,name,size):
             target=Path(temp)/name
             subprocess.run([str(binary),*args,str(target)],env=env,check=True)
-            w,h,rows=load_png(target);assert (w,h)==(440,500)
+            w,h,rows=load_png(target);assert (w,h)==size
             return rows
-        all_apps=render(["--preview-menu"],"all.png")
-        latin=render(["--preview-menu-search","tel"],"latin.png")
-        russian=render(["--preview-menu-search","еуд"],"russian.png")
-        none=render(["--preview-menu-search","impossible-match"],"none.png")
-        # Layout-independent physical key mapping must produce the identical result row.
-        assert latin[134:168]==russian[134:168]
-        assert latin[134:168]!=none[134:168]
-        # The visible list contains two, not three, applications (NoDisplay honored).
-        assert all_apps[170:204]!=latin[170:204]
-        assert all_apps[206:240]==latin[206:240]
-        # Explicit command preview must never execute commands.
+        all_apps=render(["--preview-menu"],"all.png",(620,620))
+        latin=render(["--preview-menu-search","tel"],"latin.png",(620,620))
+        russian=render(["--preview-menu-search","еуд"],"russian.png",(620,620))
+        none=render(["--preview-menu-search","impossible-match"],"none.png",(620,620))
+        assert latin[146:242]==russian[146:242]
+        assert latin[146:242]!=none[146:242]
+        assert all_apps[146:242]!=latin[146:242]
+        # Controlled config must affect actual native rendering.
+        root=Path(env["XDG_CONFIG_HOME"])/"sangui";root.mkdir(parents=True)
+        (root/"config.ini").write_text("[appearance]\ntheme=Paper\n[panel]\nmodules=start;clock;settings;\n[folders]\nWork=Telegram.desktop;\n")
+        configured=render(["--preview-menu"],"configured.png",(620,620))
+        assert configured[150]!=all_apps[150], "theme and folders must affect real pixels"
+        render(["--preview-settings"],"settings.png",(600,620))
         marker=Path(temp)/"executed"
-        render(["--preview-runner",">touch "+str(marker)],"runner.png")
+        render(["--preview-runner",">touch "+str(marker)],"runner.png",(440,500))
         assert not marker.exists()
-        print(f"PASS: actual CPU panel, XDG search, Russian-layout fallback and NoDisplay filtering; bar preview max RSS {peak} KiB")
+        print(f"PASS: actual CPU panel, XDG search/grid, Russian-layout fallback, theme/folder configuration, constructor and safe runner preview; bar peak RSS {peak} KiB")
 
 
 

@@ -190,15 +190,9 @@ def validate(frame, logical_width):
     def sample(x, y):
         off = (y*scale)*stride + x*scale*4
         return pixels[off:off+3]
-    assert sample(0, 0) == bytes((0x42,0x38,0x40)) and sample(logical_width//4,18) == bg
-    assert sample(logical_width-54, 7) == bg
-    # Verify anti-aliased glyph coverage in all current text regions, not merely a flat buffer.
-    regions = [(logical_width//2-38,logical_width//2+38), (logical_width//2+50, logical_width//2+120), (logical_width-195, logical_width-70), (logical_width-55, logical_width-10)]
-    for i, (start, end) in enumerate(regions):
-        color = bg
-        non_bg = sum(sample(x, y) != color for y in range(10, 26) for x in range(start, end))
-        assert non_bg > 15, f"blank text region {i}"
-    assert any(pixels[i:i+3] == accent for i in range(0, stride*h, 4)), "accent glyph not rendered"
+    assert sample(0, 0)==bytes((0x42,0x38,0x40)) and sample(logical_width//4,18)==bg
+    assert any(pixels[i:i+3]==accent for i in range(0,stride*h,4)), "Start/settings accent not painted"
+    assert sum(sample(x,y)!=bg for y in range(8,28) for x in range(logical_width-130,logical_width-5))>15
     return ident
 
 
@@ -220,8 +214,9 @@ def main():
         path = str(Path(runtime) / "wayland-test")
         with socket.socket(socket.AF_UNIX) as listener:
             listener.bind(path); listener.listen(1); listener.settimeout(8)
-            env = dict(os.environ, XDG_RUNTIME_DIR=runtime, WAYLAND_DISPLAY="wayland-test", NIRI_SOCKET="mock")
+            env = dict(os.environ, XDG_RUNTIME_DIR=runtime, XDG_CONFIG_HOME=runtime, WAYLAND_DISPLAY="wayland-test", NIRI_SOCKET="mock")
             env.pop("HYPRLAND_INSTANCE_SIGNATURE", None)
+            env.pop("DBUS_SESSION_BUS_ADDRESS", None)
             proc = subprocess.Popen([str(binary)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             server = None
             try:

@@ -94,134 +94,31 @@ To capture menus and the panel as they appear at the moment of a screenshot, bin
 
 ## Configuration
 
-Settings enum controls open dropdowns; click numeric values to edit (Enter applies, Esc cancels), or use the step buttons. Surface opacity sliders apply while dragged and persist once on release. The Themes and Wallpaper pages expose the actual Color source (Theme or Wallpaper); choosing a theme explicitly switches source to Theme. Automatic Hyprland export is independent and uses whichever palette is active.
-
-Screenshot Settings defaults to `[screenshot] include_cursor=false`, PNG, `behavior=editor`, `copy=false` and the standard Pictures/Screenshots folder (optional absolute `directory`). To use the configured capture behavior in manual compositor bindings, use `sangui capture region` and `sangui capture screen`; explicit `sangui screenshot edit ...` or `sangui screenshot region/screen --copy` continue to override the default behavior. The configured cursor and save directory apply to all Sangui captures. No screen data is copied automatically unless you enable direct-copy and explicitly invoke capture.
-
-
-Appearance → Style → Menu background can select None, Follow wallpaper, Pulse, Pulse Angular or local images in the Sangui backgrounds directory. The background is cropped to Start, preserves the configured surface alpha, and does not change your desktop wallpaper.
-
-The constructor persists changes to `$XDG_CONFIG_HOME/sangui/config.ini` (defaults to `~/.config/sangui/config.ini`). New layouts use [stable widget instances](widget-instances.md); the following module and zone example illustrates the legacy migration format, not a way to overwrite an existing `instances-v1` payload. The order is literal within each zone; the center zone is centered by its actual measured total width and clamped between the left/right zones. Narrow displays clip available task slots and show a count when space allows. Hiding every widget is recoverable via `sangui settings` or editing the file and reloading.
-
-```ini
-[panel]
-modules=workspaces;start;runner;tasks;wm-layout;language;tray;clock;
-language=1
-labels=false
-padding=4
-gap=2
-
-[zones]
-workspaces=0
-start=1
-runner=1
-tasks=1
-wm-layout=2
-language=2
-tray=2
-clock=2
-
-[appearance]
-motion=true
-theme=Sangui
-icons=breeze
-background=
-
-[runner]
-# center, bottom, top (legacy bottom boolean is still read)
-position=center
-
-[wallpaper]
-selected=Pulse
-managed=false
-auto_palette=false
-
-[theme_export]
-hyprland=false
-
-[effects]
-preset=Soft
-panel=96
-start=96
-runner=96
-settings=96
-tray=96
-
-[taskbar]
-preview_delay=350
-pins=org.telegram.desktop.desktop;firefox.desktop;
-
-[folders]
-Development=code.desktop;org.gnome.Builder.desktop;
-Media=org.videolan.VLC.desktop;org.gimp.GIMP.desktop;
-```
-
-Desktop IDs must match installed .desktop filenames (examples may not exist on your machine). Pins belong to the panel, not the Start sort order. Existing `[start] pins` are read as taskbar pins until saved in the new `[taskbar]` section. Right-click a grid item to open, pin/unpin in the panel, remove from its current folder, hide it from Start, or edit the local shortcut. Hidden apps remain searchable in Quick Run, where their context menu can restore them to Start. Name, icon and command overrides stay in Sangui’s config and never modify or uninstall system applications. Empty override restores the desktop default. Search and launch use the edited name and command; folders are configured locally and their names appear as grid cards. The grid pages automatically as arrow selection advances. Language 0=full, 1=two letters (default), 2=flag when known; otherwise two-letter or neutral fallback. Flags indicate keyboard-layout conventions, not nationality. Change format in the Language settings; clicking the indicator does not change it. Labels are off by default. Zones 0/1/2 mean left/center/right. Move a module by clicking its L/C/R selector or dragging its grip into a zone in the panel preview. Drag one whole zone onto another to swap their contents; the Appearance tab moves Start, Run, and tasks together. Panel padding and gap are logical pixels. Settings changes apply and persist immediately. Animations can be disabled in Appearance; transitions are frame-callback driven and do not continuously redraw while idle.
+See the [configuration guide](configuration.md) for preferences, panel instances, theme files and plugins.
 
 ### Themes and menu backgrounds
 
-Built-in **Sangui**, **Tundra**, **Paper**. Create a file under `~/.config/sangui/themes/Graphite.ini`:
-
-```ini
-[colors]
-background=#15181d
-panel=#101317
-card=#242932
-accent=#89b4fa
-text=#e4e6eb
-muted=#a4a9b5
-line=#343943
-```
-
-Select it in Settings → Appearance → Themes, or set `theme=Graphite` and reload. Theme files are data, not executable scripts. Place PNG/JPG/WebP files in `~/.config/sangui/backgrounds/`; Settings → Appearance → Style selects them and previews them directly in the menu surface. This controls **Sangui menu** backgrounds, not the compositor desktop wallpaper or system-wide GTK/terminal theme. Images are size-bounded, translucent behind the UI.
+See [theme and menu background settings](configuration.md#themes-and-menu-backgrounds).
 
 ### Plugins
 
-Legacy `plugins/*.ini` command entries are inert and their commands never execute. Use only a reviewed local Blood build through the optional [Plugin SDK](../plugin-sdk/README.md) and [native Settings integration](../plugin-sdk/runtime/SETTINGS.md). Build/install a trusted companion alongside `sangui`; explicit permission grants and an actual successful sandbox probe are mandatory. Direct Quick Run plugin dispatch and per-plugin editable settings remain unimplemented.
+See the [configuration and plugin guide](configuration.md#plugins).
 
 ## Tests and preview
 
-```sh
-./sangui --preview preview.png
-./sangui --preview-menu menu.png
-./sangui --preview-menu-search 'еуд' menu-search.png
-./sangui --preview-runner '>echo hello' runner.png
-./sangui --preview-settings settings.png
-./sangui --preview-settings-window settings-window.png
-./sangui --preview-panel 1920 2 panel-2x.png
-./sangui --preview-surface start 2 start-2x.png
-./sangui --preview-surface tray-overflow 1 tray.png
-./sangui --preview-tray-panel 2 tray-panel-2x.png
-python3 tests/tray_visual.py ./sangui
-python3 tests/preview.py ./sangui
-# Lower-level native ABI and interaction fixtures: see respective component guides.
-python3 tests/mock_wayland.py ./sangui
-```
-
-The bar preview uses explicitly deterministic preview workspace/window/layout data, not real live state. Menu preview uses actual XDG apps; tests isolate them under temporary XDG directories. Native tests exercise event/snapshot parsing, config persistence, control command whitelist, SNI registration/visibility/removal, ARGB decoding and D-BusMenu layout parsing. They are **not** a substitute for running Hyprland/Niri or a real Discord/Telegram tray. Protocol fixtures use synthetic local sockets; live compositor/hardware integration still needs target-session validation. On a real Hyprland session, verify: solo Super vs Super-key combinations, menu keyboard focus, active and inactive tasks/workspaces, external tray watcher coexistence, menu activation, themes/settings persistence, and memory over time.
+See [development and verification](development.md), including native ABI fixtures and deterministic render tests.
 
 ### README image
 
-From a built checkout, run `python3 docs/render-preview.py ./sangui` (requires Pillow). The script composites native offscreen panel, Start Home and Settings PNGs over the bundled Pulse wallpaper. It uses a fresh temporary config, only the system app catalog under `/usr/share`, and sample panel state. It never connects to a compositor or captures the desktop. Fonts, icons and installed applications vary by machine.
+See [the native hero generation procedure](development.md#readme-image).
 
 ## Performance and limitations
 
-Two owned CPU pixel buffers per layer surface, released/reused only after compositor release; no GPU renderer. Surface transitions use compositor frame callbacks only for the ~140 ms transition window; pointer motion within a single hit region does not request another frame. Dynamic system libraries handle fonts, SVG/PNG icon loading, D-Bus and application launch. No Qt/GTK/browser runtime. Icons have a bounded 96-image cache; only active menu resources are retained. The event loop sleeps on the Wayland/control/compositor sockets and clock timeout; GDBus callbacks are serviced on the same host loop. Hyprland refreshes relevant snapshots on socket2 events, rather than polling every frame.
-
-Live integration remains experimental. Check focus/grab, capture, input, output hotplug and third-party D-Bus behavior in the target compositor. Fractional scale, full IME/Compose, accessibility and all D-BusMenu edge cases remain incomplete. The optional [output views](output-view.md), [notification daemon](notifications-integration.md), [control widgets](control-center.md) and [video wallpapers](video-wallpaper.md) have separate integration guides. The layout icon reads the active workspace’s `tiledLayout` (or legacy `layout`) property. It shows a neutral dash if the compositor does not expose a recognized layout, not the global default. Niri retains workspace/title/layout, not full taskbar parity.
+See [benchmarks](benchmarks.md), [development limits](development.md#performance-and-limitations) and [native design review](design-review.md).
 
 ## Architecture
 
-Blood owns the shell's domain models and growing share of production layout, input policy and UI composition. It is not a pure Blood binary: the current build deliberately retains native C interfaces and implementation where required by existing platform bindings or remaining migration work.
-
-- `src/main.blood`, `shell_cli.blood`, `native_host.blood`, `shell_surfaces.blood`: process lifecycle, CLI, platform interface and surface routing
-- `panel_model.blood`, `panel_outputs.blood`, `panel_paint.blood`, `popup_paint.blood`, `taskbar_policy.blood`: layout, placement, rendering orchestration and task policy
-- `start_*`, `search.blood`, `fuzzy_search.blood`, `runner*`, `settings_*`, `semantic_icons.blood`, `motion.blood`: application/keyboard matching, editable state, settings policy and composition
-- `editor*`, `clipboard_*`, `notifications*`, `control_center*`, `system_widgets*`, `agent_hub*`: component state, policies, interaction and native graphics composition
-- `native/host.c`, `ui.c`, `config.c`, `taskbar.c`, and the other C adapters: remaining native event-loop, surface and input handling, Cairo/pixel primitives, text/icon/PNG processing, GLib/GIO data and persistence, compositor/IPC, system/D-Bus and process transport, and remaining UI implementation
-- `lockscreen/`: separately compiled Blood logic and C Wayland/Cairo/XKB/PAM boundary; `plugin-sdk/runtime/`: separately compiled Blood policy and native sandbox/process boundary
-
-Generated protocol files retain their upstream notices. No duplicate GUI framework is required. See [BENCHMARKS.md](../BENCHMARKS.md) for measured migration metrics and [native regression](design-review.md) for pixel comparisons. Remaining C is not claimed to be only a thin ABI.
+See [architecture and language boundaries](architecture.md).
 
 ## Screenshot tool
 
@@ -386,17 +283,3 @@ Only after a successful explicit auth probe, reviewing the separate [security an
 ### Displays
 
 Choose a primary connector or Automatic and optionally show the panel on all displays. See [per-output panels](output-view.md) for configuration, fallback and native protocol tests.
-
-For the pure Settings option/label/step ABI fixture, link the verbatim Blood
-policy library (also includes Start geometry, taskbar grouping and clipboard metadata for native host fixtures):
-
-```sh
-sh tests/build_blood_test_abi.sh /tmp/libsangui-blood-abi.a
-cc tests/settings_policy_test.c native/{settings_controls,config}.c /tmp/libsangui-blood-abi.a $(pkg-config --cflags --libs glib-2.0) -lm -pthread -ldl -o /tmp/settings-policy-test
-/tmp/settings-policy-test
-```
-
-The stable control code-to-label/step mapping lives in
-`src/settings_policy.blood`; dynamic output, background and animation values,
-configuration reads/writes and provider validation remain native. No file
-picker default or configuration schema changes accompany that migration.

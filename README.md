@@ -90,7 +90,7 @@ These are optional, manual bindings. Sangui does not write compositor configurat
 | `sangui theme export` | Generate Hyprland theme files |
 | `sangui reload` / `sangui stop` | Reload config / stop the daemon |
 
-Settings persist in `$XDG_CONFIG_HOME/sangui/config.ini` (usually `~/.config/sangui/config.ini`). User themes and wallpapers live in sibling directories; managed plugin builds are stored under `$XDG_DATA_HOME/sangui/managed-plugins`. See the [configuration guide](docs/guide.md#configuration) for examples. Wallpaper management, clipboard history, notifications and agents are opt-in. The [clipboard guide](clipboard/README.md) explains the privacy limits.
+Settings persist in `$XDG_CONFIG_HOME/sangui/config.ini` (usually `~/.config/sangui/config.ini`). User themes and wallpapers live in sibling directories; managed plugin builds are stored under `$XDG_DATA_HOME/sangui/managed-plugins`. See the [configuration guide](docs/configuration.md) for examples. Wallpaper management, clipboard history, notifications and agents are opt-in. The [clipboard guide](clipboard/README.md) explains the privacy limits.
 
 ### Optional plugins
 
@@ -120,9 +120,10 @@ The explicit auth probe tests one local password without locking; preflight chec
 
 ## Documentation
 
-- [User & developer guide](docs/guide.md) · [Settings and configuration](docs/settings-groups.md) · [Architecture](docs/guide.md#architecture)
+- [User guide](docs/guide.md) · [Configuration](docs/configuration.md) · [Settings](docs/settings-groups.md)
+- [Architecture](docs/architecture.md) · [Development](docs/development.md) · [Roadmap](docs/roadmap.md)
 - [Start](docs/start-home.md) · [Quick Run](docs/runner-providers.md) · [Widgets](docs/system-widgets.md) · [Agent Hub](docs/agent-hub.md)
-- [Design](DESIGN.md) · [Native visual regression](docs/design-review.md) · [Benchmarks](BENCHMARKS.md)
+- [Design](docs/design.md) · [Native visual regression](docs/design-review.md) · [Benchmarks](docs/benchmarks.md)
 
 Run `blood check`, `blood test`, `blood lint` and `python3 tests/preview.py ./sangui` from the built checkout. Headless rendering and synthetic protocol tests do not establish idle RAM/latency, live Hyprland, real PAM, real portal dialogs/video playback or a positive plugin isolation result on your machine.
 

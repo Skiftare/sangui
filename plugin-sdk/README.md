@@ -1,6 +1,6 @@
 # Sangui Plugin SDK v1 (standalone reference)
 
-A Blood plug-in is a local directory containing only `manifest.json` and `plugin.blood`. It compiles independently of Sangui; the shell does not link, load or rebuild itself for plugins. This includes the protocol and standalone **Blood-native runtime**, not yet shell/Settings integration. The runtime has no Python dependency: all manifest, permission, interaction-state and response policy is Blood, with a small C Linux process/fd boundary. No daemon is started. The Python tool is an optional development installer and reference fixture, not the production launcher.
+A Blood plug-in is a local directory containing only `manifest.json` and `plugin.blood`. It compiles independently of Sangui; the shell does not link, load or rebuild itself for plugins. This includes the protocol and standalone **Blood-native runtime**. The shell has an optional [native Settings integration](runtime/SETTINGS.md) for reviewed plugin import, approval and guarded panel/action contributions. The runtime has no Python dependency: all manifest, permission, interaction-state and response policy is Blood, with a small C Linux process/fd boundary. No daemon is started. The Python tool is an optional development installer and reference fixture, not the production launcher.
 
 ## Create and explicitly install
 

@@ -5,21 +5,20 @@
   <p><a href="#installation">Install</a> · <a href="#quick-start">Quick start</a> · <a href="docs/guide.md">Documentation</a></p>
 </div>
 
-![Sangui panel and Start menu on the Pulse wallpaper](docs/desktop.png)
+![Sangui panel, Start Home and visual panel designer on Pulse](docs/desktop.png)
 
-<sub>Native renderer preview with the bundled Pulse wallpaper and sample panel state; not a live compositor capture.</sub>
+<sub>Composite of the actual native renderer surfaces on the bundled Pulse wallpaper, with sample desktop state. Not a live compositor screenshot.</sub>
 
-Sangui is a customizable Wayland shell built around Blood, shared-memory buffers and Cairo. No wgpu, Vulkan, Qt, GTK or webview runtime. Hyprland is the primary target; Niri support is partial. Live compositor integration is still experimental.
+Sangui combines *sanguis* (Latin for “blood”) and GUI. Built around Blood, Wayland shared memory and Cairo, it needs no wgpu, Vulkan, Qt, GTK or webview runtime. Hyprland is the primary target; Niri support is partial. Live integration is still experimental.
 
 ## Features
 
-- **Panel** — workspaces, task dock with pins and grouped windows, layout/language indicators, and configurable StatusNotifier tray
-- **Start & Quick Run** — application grid, folders, keyboard-first search with Cyrillic/Latin transliteration, explicit command launching
-- **Settings** — visual panel constructor, rearrangeable modules, themes, icon themes, transparency and local declarative plugins
-- **Wallpaper** — bundled Pulse presets, optional wallpaper management, automatic color palette and Hyprland theme export
-- **Screenshots** — frozen region or screen capture, annotation editor, explicit export to file or clipboard
-- **Clipboard history** — opt-in, local RAM only, searchable text and PNG items; explicit restore
-- **Lock screen** — separate, opt-in experimental `ext-session-lock-v1` client with PAM (see [requirements](#optional-lock-screen))
+- **Panel** — multi-display workspaces, task dock with pins and grouped window previews, repeatable widgets, layout/language, tray and device controls
+- **Start & Quick Run** — customizable Home, app grid, folders, Places, aliases, Cyrillic/Latin search and explicit commands/providers
+- **Personalization** — visual panel designer, searchable Settings, themes, wallpaper palettes, per-role icons, transparency and motion
+- **Tools** — frozen region/screen capture, annotation and Save As, optional RAM-only clipboard history and notifications
+- **Extensions** — optional Blood plugin SDK and guarded panel/action integration, local ACP Agent Hub
+- **Wallpaper & lock** — optional static/video wallpaper management and separate experimental PAM/session-lock client
 
 ## Installation
 
@@ -47,7 +46,7 @@ install -Dm644 assets/pulse.jpg "$HOME/.local/share/sangui/wallpapers/pulse.jpg"
 install -Dm644 assets/pulse-angular.jpg "$HOME/.local/share/sangui/wallpapers/pulse-angular.jpg"
 ```
 
-Optional capture tools: `sudo pacman -S --needed grim slurp wl-clipboard`. Install an icon theme (e.g. Breeze) if you want themed icons rather than fallback monograms.
+Optional extras: `grim`, `slurp`, `wl-clipboard` for capture; an app icon theme such as Breeze; `wpctl`, `pactl`, `brightnessctl` for device controls; `mpvpaper` for video wallpaper. Install only what you use.
 
 ## Quick start
 
@@ -85,11 +84,24 @@ These are optional, manual bindings. Sangui does not write compositor configurat
 | `sangui settings` | Customize the shell |
 | `sangui tray` | Show hidden tray icons |
 | `sangui clipboard` | Open or close clipboard history |
-| `sangui screenshot edit region` | Capture and annotate a region |
+| `sangui capture region` / `sangui capture screen` | Capture with your configured export behavior |
+| `sangui screenshot edit region` | Capture and explicitly open the editor |
+| `sangui agent-hub` | Open the optional native ACP drawer |
 | `sangui theme export` | Generate Hyprland theme files |
 | `sangui reload` / `sangui stop` | Reload config / stop the daemon |
 
-Settings persist in `$XDG_CONFIG_HOME/sangui/config.ini` (usually `~/.config/sangui/config.ini`). User themes, wallpapers and plugins live in sibling directories. See the [configuration guide](docs/guide.md#configuration) for examples. Wallpaper management is off by default. Clipboard history is also off by default; enable it explicitly in Settings → Appearance → Clipboard history. See [clipboard privacy and setup](clipboard/README.md).
+Settings persist in `$XDG_CONFIG_HOME/sangui/config.ini` (usually `~/.config/sangui/config.ini`). User themes and wallpapers live in sibling directories; managed plugin builds are stored under `$XDG_DATA_HOME/sangui/managed-plugins`. See the [configuration guide](docs/guide.md#configuration) for examples. Wallpaper management, clipboard history, notifications and agents are opt-in. The [clipboard guide](clipboard/README.md) explains the privacy limits.
+
+### Optional plugins
+
+Build and install the companion only if you intend to use reviewed local Blood plugins:
+
+```sh
+(cd plugin-sdk/runtime && BLOOD_JOBS=1 blood build --release --frozen -o ../../sangui-plugin-host)
+install -Dm755 sangui-plugin-host "$HOME/.local/bin/sangui-plugin-host"
+```
+
+The companion must sit next to the shell binary. A real, positive `bubblewrap` isolation probe and explicit per-capability approval are required before activation. See the [SDK](plugin-sdk/README.md) and [Settings guide](plugin-sdk/runtime/SETTINGS.md). No plugin runs automatically; direct Quick Run plugin dispatch is not implemented.
 
 ### Optional lock screen
 
@@ -108,11 +120,11 @@ The explicit auth probe tests one local password without locking; preflight chec
 
 ## Documentation
 
-- [User & developer guide](docs/guide.md) — configuration, integration, troubleshooting, screenshot commands, tests and architecture
-- [Design](DESIGN.md) — visual language and native rendering
-- [Benchmarks](BENCHMARKS.md) — reproducible headless measurements (not live idle RAM)
+- [User & developer guide](docs/guide.md) · [Settings and configuration](docs/settings-groups.md) · [Architecture](docs/guide.md#architecture)
+- [Start](docs/start-home.md) · [Quick Run](docs/runner-providers.md) · [Widgets](docs/system-widgets.md) · [Agent Hub](docs/agent-hub.md)
+- [Design](DESIGN.md) · [Native visual regression](docs/design-review.md) · [Benchmarks](BENCHMARKS.md)
 
-Run `blood check`, `blood test`, `blood lint` and `python3 tests/preview.py ./sangui` from the built checkout. See the guide for remaining live integration checks.
+Run `blood check`, `blood test`, `blood lint` and `python3 tests/preview.py ./sangui` from the built checkout. Headless rendering and synthetic protocol tests do not establish idle RAM/latency, live Hyprland, real PAM, real portal dialogs/video playback or a positive plugin isolation result on your machine.
 
 ## License
 

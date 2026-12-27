@@ -1,0 +1,3331 @@
+{
+  "schema": 1,
+  "kind": "native_headless_renderer_regression",
+  "baseline_tree": "33724f99026e097bd9b29940ee76696c885bc9bf",
+  "final_tree": "a8818cb8c316f3615213d6f4466f681269a72c9c",
+  "baseline_manifest_sha256": "26d1032c6793cc17f199383b73fe767b8c638cb8b488efac4ed58c0db065959d",
+  "final_manifest_sha256": "ee00f9fa5064b184f2ace94fef64fa8ffa6ed49d9a85eeb4f8261e87ec4438cd",
+  "baseline_executable_sha256": {
+    "shell": "9f719ae17644f9e0b9dab8a7b66bbe29f6408a2441fdf53b09504ff68b5c0645",
+    "lock": "f8cb369338b485d4aa2078a5f07024f79175cc0b0f3d671ef9c81316f3c7f563",
+    "chooser": "9efc0583d43d0beadee69a0c690a4b74de8241fb3dded3eca4553fcb026ff867"
+  },
+  "final_executable_sha256": {
+    "shell": "dffc9efadff04fb54c6043adc196a9f61f41e8b3670821c33d56773a637177a3",
+    "lock": "f8cb369338b485d4aa2078a5f07024f79175cc0b0f3d671ef9c81316f3c7f563",
+    "chooser": "9efc0583d43d0beadee69a0c690a4b74de8241fb3dded3eca4553fcb026ff867"
+  },
+  "fixture_assets_sha256": {
+    "archive.png": "29128ccb79aa01e195c329dc6e95d45520ddd542db627438b9bdcdef916b7cef",
+    "audio.png": "c83b8314c8da95847625df811db5ef4331577639cf4456e6acdd2f762749b0ae",
+    "avatar.png": "5984ab09f38698a3b8abb8029830a27bb886f5069f7690923d7954eae2b572be",
+    "blender.png": "077886bdbb5926e2cb9e7a4f7b48955877f7208c979ad2b5d4028608b9af7e55",
+    "calculator.png": "2dedbb81ec2d3651e875332516f3bab3c4d312cf462d5e17e221d603ce371c2a",
+    "calendar.png": "c30c09bdbdb5166a056b505fc725604ffdad942708ae20153caf4f79d765671d",
+    "camera.png": "32e22c2b6c3b0f47085e180f59481c6096a7baca22a54733b68a5f51385eb802",
+    "chat.png": "077886bdbb5926e2cb9e7a4f7b48955877f7208c979ad2b5d4028608b9af7e55",
+    "chromium.png": "5984ab09f38698a3b8abb8029830a27bb886f5069f7690923d7954eae2b572be",
+    "editor.png": "6be8b78d292a05182a72fee03e392522ce9818ae4f6bbf43b7ae3207550d3c8d",
+    "files.png": "56c22b0f1d44215f8c2103bd74eb2ed8539cdd5d645fe3ab76b41c81f24ea161",
+    "firefox.png": "2dedbb81ec2d3651e875332516f3bab3c4d312cf462d5e17e221d603ce371c2a",
+    "gimp.png": "29128ccb79aa01e195c329dc6e95d45520ddd542db627438b9bdcdef916b7cef",
+    "ide.png": "5984ab09f38698a3b8abb8029830a27bb886f5069f7690923d7954eae2b572be",
+    "mixed.png": "f4198f9ee4f842c17bb7989c049a0f6a54b4611bafa9fcf402e08adb02702156",
+    "monitor.png": "6be8b78d292a05182a72fee03e392522ce9818ae4f6bbf43b7ae3207550d3c8d",
+    "notes.png": "a373bb099db8b1ab59c93538fa7e189d85df669fefdad83c732f6a4a6832a5f6",
+    "player.png": "56c22b0f1d44215f8c2103bd74eb2ed8539cdd5d645fe3ab76b41c81f24ea161",
+    "shot.png": "b98b81ecfdca2c41455d24c05713d10a3a78e79399568553fe964a3aaf84f977",
+    "terminal.png": "0a853bf3b54eac1b4fb5b3e03175f3cf035247b7e02d6bca5caf45bc63fcbbfd",
+    "tools.png": "c83b8314c8da95847625df811db5ef4331577639cf4456e6acdd2f762749b0ae",
+    "viewer.png": "2c09f32f6e1dfdba3c0f8d00d74a95859c700cb2a504b47b002c426c5c9894f3",
+    "writer.png": "0a853bf3b54eac1b4fb5b3e03175f3cf035247b7e02d6bca5caf45bc63fcbbfd"
+  },
+  "cases": 193,
+  "exact_png_cases": 193,
+  "exact_rgba_cases": 193,
+  "pixels_compared": 132904812,
+  "rgba_bytes_compared": 531619248,
+  "results": [
+    {
+      "name": "agent-drawer-0-1x",
+      "dimensions": [
+        432,
+        720
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "d95e792516f8f597abcaf01c402fa7a5918848bf6c8f49e613b9c51604703df2",
+      "after_png_sha256": "d95e792516f8f597abcaf01c402fa7a5918848bf6c8f49e613b9c51604703df2",
+      "before_rgba_sha256": "455d0723ad05ea32932f279a452e4976731b8ddc9d36eb604eb27626305263d7",
+      "after_rgba_sha256": "455d0723ad05ea32932f279a452e4976731b8ddc9d36eb604eb27626305263d7",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "agent-drawer-0-2x",
+      "dimensions": [
+        864,
+        1440
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "5f4374c87c7483347817edddd27c3f6729095134163ac7156c1aa8a56fb5558d",
+      "after_png_sha256": "5f4374c87c7483347817edddd27c3f6729095134163ac7156c1aa8a56fb5558d",
+      "before_rgba_sha256": "680e6598fbcda72be5613973544bf3bcefce14f46c41285747404a4de8a2f70a",
+      "after_rgba_sha256": "680e6598fbcda72be5613973544bf3bcefce14f46c41285747404a4de8a2f70a",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "agent-drawer-1-1x",
+      "dimensions": [
+        432,
+        720
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "5ab8b6b0508be59900a3a71bceaf4d31731156aed2458053b2831fbe166e7b3e",
+      "after_png_sha256": "5ab8b6b0508be59900a3a71bceaf4d31731156aed2458053b2831fbe166e7b3e",
+      "before_rgba_sha256": "5190b9d18301acf6328ffa6f9378e2f75c952ec45362cf30df6a122394393637",
+      "after_rgba_sha256": "5190b9d18301acf6328ffa6f9378e2f75c952ec45362cf30df6a122394393637",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "agent-drawer-1-2x",
+      "dimensions": [
+        864,
+        1440
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "03a6e63b7d2011a562bd33c2693d453677fd29b9e9e9999a89cd229cf3e48b1b",
+      "after_png_sha256": "03a6e63b7d2011a562bd33c2693d453677fd29b9e9e9999a89cd229cf3e48b1b",
+      "before_rgba_sha256": "4cd34c02a2bee47c63f4cea4796d5bc7273a08e54cafbca37f28cb89dc98333e",
+      "after_rgba_sha256": "4cd34c02a2bee47c63f4cea4796d5bc7273a08e54cafbca37f28cb89dc98333e",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "agent-drawer-2-1x",
+      "dimensions": [
+        432,
+        720
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "f3cac16a5b7ed770254907e6902d6b9735e17378ba19fedce79148ad7124515b",
+      "after_png_sha256": "f3cac16a5b7ed770254907e6902d6b9735e17378ba19fedce79148ad7124515b",
+      "before_rgba_sha256": "763494ee98ce698e0b35cba3f7b76dff09c1b1273de0dffcd95e288b8a8de7dd",
+      "after_rgba_sha256": "763494ee98ce698e0b35cba3f7b76dff09c1b1273de0dffcd95e288b8a8de7dd",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "agent-drawer-2-2x",
+      "dimensions": [
+        864,
+        1440
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "74ace026a725e634ed6bc210faa1f996f6947fa9b748c2843b965f426e143d06",
+      "after_png_sha256": "74ace026a725e634ed6bc210faa1f996f6947fa9b748c2843b965f426e143d06",
+      "before_rgba_sha256": "7c66491ab803729951d00ddcca46e30a44be74e1bc60c3ed8334ffa20b4bf89b",
+      "after_rgba_sha256": "7c66491ab803729951d00ddcca46e30a44be74e1bc60c3ed8334ffa20b4bf89b",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "agent-drawer-3-1x",
+      "dimensions": [
+        432,
+        720
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "8331b3d1de3b1f6046d122633da5bdcbbf91571f7a5a4bcd44a28b176fd6ec17",
+      "after_png_sha256": "8331b3d1de3b1f6046d122633da5bdcbbf91571f7a5a4bcd44a28b176fd6ec17",
+      "before_rgba_sha256": "f0218b399ad03c15420e513d55b4e41dfc0743f1a3aeb9aede2515cb42d9dbfa",
+      "after_rgba_sha256": "f0218b399ad03c15420e513d55b4e41dfc0743f1a3aeb9aede2515cb42d9dbfa",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "agent-drawer-3-2x",
+      "dimensions": [
+        864,
+        1440
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "73a4357e24b0717d8062134cb4e703e3a47f65464e4119f76be9393dcf3c84d3",
+      "after_png_sha256": "73a4357e24b0717d8062134cb4e703e3a47f65464e4119f76be9393dcf3c84d3",
+      "before_rgba_sha256": "1dc9b5ae278071afa2ec9d36979df2b88cd31218fd118020c45ff471f453583e",
+      "after_rgba_sha256": "1dc9b5ae278071afa2ec9d36979df2b88cd31218fd118020c45ff471f453583e",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "agent-drawer-4-1x",
+      "dimensions": [
+        432,
+        720
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "0c9558f1945febd028bedc13be0c1cb1033e71baff27897817a70e619379a213",
+      "after_png_sha256": "0c9558f1945febd028bedc13be0c1cb1033e71baff27897817a70e619379a213",
+      "before_rgba_sha256": "146ddca511ae199b866fbece211778bd28487798b4922ea10de2b92d7d6884a7",
+      "after_rgba_sha256": "146ddca511ae199b866fbece211778bd28487798b4922ea10de2b92d7d6884a7",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "agent-drawer-4-2x",
+      "dimensions": [
+        864,
+        1440
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "861d2dc4a794910ada0e813b6343bcf4da92f04fdf1c7a735b9ff4cf385f6f31",
+      "after_png_sha256": "861d2dc4a794910ada0e813b6343bcf4da92f04fdf1c7a735b9ff4cf385f6f31",
+      "before_rgba_sha256": "3f8d02317792aa5647059c368db0f3d9cc4b4baeff6e9577e7098fa89a49abbc",
+      "after_rgba_sha256": "3f8d02317792aa5647059c368db0f3d9cc4b4baeff6e9577e7098fa89a49abbc",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "agent-drawer-5-1x",
+      "dimensions": [
+        432,
+        720
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "21cc859e4050576af4d99006ec76ee18aea21da62dc7efb0852a26dd930f6740",
+      "after_png_sha256": "21cc859e4050576af4d99006ec76ee18aea21da62dc7efb0852a26dd930f6740",
+      "before_rgba_sha256": "a554df55a814702c986712f97eed5bc635a51a9afdf267dd01782fb88695b5f6",
+      "after_rgba_sha256": "a554df55a814702c986712f97eed5bc635a51a9afdf267dd01782fb88695b5f6",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "agent-drawer-5-2x",
+      "dimensions": [
+        864,
+        1440
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "6dc51b01599aadb13bc2d1c27eea002eba705dbe296028a7c0d7ab6110d9c1ec",
+      "after_png_sha256": "6dc51b01599aadb13bc2d1c27eea002eba705dbe296028a7c0d7ab6110d9c1ec",
+      "before_rgba_sha256": "f8d2f9c1edf22221c78bcb768ee0022864ac2ad9730a7b2a1d2080454b86a7d1",
+      "after_rgba_sha256": "f8d2f9c1edf22221c78bcb768ee0022864ac2ad9730a7b2a1d2080454b86a7d1",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "agent-drawer-6-1x",
+      "dimensions": [
+        432,
+        720
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "272ad6b724cbca8f42db3bcd0b9ff567897e584220713f392c1b5aa7116dde78",
+      "after_png_sha256": "272ad6b724cbca8f42db3bcd0b9ff567897e584220713f392c1b5aa7116dde78",
+      "before_rgba_sha256": "215d6bfa99d5209e0572286e18909573809eba4a8ced41aef5f787b903f0998c",
+      "after_rgba_sha256": "215d6bfa99d5209e0572286e18909573809eba4a8ced41aef5f787b903f0998c",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "agent-drawer-6-2x",
+      "dimensions": [
+        864,
+        1440
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "ca616a9a6fc48272761ebcba5c2dff554bf4dd5ffd2246eca6e622756f6e45a2",
+      "after_png_sha256": "ca616a9a6fc48272761ebcba5c2dff554bf4dd5ffd2246eca6e622756f6e45a2",
+      "before_rgba_sha256": "1f458a6566fc284e0a42502ae666e60f1c9bcbda439a2387b3fa2a2cb0b1a1ff",
+      "after_rgba_sha256": "1f458a6566fc284e0a42502ae666e60f1c9bcbda439a2387b3fa2a2cb0b1a1ff",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "agent-narrow-1x",
+      "dimensions": [
+        360,
+        700
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "8c345382298cb9500f4113af553883cd185ffb0403e2d66f1c03bb15e00689aa",
+      "after_png_sha256": "8c345382298cb9500f4113af553883cd185ffb0403e2d66f1c03bb15e00689aa",
+      "before_rgba_sha256": "06831642946f5d2076d751fe3ba31718d35a34f6cde781a5cd877d9404f7c142",
+      "after_rgba_sha256": "06831642946f5d2076d751fe3ba31718d35a34f6cde781a5cd877d9404f7c142",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "agent-narrow-2x",
+      "dimensions": [
+        720,
+        1400
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "f2776f7bc3b9806cc1fb314eb9b49595f1e6be3b901a73350eafdbadd3bd47e7",
+      "after_png_sha256": "f2776f7bc3b9806cc1fb314eb9b49595f1e6be3b901a73350eafdbadd3bd47e7",
+      "before_rgba_sha256": "a821956ec48c56d71550b99c0fb2d9efd30b91827a92b0fa77fd3b1b113ad475",
+      "after_rgba_sha256": "a821956ec48c56d71550b99c0fb2d9efd30b91827a92b0fa77fd3b1b113ad475",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "agent-paper",
+      "dimensions": [
+        432,
+        720
+      ],
+      "theme": "Paper",
+      "material": "Soft",
+      "config_sha256": "641fdd90099530fe3c5140832195db87ff8da79aaef5b0c04177f27d9953b5dd",
+      "before_png_sha256": "3580399589fb81f20c070b2c463abec21404e062625d6fc7093bf1020128244a",
+      "after_png_sha256": "3580399589fb81f20c070b2c463abec21404e062625d6fc7093bf1020128244a",
+      "before_rgba_sha256": "5155b68ec7721d6b2fbfc32bbf49ca0509f0c3cb65d674cacab00c334f3eec71",
+      "after_rgba_sha256": "5155b68ec7721d6b2fbfc32bbf49ca0509f0c3cb65d674cacab00c334f3eec71",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "clipboard-1x",
+      "dimensions": [
+        360,
+        404
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "653759bcd4b4706bebd66300cbc4af93b6fb1c196a37611791a788766af032dd",
+      "after_png_sha256": "653759bcd4b4706bebd66300cbc4af93b6fb1c196a37611791a788766af032dd",
+      "before_rgba_sha256": "65a37e7533fcc8aeaba3f753d5950aa53fadd8be05a02624f5d9ad1dd75430a5",
+      "after_rgba_sha256": "65a37e7533fcc8aeaba3f753d5950aa53fadd8be05a02624f5d9ad1dd75430a5",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "clipboard-2x",
+      "dimensions": [
+        720,
+        808
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "52662dc91d72662be8b7fc043a835fd3d55362f4174c842896e0d0c693999e00",
+      "after_png_sha256": "52662dc91d72662be8b7fc043a835fd3d55362f4174c842896e0d0c693999e00",
+      "before_rgba_sha256": "888eec5941eb9010024d053f996c8435f23acb1a18dd5700bc9be24a1de17654",
+      "after_rgba_sha256": "888eec5941eb9010024d053f996c8435f23acb1a18dd5700bc9be24a1de17654",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "clipboard-disabled",
+      "dimensions": [
+        360,
+        404
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "72c45e892626394888498f75b5aca80cab9414b3080bc10546f38de4738e9f4b",
+      "after_png_sha256": "72c45e892626394888498f75b5aca80cab9414b3080bc10546f38de4738e9f4b",
+      "before_rgba_sha256": "4ea21be44f1f49f1d3c7e6a81e527d2e25b33ff6276d0ab2f4176b2d5d53ccac",
+      "after_rgba_sha256": "4ea21be44f1f49f1d3c7e6a81e527d2e25b33ff6276d0ab2f4176b2d5d53ccac",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "clipboard-narrow-1x",
+      "dimensions": [
+        260,
+        404
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "b66c3453b4d1201a34e11d2a4cb9ffa7afcf36bf5a8a2da1206e700c241df52d",
+      "after_png_sha256": "b66c3453b4d1201a34e11d2a4cb9ffa7afcf36bf5a8a2da1206e700c241df52d",
+      "before_rgba_sha256": "86cd56247a07318c31628a70c592e5bdb62ff83ddeb04d245146e78930238f1f",
+      "after_rgba_sha256": "86cd56247a07318c31628a70c592e5bdb62ff83ddeb04d245146e78930238f1f",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "clipboard-narrow-2x",
+      "dimensions": [
+        520,
+        808
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "78cf3cd1c567625a533021d069a75ef50d13c47c587b641ce2a28b1784d3d8e2",
+      "after_png_sha256": "78cf3cd1c567625a533021d069a75ef50d13c47c587b641ce2a28b1784d3d8e2",
+      "before_rgba_sha256": "7f709cde326687d578f09ecffd9dd210c1821d3255ee1104ebf93c545e5d0021",
+      "after_rgba_sha256": "7f709cde326687d578f09ecffd9dd210c1821d3255ee1104ebf93c545e5d0021",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "clipboard-paper",
+      "dimensions": [
+        360,
+        404
+      ],
+      "theme": "Paper",
+      "material": "Soft",
+      "config_sha256": "641fdd90099530fe3c5140832195db87ff8da79aaef5b0c04177f27d9953b5dd",
+      "before_png_sha256": "bb63ac32a8f06f74f86116b4105dec2b73f9b512ebbb0d5fb55a2231d14a292d",
+      "after_png_sha256": "bb63ac32a8f06f74f86116b4105dec2b73f9b512ebbb0d5fb55a2231d14a292d",
+      "before_rgba_sha256": "7ca83b78e2389dc3e70bcf36204f1ecfc9d516149c7e96d4a06125282be1fc1e",
+      "after_rgba_sha256": "7ca83b78e2389dc3e70bcf36204f1ecfc9d516149c7e96d4a06125282be1fc1e",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "control-audio",
+      "dimensions": [
+        300,
+        160
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "f2426e8e3fec898b8fbce254734405b01fdefdb9c71941ad150b2316d8871b2f",
+      "after_png_sha256": "f2426e8e3fec898b8fbce254734405b01fdefdb9c71941ad150b2316d8871b2f",
+      "before_rgba_sha256": "247eb98005c359c4f21de3382d37ccbd05ea3027aa662f77dff73a27c5adc6c5",
+      "after_rgba_sha256": "247eb98005c359c4f21de3382d37ccbd05ea3027aa662f77dff73a27c5adc6c5",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "control-audio-paper",
+      "dimensions": [
+        300,
+        160
+      ],
+      "theme": "Paper",
+      "material": "Soft",
+      "config_sha256": "641fdd90099530fe3c5140832195db87ff8da79aaef5b0c04177f27d9953b5dd",
+      "before_png_sha256": "a3cec8640fefec262fa35eb93787cd727df6428e89a44f6b27f2b5c18b6cb3bc",
+      "after_png_sha256": "a3cec8640fefec262fa35eb93787cd727df6428e89a44f6b27f2b5c18b6cb3bc",
+      "before_rgba_sha256": "44e363206c6cd6b13dd2c5d164c3c50c067e73f5e638aea982cd89943180a5e5",
+      "after_rgba_sha256": "44e363206c6cd6b13dd2c5d164c3c50c067e73f5e638aea982cd89943180a5e5",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "control-battery",
+      "dimensions": [
+        300,
+        168
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "ceda6d0a0ef036a86882ca2e56c34769b4bd2bfd8e457c466a96db5340d401c7",
+      "after_png_sha256": "ceda6d0a0ef036a86882ca2e56c34769b4bd2bfd8e457c466a96db5340d401c7",
+      "before_rgba_sha256": "0de8e218a230d9faf1199720d3c722ecfe9e616c72b0fa81c938bbf93445b884",
+      "after_rgba_sha256": "0de8e218a230d9faf1199720d3c722ecfe9e616c72b0fa81c938bbf93445b884",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "control-battery-paper",
+      "dimensions": [
+        300,
+        168
+      ],
+      "theme": "Paper",
+      "material": "Soft",
+      "config_sha256": "641fdd90099530fe3c5140832195db87ff8da79aaef5b0c04177f27d9953b5dd",
+      "before_png_sha256": "98c51a240195a534a88c83ca10ecd8508379946a393c3ff8d2c5d24d67107b79",
+      "after_png_sha256": "98c51a240195a534a88c83ca10ecd8508379946a393c3ff8d2c5d24d67107b79",
+      "before_rgba_sha256": "ac2aa1b8c0e2985516054599db98e53aa7e16bd5464cdc321dac8ca2c87d193d",
+      "after_rgba_sha256": "ac2aa1b8c0e2985516054599db98e53aa7e16bd5464cdc321dac8ca2c87d193d",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "control-bluetooth",
+      "dimensions": [
+        300,
+        112
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "345c256fcf0d4d142f97f49aa27e802184551a2960bf8ca965c92cf8d1c7236b",
+      "after_png_sha256": "345c256fcf0d4d142f97f49aa27e802184551a2960bf8ca965c92cf8d1c7236b",
+      "before_rgba_sha256": "858f5b944195e0ab272e95b41ceb5ccf062a2e707a0b54b2e002b6735e55263c",
+      "after_rgba_sha256": "858f5b944195e0ab272e95b41ceb5ccf062a2e707a0b54b2e002b6735e55263c",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "control-bluetooth-paper",
+      "dimensions": [
+        300,
+        112
+      ],
+      "theme": "Paper",
+      "material": "Soft",
+      "config_sha256": "641fdd90099530fe3c5140832195db87ff8da79aaef5b0c04177f27d9953b5dd",
+      "before_png_sha256": "b84ae4f5cc3f7fe0ff668fdcf5ba43a91aa8936debf553cf867a5439ba950933",
+      "after_png_sha256": "b84ae4f5cc3f7fe0ff668fdcf5ba43a91aa8936debf553cf867a5439ba950933",
+      "before_rgba_sha256": "71286095868ec0d98516de78d51b01ccd0fb050591bc15ae3e46b7fbb94fd675",
+      "after_rgba_sha256": "71286095868ec0d98516de78d51b01ccd0fb050591bc15ae3e46b7fbb94fd675",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "control-brightness",
+      "dimensions": [
+        300,
+        112
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "ee60d4ddc40bc46fad0f0fad321016de96b2a2178dd2293aa48c2231ce4c5fe1",
+      "after_png_sha256": "ee60d4ddc40bc46fad0f0fad321016de96b2a2178dd2293aa48c2231ce4c5fe1",
+      "before_rgba_sha256": "d5be830fd236ac9c0f21d45d0d891317ba089ad19a146b81af021994eb12339b",
+      "after_rgba_sha256": "d5be830fd236ac9c0f21d45d0d891317ba089ad19a146b81af021994eb12339b",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "control-brightness-paper",
+      "dimensions": [
+        300,
+        112
+      ],
+      "theme": "Paper",
+      "material": "Soft",
+      "config_sha256": "641fdd90099530fe3c5140832195db87ff8da79aaef5b0c04177f27d9953b5dd",
+      "before_png_sha256": "5478aac58b38296a8e46715d94562fd28b20f4edf9ca2098df16bcd43f39dc86",
+      "after_png_sha256": "5478aac58b38296a8e46715d94562fd28b20f4edf9ca2098df16bcd43f39dc86",
+      "before_rgba_sha256": "717aac00b6d3d0b25509fcd1a6ebb8796658194e7e9a414f0f0c966737dc04af",
+      "after_rgba_sha256": "717aac00b6d3d0b25509fcd1a6ebb8796658194e7e9a414f0f0c966737dc04af",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "control-caffeine",
+      "dimensions": [
+        300,
+        112
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "bffa710dee497a5b39828ec6c4d05c7b15562cbf2643d1ae911aa4047dc01e6e",
+      "after_png_sha256": "bffa710dee497a5b39828ec6c4d05c7b15562cbf2643d1ae911aa4047dc01e6e",
+      "before_rgba_sha256": "809b20fbf79ae1276f5d445d690ed4a91a8bf96a5e6f9ab0744dfa5a4ad762ea",
+      "after_rgba_sha256": "809b20fbf79ae1276f5d445d690ed4a91a8bf96a5e6f9ab0744dfa5a4ad762ea",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "control-caffeine-paper",
+      "dimensions": [
+        300,
+        112
+      ],
+      "theme": "Paper",
+      "material": "Soft",
+      "config_sha256": "641fdd90099530fe3c5140832195db87ff8da79aaef5b0c04177f27d9953b5dd",
+      "before_png_sha256": "d78002fb109168bd269249c5b7a8732d88b61a974cac90568ee64153098a5577",
+      "after_png_sha256": "d78002fb109168bd269249c5b7a8732d88b61a974cac90568ee64153098a5577",
+      "before_rgba_sha256": "cdee4c59ca6ca424b991116f0e30d26a0c07c8e2e79f26a0f482de1de1c60398",
+      "after_rgba_sha256": "cdee4c59ca6ca424b991116f0e30d26a0c07c8e2e79f26a0f482de1de1c60398",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "control-osd",
+      "dimensions": [
+        300,
+        70
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "bf115e922434bbda03e78b408f9ab97d8124e158a1f29f36266e9a9b42047821",
+      "after_png_sha256": "bf115e922434bbda03e78b408f9ab97d8124e158a1f29f36266e9a9b42047821",
+      "before_rgba_sha256": "ea372f195d034680f408256124a473bc349aeef90bef3f951a4522b349198f5c",
+      "after_rgba_sha256": "ea372f195d034680f408256124a473bc349aeef90bef3f951a4522b349198f5c",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "control-strip",
+      "dimensions": [
+        214,
+        40
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "3d10ee95d2d6bd0c53aa89a1dfb73248f206e097ef0ff79e0f0ea3053f115012",
+      "after_png_sha256": "3d10ee95d2d6bd0c53aa89a1dfb73248f206e097ef0ff79e0f0ea3053f115012",
+      "before_rgba_sha256": "7f7386e9625d9194a48abaece1d570257b40da57732b46e212788ce9cc3b3430",
+      "after_rgba_sha256": "7f7386e9625d9194a48abaece1d570257b40da57732b46e212788ce9cc3b3430",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "control-wifi",
+      "dimensions": [
+        300,
+        112
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "69f279f5e45e5b3f86708ec82fa23b6ace81b49d8af83c1ad1230e038b7eea03",
+      "after_png_sha256": "69f279f5e45e5b3f86708ec82fa23b6ace81b49d8af83c1ad1230e038b7eea03",
+      "before_rgba_sha256": "c84688def27a3ad5c89b594ca093a9734c56915a189b9bb62b32bf903f38342c",
+      "after_rgba_sha256": "c84688def27a3ad5c89b594ca093a9734c56915a189b9bb62b32bf903f38342c",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "control-wifi-paper",
+      "dimensions": [
+        300,
+        112
+      ],
+      "theme": "Paper",
+      "material": "Soft",
+      "config_sha256": "641fdd90099530fe3c5140832195db87ff8da79aaef5b0c04177f27d9953b5dd",
+      "before_png_sha256": "692840ef222da8a11b887d92f8de828af6a8aa68f3fee4b44c6c3930ed44eca8",
+      "after_png_sha256": "692840ef222da8a11b887d92f8de828af6a8aa68f3fee4b44c6c3930ed44eca8",
+      "before_rgba_sha256": "5d3362698d0a20675b79adac9e9b573e88468c57b00ab99e95fc0785f8c718de",
+      "after_rgba_sha256": "5d3362698d0a20675b79adac9e9b573e88468c57b00ab99e95fc0785f8c718de",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "editor-viewport-1x",
+      "dimensions": [
+        1280,
+        720
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "e4dbc55619ce4fe0d97860b44f5a6ebadd7238a585cd699f892d298cff7e1c1a",
+      "after_png_sha256": "e4dbc55619ce4fe0d97860b44f5a6ebadd7238a585cd699f892d298cff7e1c1a",
+      "before_rgba_sha256": "98cdc3b96a8f74aec7b6436e0f6c1f28ee2f8576b845a3394c786d094a5ffe88",
+      "after_rgba_sha256": "98cdc3b96a8f74aec7b6436e0f6c1f28ee2f8576b845a3394c786d094a5ffe88",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "editor-viewport-2x",
+      "dimensions": [
+        2560,
+        1440
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "0690d4149d4153dedae7103318345a86e72b08539ffdc57bc363d5ab1d758e67",
+      "after_png_sha256": "0690d4149d4153dedae7103318345a86e72b08539ffdc57bc363d5ab1d758e67",
+      "before_rgba_sha256": "3eb8308391173ab566b0fadc93c6a9aa5222b56f382755c0280f0118112c3639",
+      "after_rgba_sha256": "3eb8308391173ab566b0fadc93c6a9aa5222b56f382755c0280f0118112c3639",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "lock-checking",
+      "dimensions": [
+        640,
+        480
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "72c43f9c6ce64be09577488298df4a629935cb4d49e4a9767c088ee257142686",
+      "after_png_sha256": "72c43f9c6ce64be09577488298df4a629935cb4d49e4a9767c088ee257142686",
+      "before_rgba_sha256": "2648e4d85ec0683a63e561d5655cc3f5bbb80cc7eca39eeebde2392a84d40366",
+      "after_rgba_sha256": "2648e4d85ec0683a63e561d5655cc3f5bbb80cc7eca39eeebde2392a84d40366",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "lock-error",
+      "dimensions": [
+        640,
+        480
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "0897ff2d1c5d79cd26881f5316088bc2fa1e322aecf4b11ed410d11409ce5390",
+      "after_png_sha256": "0897ff2d1c5d79cd26881f5316088bc2fa1e322aecf4b11ed410d11409ce5390",
+      "before_rgba_sha256": "88d066778bfa5d79cb11be1f68379b3e1f2b2d3e5f3bcca38531fdf42aad6e75",
+      "after_rgba_sha256": "88d066778bfa5d79cb11be1f68379b3e1f2b2d3e5f3bcca38531fdf42aad6e75",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "lock-narrow-1x",
+      "dimensions": [
+        240,
+        320
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "e9a8de2c081ac1706451bb4615512f9370a09b94c1472a52aac81add19fcbb14",
+      "after_png_sha256": "e9a8de2c081ac1706451bb4615512f9370a09b94c1472a52aac81add19fcbb14",
+      "before_rgba_sha256": "6efc30608a4ce50c025ae9e0b7de488abd4a7c1b6dfd501ad6197ba5e5e34a48",
+      "after_rgba_sha256": "6efc30608a4ce50c025ae9e0b7de488abd4a7c1b6dfd501ad6197ba5e5e34a48",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "lock-narrow-2x",
+      "dimensions": [
+        480,
+        640
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "66a57d61f26ce89928ce64ac68df0b8ec322d2dec67e061fb0fe96ca08152f8f",
+      "after_png_sha256": "66a57d61f26ce89928ce64ac68df0b8ec322d2dec67e061fb0fe96ca08152f8f",
+      "before_rgba_sha256": "f2ddb2ee19a630d4658e8c569d682f982288dcc9c515b8d5142e8cca342a9138",
+      "after_rgba_sha256": "f2ddb2ee19a630d4658e8c569d682f982288dcc9c515b8d5142e8cca342a9138",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "lock-paper",
+      "dimensions": [
+        640,
+        480
+      ],
+      "theme": "Paper",
+      "material": "Soft",
+      "config_sha256": "641fdd90099530fe3c5140832195db87ff8da79aaef5b0c04177f27d9953b5dd",
+      "before_png_sha256": "ae637b394503818a2eccbda665fab8f44997fa9a421dc1052be30ca35063abc5",
+      "after_png_sha256": "ae637b394503818a2eccbda665fab8f44997fa9a421dc1052be30ca35063abc5",
+      "before_rgba_sha256": "ecffaa6454e2c934d3210284dc75c1730264e390707daba742921ac71ddd39f3",
+      "after_rgba_sha256": "ecffaa6454e2c934d3210284dc75c1730264e390707daba742921ac71ddd39f3",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "lock-profile-1x",
+      "dimensions": [
+        640,
+        480
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "523d05093cec656fdfa9c4bab8a7c8d2a474b40fe6560b3a7c57aa7558d698b0",
+      "after_png_sha256": "523d05093cec656fdfa9c4bab8a7c8d2a474b40fe6560b3a7c57aa7558d698b0",
+      "before_rgba_sha256": "e8e2a6f9750c540f70b08500f42b1095a55335915f1b71848d6b2b32e9b6083d",
+      "after_rgba_sha256": "e8e2a6f9750c540f70b08500f42b1095a55335915f1b71848d6b2b32e9b6083d",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "lock-profile-2x",
+      "dimensions": [
+        1280,
+        960
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "75f81bafbd5e2de9922bc5cb464623eb1bc06c34d75800b50c7a8f9770d474a3",
+      "after_png_sha256": "75f81bafbd5e2de9922bc5cb464623eb1bc06c34d75800b50c7a8f9770d474a3",
+      "before_rgba_sha256": "e7ecb636742a3eb3afbe4236f1d3f5e5005a1c6aa7092a664798836f59117ac1",
+      "after_rgba_sha256": "e7ecb636742a3eb3afbe4236f1d3f5e5005a1c6aa7092a664798836f59117ac1",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "lock-typing",
+      "dimensions": [
+        640,
+        480
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "ba4311267e91d334e8136a8c1cceb76b03098558e76cfff076cc8b9d1ed6c130",
+      "after_png_sha256": "ba4311267e91d334e8136a8c1cceb76b03098558e76cfff076cc8b9d1ed6c130",
+      "before_rgba_sha256": "3f57bc8d1aadf3e0d37f63299b691efb05da5004fd2ce52b079bb6b685a4a514",
+      "after_rgba_sha256": "3f57bc8d1aadf3e0d37f63299b691efb05da5004fd2ce52b079bb6b685a4a514",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "native-chooser-directory-1x-paper",
+      "dimensions": [
+        520,
+        430
+      ],
+      "theme": "Paper",
+      "material": "Soft",
+      "config_sha256": "641fdd90099530fe3c5140832195db87ff8da79aaef5b0c04177f27d9953b5dd",
+      "before_png_sha256": "f944568050df0bcaee0bb54b76ef5d806271527b2e2ed7f29b33aa3892a37730",
+      "after_png_sha256": "f944568050df0bcaee0bb54b76ef5d806271527b2e2ed7f29b33aa3892a37730",
+      "before_rgba_sha256": "3b65234de55a304442e7f5cfa63d824e3302bf0063b0086f600cb71920df30e4",
+      "after_rgba_sha256": "3b65234de55a304442e7f5cfa63d824e3302bf0063b0086f600cb71920df30e4",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "native-chooser-directory-1x-sangui",
+      "dimensions": [
+        520,
+        430
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "03bf78497e04ac7ec923c09db0d00c74e70f2cdbc2ba04a4c98d188cecfe2e64",
+      "after_png_sha256": "03bf78497e04ac7ec923c09db0d00c74e70f2cdbc2ba04a4c98d188cecfe2e64",
+      "before_rgba_sha256": "eca84dc592eaf636d69e261aea564d310bd46d6c021db5f3003f9a0ea360306d",
+      "after_rgba_sha256": "eca84dc592eaf636d69e261aea564d310bd46d6c021db5f3003f9a0ea360306d",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "native-chooser-directory-2x-sangui",
+      "dimensions": [
+        1040,
+        860
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "562e77031ad041f305688ae14ee944c0217fa6ba460fd81653fe397b8f417828",
+      "after_png_sha256": "562e77031ad041f305688ae14ee944c0217fa6ba460fd81653fe397b8f417828",
+      "before_rgba_sha256": "c00936032966600c83099ef6e2e0c3eb521358c28f30570dad46324fc9113b0c",
+      "after_rgba_sha256": "c00936032966600c83099ef6e2e0c3eb521358c28f30570dad46324fc9113b0c",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "native-chooser-image-1x-paper",
+      "dimensions": [
+        520,
+        430
+      ],
+      "theme": "Paper",
+      "material": "Soft",
+      "config_sha256": "641fdd90099530fe3c5140832195db87ff8da79aaef5b0c04177f27d9953b5dd",
+      "before_png_sha256": "a4adba94d3ba261c5d13ddc74ea759ddb8938a24f41975e387a80b3e6252e329",
+      "after_png_sha256": "a4adba94d3ba261c5d13ddc74ea759ddb8938a24f41975e387a80b3e6252e329",
+      "before_rgba_sha256": "88447f3f9927b55db7c092ad5c65bd614e706d459b6124ff4c9a943bc4de944d",
+      "after_rgba_sha256": "88447f3f9927b55db7c092ad5c65bd614e706d459b6124ff4c9a943bc4de944d",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "native-chooser-image-1x-sangui",
+      "dimensions": [
+        520,
+        430
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "55ac6989f448d0f19d3828412a10d211ac4e63f61a8b8b0fb750f22dba338e15",
+      "after_png_sha256": "55ac6989f448d0f19d3828412a10d211ac4e63f61a8b8b0fb750f22dba338e15",
+      "before_rgba_sha256": "689f553e8c7d2d47c98cd1b5d8f96e25b9f0110e1233fcc7e0a80de629cb41fd",
+      "after_rgba_sha256": "689f553e8c7d2d47c98cd1b5d8f96e25b9f0110e1233fcc7e0a80de629cb41fd",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "native-chooser-image-2x-sangui",
+      "dimensions": [
+        1040,
+        860
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "5e01599bfef67f4d36953e033da6037f87860b90f4f13ce6ba5fce26ad44383e",
+      "after_png_sha256": "5e01599bfef67f4d36953e033da6037f87860b90f4f13ce6ba5fce26ad44383e",
+      "before_rgba_sha256": "d773745e02704ebef13b1c5541e7cd08741a139d3cf2fd6f72be34c14be1b988",
+      "after_rgba_sha256": "d773745e02704ebef13b1c5541e7cd08741a139d3cf2fd6f72be34c14be1b988",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "native-chooser-save-1x-paper",
+      "dimensions": [
+        520,
+        430
+      ],
+      "theme": "Paper",
+      "material": "Soft",
+      "config_sha256": "641fdd90099530fe3c5140832195db87ff8da79aaef5b0c04177f27d9953b5dd",
+      "before_png_sha256": "2b9e240b19bc0831b9f056f6037fcd638858be2b1f9d100cc8c317ed6a92e512",
+      "after_png_sha256": "2b9e240b19bc0831b9f056f6037fcd638858be2b1f9d100cc8c317ed6a92e512",
+      "before_rgba_sha256": "5078c4ec1e8c2c758347cfdf6095e4d9d951f70f58445dc0d72db68de10901bd",
+      "after_rgba_sha256": "5078c4ec1e8c2c758347cfdf6095e4d9d951f70f58445dc0d72db68de10901bd",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "native-chooser-save-1x-sangui",
+      "dimensions": [
+        520,
+        430
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "ff05da54ba406753d75f3269baf7f99e38f7094dc19486acf87d1640c7a2445c",
+      "after_png_sha256": "ff05da54ba406753d75f3269baf7f99e38f7094dc19486acf87d1640c7a2445c",
+      "before_rgba_sha256": "26b364ced9f3321c1fe25ffc20fc49ce0f2906021ae590de8da58f45c703a4a7",
+      "after_rgba_sha256": "26b364ced9f3321c1fe25ffc20fc49ce0f2906021ae590de8da58f45c703a4a7",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "native-chooser-save-2x-sangui",
+      "dimensions": [
+        1040,
+        860
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "432a81c4ae0515208216b0abfef8ab36e37e27d116d9179627eea13af556b754",
+      "after_png_sha256": "432a81c4ae0515208216b0abfef8ab36e37e27d116d9179627eea13af556b754",
+      "before_rgba_sha256": "45ea75282478bf07395327895c36a35546578ae7601b1e3828b01358928d47e3",
+      "after_rgba_sha256": "45ea75282478bf07395327895c36a35546578ae7601b1e3828b01358928d47e3",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "notifications-center",
+      "dimensions": [
+        400,
+        490
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "d4fc93d3083de0b8d9afc5af910ebdcfa738166f055e7f4b75b0b818ad0c3c09",
+      "after_png_sha256": "d4fc93d3083de0b8d9afc5af910ebdcfa738166f055e7f4b75b0b818ad0c3c09",
+      "before_rgba_sha256": "76c8b9881533f592c81dc39b45c3fa5e751348d8f9f13a335d3295b57d210a80",
+      "after_rgba_sha256": "76c8b9881533f592c81dc39b45c3fa5e751348d8f9f13a335d3295b57d210a80",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "notifications-drag",
+      "dimensions": [
+        352,
+        140
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "df339e3d5a27fbae61efce1d4b380d7ea87e5e1c3c41dddf6c5566ce31122ac0",
+      "after_png_sha256": "df339e3d5a27fbae61efce1d4b380d7ea87e5e1c3c41dddf6c5566ce31122ac0",
+      "before_rgba_sha256": "3ac831ae88528ed07f89fa6af4d8200bd2e3d3282241f76d7578c21085cf0f6d",
+      "after_rgba_sha256": "3ac831ae88528ed07f89fa6af4d8200bd2e3d3282241f76d7578c21085cf0f6d",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "notifications-entry",
+      "dimensions": [
+        352,
+        140
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "f5f5a5353d14c3a7988bcd54bb8b6722b2da65be7930e1c6387f1103e65bc3d5",
+      "after_png_sha256": "f5f5a5353d14c3a7988bcd54bb8b6722b2da65be7930e1c6387f1103e65bc3d5",
+      "before_rgba_sha256": "14c8fb80bc270b443a227faf377e28ec8558c1c295308b2c7423b55083e8708a",
+      "after_rgba_sha256": "14c8fb80bc270b443a227faf377e28ec8558c1c295308b2c7423b55083e8708a",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "notifications-exit",
+      "dimensions": [
+        352,
+        140
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "9994f44b72e1c95f4b5a2c6100992c0f1bbd1d6bf29a1cb2593b768723a46726",
+      "after_png_sha256": "9994f44b72e1c95f4b5a2c6100992c0f1bbd1d6bf29a1cb2593b768723a46726",
+      "before_rgba_sha256": "85b353e4e3f6a8860fc1937e10d975c19e6cfbd8f5283a81e052a8166d7fc40d",
+      "after_rgba_sha256": "85b353e4e3f6a8860fc1937e10d975c19e6cfbd8f5283a81e052a8166d7fc40d",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "notifications-paper",
+      "dimensions": [
+        400,
+        490
+      ],
+      "theme": "Paper",
+      "material": "Soft",
+      "config_sha256": "641fdd90099530fe3c5140832195db87ff8da79aaef5b0c04177f27d9953b5dd",
+      "before_png_sha256": "834e5ae3c766c773426de1c026175a0808beee22842200b8b02d28ea757b4137",
+      "after_png_sha256": "834e5ae3c766c773426de1c026175a0808beee22842200b8b02d28ea757b4137",
+      "before_rgba_sha256": "77e76512b1b336a48b91d1fa0c1610481ba9bf266212df0ef7f132ecaf3a817a",
+      "after_rgba_sha256": "77e76512b1b336a48b91d1fa0c1610481ba9bf266212df0ef7f132ecaf3a817a",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "notifications-toast",
+      "dimensions": [
+        352,
+        288
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "988849c62425104fbf08974e5f21a4a716ac84ef64def4148567441b2445cdca",
+      "after_png_sha256": "988849c62425104fbf08974e5f21a4a716ac84ef64def4148567441b2445cdca",
+      "before_rgba_sha256": "844136fb2ca14c77324c6ea24481717d8196750d22b905d4017be2ac0d7cc59d",
+      "after_rgba_sha256": "844136fb2ca14c77324c6ea24481717d8196750d22b905d4017be2ac0d7cc59d",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "panel-1x",
+      "dimensions": [
+        1280,
+        40
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "ab8a83af63798b603a698b44deafa68ee81309efaa6aaa301b79934fea5ad174",
+      "after_png_sha256": "ab8a83af63798b603a698b44deafa68ee81309efaa6aaa301b79934fea5ad174",
+      "before_rgba_sha256": "92a31c24e18fb50da975ce17775959347497f03212d084db2258f527a6bfc03e",
+      "after_rgba_sha256": "92a31c24e18fb50da975ce17775959347497f03212d084db2258f527a6bfc03e",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "panel-2x",
+      "dimensions": [
+        2560,
+        80
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "020a25d95fa3dc2ce40673e0a663d620b1c49240e49af79290dbd88bf978641a",
+      "after_png_sha256": "020a25d95fa3dc2ce40673e0a663d620b1c49240e49af79290dbd88bf978641a",
+      "before_rgba_sha256": "92587ae0907a872e4e97d118e19920e31e41a0166edc7dce1a2a77ad33e52915",
+      "after_rgba_sha256": "92587ae0907a872e4e97d118e19920e31e41a0166edc7dce1a2a77ad33e52915",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "panel-narrow-1x",
+      "dimensions": [
+        600,
+        40
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "26d76807729b3a1ba3acee511957f78bc53e1301fe409b34b9fd7cf630b2c529",
+      "after_png_sha256": "26d76807729b3a1ba3acee511957f78bc53e1301fe409b34b9fd7cf630b2c529",
+      "before_rgba_sha256": "20cc33f7befc2bb4127302d07f8e8f73e5e15b322860d04f45c57e32cc849940",
+      "after_rgba_sha256": "20cc33f7befc2bb4127302d07f8e8f73e5e15b322860d04f45c57e32cc849940",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "panel-narrow-2x",
+      "dimensions": [
+        1200,
+        80
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "329f4dd2119f17138f129aff7fde4d53f5ba321c399d90ae73902634ac391e8c",
+      "after_png_sha256": "329f4dd2119f17138f129aff7fde4d53f5ba321c399d90ae73902634ac391e8c",
+      "before_rgba_sha256": "f526ae05ca8bee13c78bdc09825c3ba4dac69bde172b282eabb7aac01a847fb6",
+      "after_rgba_sha256": "f526ae05ca8bee13c78bdc09825c3ba4dac69bde172b282eabb7aac01a847fb6",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "panel-tundra-2x",
+      "dimensions": [
+        2560,
+        80
+      ],
+      "theme": "Tundra",
+      "material": "Soft",
+      "config_sha256": "1f5e10c569c0c2ec1e43135ab859d949b61d4eb62585836b68e0a581883b2af6",
+      "before_png_sha256": "31ec8f2c3ff39d5cd8220403a46b6ef977c59aeff58a157b400758d6876cae6a",
+      "after_png_sha256": "31ec8f2c3ff39d5cd8220403a46b6ef977c59aeff58a157b400758d6876cae6a",
+      "before_rgba_sha256": "4abe31caa40f62d3fc6e03f038dbcf11bea304f6fa3cb1fc6cb66a28f724e5f5",
+      "after_rgba_sha256": "4abe31caa40f62d3fc6e03f038dbcf11bea304f6fa3cb1fc6cb66a28f724e5f5",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "profile-paper",
+      "dimensions": [
+        900,
+        680
+      ],
+      "theme": "Paper",
+      "material": "Soft",
+      "config_sha256": "641fdd90099530fe3c5140832195db87ff8da79aaef5b0c04177f27d9953b5dd",
+      "before_png_sha256": "8815687533e89bdfacd1b845769e5fa6485afb516aef80aec90d771a2633cf8b",
+      "after_png_sha256": "8815687533e89bdfacd1b845769e5fa6485afb516aef80aec90d771a2633cf8b",
+      "before_rgba_sha256": "d944d122269525a22cb50949985c5198b2d47c58ecf16a27f8b86355ebaf0f6f",
+      "after_rgba_sha256": "d944d122269525a22cb50949985c5198b2d47c58ecf16a27f8b86355ebaf0f6f",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "runner-aliases-1x",
+      "dimensions": [
+        580,
+        362
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "6407abfbb899485abbe7bce84b7d461a5ffd7c2e25004cb90d6f92cba1e195f9",
+      "after_png_sha256": "6407abfbb899485abbe7bce84b7d461a5ffd7c2e25004cb90d6f92cba1e195f9",
+      "before_rgba_sha256": "20aa18f948e061342ac26d8c51e27e7f631f1d0f731e4813a9e305e2d2b29b6d",
+      "after_rgba_sha256": "20aa18f948e061342ac26d8c51e27e7f631f1d0f731e4813a9e305e2d2b29b6d",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "runner-aliases-2x",
+      "dimensions": [
+        1160,
+        724
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "f3e0e7689313614ea00a4a8fdf84246a13acae41c4ca3526a35443efe272c5f4",
+      "after_png_sha256": "f3e0e7689313614ea00a4a8fdf84246a13acae41c4ca3526a35443efe272c5f4",
+      "before_rgba_sha256": "99e9dfc33d51d3b0b05d160ff6b3cb59a35f09aed6b0e5867058fc70aabaa848",
+      "after_rgba_sha256": "99e9dfc33d51d3b0b05d160ff6b3cb59a35f09aed6b0e5867058fc70aabaa848",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "runner-command-1x",
+      "dimensions": [
+        580,
+        362
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "1c27ae0010cabd279bba98c3225aadd8c0c6d7316a1aa4811676c2b2ed08cf86",
+      "after_png_sha256": "1c27ae0010cabd279bba98c3225aadd8c0c6d7316a1aa4811676c2b2ed08cf86",
+      "before_rgba_sha256": "32f9ac58ba48240c52fe9d90998e56f2855898259ae1181e634daa0f62d4823e",
+      "after_rgba_sha256": "32f9ac58ba48240c52fe9d90998e56f2855898259ae1181e634daa0f62d4823e",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "runner-command-2x",
+      "dimensions": [
+        1160,
+        724
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "e444b40ea8da80555fe5c56216107817eff660fdb85625a2a82148fdfc87da85",
+      "after_png_sha256": "e444b40ea8da80555fe5c56216107817eff660fdb85625a2a82148fdfc87da85",
+      "before_rgba_sha256": "e6a9c2d158fa5f86d29e7b800c98221dbe0fbbf4c41496af03f61e61c309e95c",
+      "after_rgba_sha256": "e6a9c2d158fa5f86d29e7b800c98221dbe0fbbf4c41496af03f61e61c309e95c",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "runner-context-1x",
+      "dimensions": [
+        580,
+        362
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "95036a0c914b29febde9d0ca98284a7994877a4b28500ddaff86c0757799522a",
+      "after_png_sha256": "95036a0c914b29febde9d0ca98284a7994877a4b28500ddaff86c0757799522a",
+      "before_rgba_sha256": "d64176995c30b0d29d3a8ca63d68fabe9fec5cf9d64df56d01a04ed9c5a00639",
+      "after_rgba_sha256": "d64176995c30b0d29d3a8ca63d68fabe9fec5cf9d64df56d01a04ed9c5a00639",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "runner-context-2x",
+      "dimensions": [
+        1160,
+        724
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "a72cbcfa77d0eaa68f5809a84347482aaffef1dd02a13e51779292e1e2fa9375",
+      "after_png_sha256": "a72cbcfa77d0eaa68f5809a84347482aaffef1dd02a13e51779292e1e2fa9375",
+      "before_rgba_sha256": "1ae853481d89723099509e3cbdd6da719b67376e22079229c6e6d97d028314d5",
+      "after_rgba_sha256": "1ae853481d89723099509e3cbdd6da719b67376e22079229c6e6d97d028314d5",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "runner-empty-1x",
+      "dimensions": [
+        580,
+        60
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "5e0d68550ef926715c712543bcaaaa53fe71a7f511f482d83c1864d608825ced",
+      "after_png_sha256": "5e0d68550ef926715c712543bcaaaa53fe71a7f511f482d83c1864d608825ced",
+      "before_rgba_sha256": "8a000062c655941af0e13ef9a09a7fabaacde64fa9b17f198571733afe05c5e2",
+      "after_rgba_sha256": "8a000062c655941af0e13ef9a09a7fabaacde64fa9b17f198571733afe05c5e2",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "runner-empty-2x",
+      "dimensions": [
+        1160,
+        120
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "d94b3fd8bc13235f9070617dda2ab7de30c8f0060bd5236b0cbb8c6d6611a0e0",
+      "after_png_sha256": "d94b3fd8bc13235f9070617dda2ab7de30c8f0060bd5236b0cbb8c6d6611a0e0",
+      "before_rgba_sha256": "15c79aefc6d54639ac38fa3e2b2d3e30e1b793e002c7d454a359e309cda78c1d",
+      "after_rgba_sha256": "15c79aefc6d54639ac38fa3e2b2d3e30e1b793e002c7d454a359e309cda78c1d",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "runner-mid-1x",
+      "dimensions": [
+        580,
+        362
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "e3d637426e5f2cab33fad718db33dec575c64abe5025e3fdb619f5a3f840bab5",
+      "after_png_sha256": "e3d637426e5f2cab33fad718db33dec575c64abe5025e3fdb619f5a3f840bab5",
+      "before_rgba_sha256": "0f7d0190ba8e14a397a18775715387fb52e8df25861abbef2bfdf6e148234f35",
+      "after_rgba_sha256": "0f7d0190ba8e14a397a18775715387fb52e8df25861abbef2bfdf6e148234f35",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "runner-mid-2x",
+      "dimensions": [
+        1160,
+        724
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "e4720e0501e42da8eea855ceaac6eb7804357cc4bd563e91f2fe212080ee853c",
+      "after_png_sha256": "e4720e0501e42da8eea855ceaac6eb7804357cc4bd563e91f2fe212080ee853c",
+      "before_rgba_sha256": "11c5540e37f8af524a812d084446b046b9394af3ba83f4dc89323145ae38a5bb",
+      "after_rgba_sha256": "11c5540e37f8af524a812d084446b046b9394af3ba83f4dc89323145ae38a5bb",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "runner-paper",
+      "dimensions": [
+        580,
+        362
+      ],
+      "theme": "Paper",
+      "material": "Soft",
+      "config_sha256": "641fdd90099530fe3c5140832195db87ff8da79aaef5b0c04177f27d9953b5dd",
+      "before_png_sha256": "2700d1d25ed2a806adf7ac7663480c4a276eed07667dfe6e887f6b1d85369a45",
+      "after_png_sha256": "2700d1d25ed2a806adf7ac7663480c4a276eed07667dfe6e887f6b1d85369a45",
+      "before_rgba_sha256": "02a47d4fb3aa358d3801609b5593d623d89a36b1eb484cc4ce84caa8ff109411",
+      "after_rgba_sha256": "02a47d4fb3aa358d3801609b5593d623d89a36b1eb484cc4ce84caa8ff109411",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "runner-results-1x",
+      "dimensions": [
+        580,
+        362
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "dbe1c3784609f8dfb73168289bac73fedf3782c6d563be27cd2e68072d6c5621",
+      "after_png_sha256": "dbe1c3784609f8dfb73168289bac73fedf3782c6d563be27cd2e68072d6c5621",
+      "before_rgba_sha256": "44a5603516a99d1fff92d1628d93825d60fc916a4ddf64680c980ccaf66a3b51",
+      "after_rgba_sha256": "44a5603516a99d1fff92d1628d93825d60fc916a4ddf64680c980ccaf66a3b51",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "runner-results-2x",
+      "dimensions": [
+        1160,
+        724
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "9969f8707c3efc7d365d388932346a40461778e0f1f9eb6d60b6fe7a043cce1b",
+      "after_png_sha256": "9969f8707c3efc7d365d388932346a40461778e0f1f9eb6d60b6fe7a043cce1b",
+      "before_rgba_sha256": "1d6bc4386513e3f57275e43c671231ea97af1a17a45c79b5fc7522024b4bb4ca",
+      "after_rgba_sha256": "1d6bc4386513e3f57275e43c671231ea97af1a17a45c79b5fc7522024b4bb4ca",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "runner-tundra-2x",
+      "dimensions": [
+        1160,
+        724
+      ],
+      "theme": "Tundra",
+      "material": "Soft",
+      "config_sha256": "1f5e10c569c0c2ec1e43135ab859d949b61d4eb62585836b68e0a581883b2af6",
+      "before_png_sha256": "3f4f043d98f2c1f6e124f2f9a313401fe08441111e2b8ccca4b4ff50c22593b3",
+      "after_png_sha256": "3f4f043d98f2c1f6e124f2f9a313401fe08441111e2b8ccca4b4ff50c22593b3",
+      "before_rgba_sha256": "a67f96175a3c7f34bd962aaec2b3d231f38ad8dc8229477692d18bf8c18b3c5b",
+      "after_rgba_sha256": "a67f96175a3c7f34bd962aaec2b3d231f38ad8dc8229477692d18bf8c18b3c5b",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "screenshot-editor",
+      "dimensions": [
+        960,
+        720
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "70cfc01123800b6f28d86066159771c4086407c9bf94d1aeeaadc18adf602390",
+      "after_png_sha256": "70cfc01123800b6f28d86066159771c4086407c9bf94d1aeeaadc18adf602390",
+      "before_rgba_sha256": "8080f5598f0a5618e114866d3c57f2e53fe3f709c8a782c841f2b1ed1af8b1aa",
+      "after_rgba_sha256": "8080f5598f0a5618e114866d3c57f2e53fe3f709c8a782c841f2b1ed1af8b1aa",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "screenshot-menu",
+      "dimensions": [
+        360,
+        240
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "3a00eaed600119d53ebc8b9ce9aea713d286419c7738f2592566b50d1b6610cf",
+      "after_png_sha256": "3a00eaed600119d53ebc8b9ce9aea713d286419c7738f2592566b50d1b6610cf",
+      "before_rgba_sha256": "3423f7bd62e0ce436ccfdbf11facd525405457831edd69abdb223d9d22aca2eb",
+      "after_rgba_sha256": "3423f7bd62e0ce436ccfdbf11facd525405457831edd69abdb223d9d22aca2eb",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "screenshot-output-0",
+      "dimensions": [
+        1920,
+        1080
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "8cfecc3b616e1565db2087837e76fdd5b674ad7c5b8e034e2ccdb9490a564457",
+      "after_png_sha256": "8cfecc3b616e1565db2087837e76fdd5b674ad7c5b8e034e2ccdb9490a564457",
+      "before_rgba_sha256": "1aa5e1a48c42a9bbe1f244b9e93c70949a4017ce0166bc046b296930c15d5f6a",
+      "after_rgba_sha256": "1aa5e1a48c42a9bbe1f244b9e93c70949a4017ce0166bc046b296930c15d5f6a",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "screenshot-output-1",
+      "dimensions": [
+        2560,
+        1440
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "a7b29ed0df1dfc48b235a624517f3fda8e34167f54e381f1f1f459f1984da475",
+      "after_png_sha256": "a7b29ed0df1dfc48b235a624517f3fda8e34167f54e381f1f1f459f1984da475",
+      "before_rgba_sha256": "3e2276a3e7a732dae91b4fe0296d33d1ef0cb6af7264ff1923e6ca9fdd9c2b89",
+      "after_rgba_sha256": "3e2276a3e7a732dae91b4fe0296d33d1ef0cb6af7264ff1923e6ca9fdd9c2b89",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-constructor-1x",
+      "dimensions": [
+        900,
+        680
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "7f51e8ab41d5d34cd7f6dc542f759b4fb8e4fc2d8b19edfbec71cb1b129abc32",
+      "after_png_sha256": "7f51e8ab41d5d34cd7f6dc542f759b4fb8e4fc2d8b19edfbec71cb1b129abc32",
+      "before_rgba_sha256": "b600388b57c172684d2ed693c3239e9453f4379660d02ec1359aa60d6291528b",
+      "after_rgba_sha256": "b600388b57c172684d2ed693c3239e9453f4379660d02ec1359aa60d6291528b",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-constructor-2x",
+      "dimensions": [
+        1800,
+        1360
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "4f36791b74e6598d9c2726dc1fdb5bf8ddbe880909cba62294ce3ebe6a41908d",
+      "after_png_sha256": "4f36791b74e6598d9c2726dc1fdb5bf8ddbe880909cba62294ce3ebe6a41908d",
+      "before_rgba_sha256": "e829a6f03524497631b122a6273d74172f57f41f8286aff676c2540249750232",
+      "after_rgba_sha256": "e829a6f03524497631b122a6273d74172f57f41f8286aff676c2540249750232",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-displays-1x",
+      "dimensions": [
+        900,
+        680
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "379b6f4176eb4b9d74109b36c763f556d7aa218b9d9f36f34f09e4d8554a076d",
+      "after_png_sha256": "379b6f4176eb4b9d74109b36c763f556d7aa218b9d9f36f34f09e4d8554a076d",
+      "before_rgba_sha256": "dc286810ef8130075a87ac64afb193363fa4ae8b22dc97695b198fd8679c4bc8",
+      "after_rgba_sha256": "dc286810ef8130075a87ac64afb193363fa4ae8b22dc97695b198fd8679c4bc8",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-displays-2x",
+      "dimensions": [
+        1800,
+        1360
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "9d744e204ac27c36192e8d818b029daca343b03eefb5bf1cb87af21395270b1e",
+      "after_png_sha256": "9d744e204ac27c36192e8d818b029daca343b03eefb5bf1cb87af21395270b1e",
+      "before_rgba_sha256": "7597ddfcc5f34ba3e1d19318b2469afe69ba429a67d806da7a354cbf55319c7e",
+      "after_rgba_sha256": "7597ddfcc5f34ba3e1d19318b2469afe69ba429a67d806da7a354cbf55319c7e",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-dropdown-1x",
+      "dimensions": [
+        900,
+        680
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "d8b71608596b90ade3729e0c3a58f66ba9f4ebe60a5e57be68448eb320fe5655",
+      "after_png_sha256": "d8b71608596b90ade3729e0c3a58f66ba9f4ebe60a5e57be68448eb320fe5655",
+      "before_rgba_sha256": "26426863b45bb17900ffadc199cd92aafcf9ac439c363e5a3cf145e8ed732f77",
+      "after_rgba_sha256": "26426863b45bb17900ffadc199cd92aafcf9ac439c363e5a3cf145e8ed732f77",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-dropdown-2x",
+      "dimensions": [
+        1800,
+        1360
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "b91ad9bcde3e482ab967dcdbc78f5893f9b03a6420cc8f0630b7aa9ca803f150",
+      "after_png_sha256": "b91ad9bcde3e482ab967dcdbc78f5893f9b03a6420cc8f0630b7aa9ca803f150",
+      "before_rgba_sha256": "589f89612fb2510a5727acedb653ebe41b3dd5f13361b04a701bd9f33bc4158b",
+      "after_rgba_sha256": "589f89612fb2510a5727acedb653ebe41b3dd5f13361b04a701bd9f33bc4158b",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-icons-1x",
+      "dimensions": [
+        900,
+        680
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "8ae47626bd48d2e2c68cea83e070ae84fbf9d02111a7232dcfb22f3f0d027c96",
+      "after_png_sha256": "8ae47626bd48d2e2c68cea83e070ae84fbf9d02111a7232dcfb22f3f0d027c96",
+      "before_rgba_sha256": "018a3914c1b035e667d87268d3f020aa8f3e166ef47eaec29f268aec3da1a06e",
+      "after_rgba_sha256": "018a3914c1b035e667d87268d3f020aa8f3e166ef47eaec29f268aec3da1a06e",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-icons-2x",
+      "dimensions": [
+        1800,
+        1360
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "3c4b27a266ac75b8870862831fc96d50f2ff32cc72dab49dd42668844d2d6c37",
+      "after_png_sha256": "3c4b27a266ac75b8870862831fc96d50f2ff32cc72dab49dd42668844d2d6c37",
+      "before_rgba_sha256": "3f2b78bf721cffe15a78b1cd8546a5bfbb5c17bebcbaf5ac5af13ef6062f6d55",
+      "after_rgba_sha256": "3f2b78bf721cffe15a78b1cd8546a5bfbb5c17bebcbaf5ac5af13ef6062f6d55",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-icons-paper",
+      "dimensions": [
+        900,
+        680
+      ],
+      "theme": "Paper",
+      "material": "Soft",
+      "config_sha256": "641fdd90099530fe3c5140832195db87ff8da79aaef5b0c04177f27d9953b5dd",
+      "before_png_sha256": "cd663c2fe826fd2e91ce39375488f9735b9640061573e73338533ec9a8d8b0ad",
+      "after_png_sha256": "cd663c2fe826fd2e91ce39375488f9735b9640061573e73338533ec9a8d8b0ad",
+      "before_rgba_sha256": "2fe1d5a6932612a08a63ae078a79a1ff2b729a18177eb633bb131e470a34bb57",
+      "after_rgba_sha256": "2fe1d5a6932612a08a63ae078a79a1ff2b729a18177eb633bb131e470a34bb57",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-language-1x",
+      "dimensions": [
+        900,
+        680
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "b5e26cbbe210e9f35a8f82e2e645f07e62f8c63056b13d30c31ddd4a65bd0f54",
+      "after_png_sha256": "b5e26cbbe210e9f35a8f82e2e645f07e62f8c63056b13d30c31ddd4a65bd0f54",
+      "before_rgba_sha256": "ba8a6a143ca33c81d37ebdafae03b2eaed227e958b5f1ca233b03a00f884cc89",
+      "after_rgba_sha256": "ba8a6a143ca33c81d37ebdafae03b2eaed227e958b5f1ca233b03a00f884cc89",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-language-2x",
+      "dimensions": [
+        1800,
+        1360
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "9daf1682c6cfb6d23cfa5a9915c55097e4f243dceaf2302bf86c34ecb070794b",
+      "after_png_sha256": "9daf1682c6cfb6d23cfa5a9915c55097e4f243dceaf2302bf86c34ecb070794b",
+      "before_rgba_sha256": "83b66984b1a45d933bdb6fcc02779930963b15a71c8831d493b54e8858256cf3",
+      "after_rgba_sha256": "83b66984b1a45d933bdb6fcc02779930963b15a71c8831d493b54e8858256cf3",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-launcher-1x",
+      "dimensions": [
+        900,
+        680
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "dab8a2685d9606ac4c5b8cc1301dc3ae5dfbfb9e169969a614bc2aae490307a4",
+      "after_png_sha256": "dab8a2685d9606ac4c5b8cc1301dc3ae5dfbfb9e169969a614bc2aae490307a4",
+      "before_rgba_sha256": "40897484cd46824704e14f03cfae47316282e4b4d3fcacafd3a55eb09d5e120b",
+      "after_rgba_sha256": "40897484cd46824704e14f03cfae47316282e4b4d3fcacafd3a55eb09d5e120b",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-launcher-2x",
+      "dimensions": [
+        1800,
+        1360
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "a9a8527dbd374f799b7580aec10d63d5f794123271899bd00019a763cae3c4c4",
+      "after_png_sha256": "a9a8527dbd374f799b7580aec10d63d5f794123271899bd00019a763cae3c4c4",
+      "before_rgba_sha256": "9a87ec83e3fc3198990ed8fb0160683e9ab2f875fc059180f4f10b4b67f3a636",
+      "after_rgba_sha256": "9a87ec83e3fc3198990ed8fb0160683e9ab2f875fc059180f4f10b4b67f3a636",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-lock-1x",
+      "dimensions": [
+        900,
+        680
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "88d0015d0dcb67bf84b23eda714021de5277c4fda7c7b5653ade19c4df0fc309",
+      "after_png_sha256": "88d0015d0dcb67bf84b23eda714021de5277c4fda7c7b5653ade19c4df0fc309",
+      "before_rgba_sha256": "86cd12c1691c38efa5ae13799035e3acc69f462ae8b168ca77b3c67f4088924d",
+      "after_rgba_sha256": "86cd12c1691c38efa5ae13799035e3acc69f462ae8b168ca77b3c67f4088924d",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-lock-2x",
+      "dimensions": [
+        1800,
+        1360
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "118ffcd280d5c31b6b4381a77bf34296bfb55ee6ccd0e8fe202a196921c71fde",
+      "after_png_sha256": "118ffcd280d5c31b6b4381a77bf34296bfb55ee6ccd0e8fe202a196921c71fde",
+      "before_rgba_sha256": "7bde443c4bb6abd35991269c43ba444acb954f365f3c4d8ee97b3c636dd2e413",
+      "after_rgba_sha256": "7bde443c4bb6abd35991269c43ba444acb954f365f3c4d8ee97b3c636dd2e413",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-lock-advanced-1x",
+      "dimensions": [
+        900,
+        680
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "03395b1c2a0b5f1f3ac886f54d7901f8a62c1b2b42bc9e8e7a94e90a2b1a31e2",
+      "after_png_sha256": "03395b1c2a0b5f1f3ac886f54d7901f8a62c1b2b42bc9e8e7a94e90a2b1a31e2",
+      "before_rgba_sha256": "27d9a9e26cd2b2a6c7d5f0f8e47f9b7a00f8c3cb8b1f4a4b81384ba58cd81073",
+      "after_rgba_sha256": "27d9a9e26cd2b2a6c7d5f0f8e47f9b7a00f8c3cb8b1f4a4b81384ba58cd81073",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-lock-advanced-2x",
+      "dimensions": [
+        1800,
+        1360
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "e603565fb067770207a38e6884f644ac6ba29c807ba41af287495289bbdb95d9",
+      "after_png_sha256": "e603565fb067770207a38e6884f644ac6ba29c807ba41af287495289bbdb95d9",
+      "before_rgba_sha256": "2a1a079eeedf77c4f468619663cd376df393d86e6f25876c7d07d16b2a2927b3",
+      "after_rgba_sha256": "2a1a079eeedf77c4f468619663cd376df393d86e6f25876c7d07d16b2a2927b3",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-narrow-1x",
+      "dimensions": [
+        600,
+        620
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "303a341be8f9a6e49a4b9257261334e9d2b860df0d06f62fbf6e5cfdde4d6bec",
+      "after_png_sha256": "303a341be8f9a6e49a4b9257261334e9d2b860df0d06f62fbf6e5cfdde4d6bec",
+      "before_rgba_sha256": "99b0bf4bcd20ca1fa99d5e3f11239ff5a86d0df1691f697786bd3cd45556f550",
+      "after_rgba_sha256": "99b0bf4bcd20ca1fa99d5e3f11239ff5a86d0df1691f697786bd3cd45556f550",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-narrow-2x",
+      "dimensions": [
+        1200,
+        1240
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "c565d28b8d36eb0a8ddbce056e10231ff5e42e0259c76bd1082af41b9eb0679b",
+      "after_png_sha256": "c565d28b8d36eb0a8ddbce056e10231ff5e42e0259c76bd1082af41b9eb0679b",
+      "before_rgba_sha256": "6db32371490200b411fc771aee4759f98073fe591744eaf7b3be36e0f94c4280",
+      "after_rgba_sha256": "6db32371490200b411fc771aee4759f98073fe591744eaf7b3be36e0f94c4280",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-opacity-1x",
+      "dimensions": [
+        900,
+        680
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "7462bc8d3ac7b540110fb3fdb66b929cfc9f336f3072b33fa3f3062c62c876af",
+      "after_png_sha256": "7462bc8d3ac7b540110fb3fdb66b929cfc9f336f3072b33fa3f3062c62c876af",
+      "before_rgba_sha256": "783d3c0e30098775c04d5eb4a186b554edbffb853c0cb6b617d69a6565c27ccf",
+      "after_rgba_sha256": "783d3c0e30098775c04d5eb4a186b554edbffb853c0cb6b617d69a6565c27ccf",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-opacity-2x",
+      "dimensions": [
+        1800,
+        1360
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "8d9dc4ff8488ed30184b7006c0b7ebac07c3af18c68c359d96de088e0aab891b",
+      "after_png_sha256": "8d9dc4ff8488ed30184b7006c0b7ebac07c3af18c68c359d96de088e0aab891b",
+      "before_rgba_sha256": "0d8d09c542dbbbac5e6194b14d2609a600ce8ce94d3990fc29ffb2ce2be6f37c",
+      "after_rgba_sha256": "0d8d09c542dbbbac5e6194b14d2609a600ce8ce94d3990fc29ffb2ce2be6f37c",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-panel-1x",
+      "dimensions": [
+        900,
+        680
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "0e8c9316b277d1c221ea02cbe285897fe89499788a570c9f16aee9b3058a3802",
+      "after_png_sha256": "0e8c9316b277d1c221ea02cbe285897fe89499788a570c9f16aee9b3058a3802",
+      "before_rgba_sha256": "8ee9fce151d838d78dd4a8ea65429685bef42b839e685f9c0a08271fb429e421",
+      "after_rgba_sha256": "8ee9fce151d838d78dd4a8ea65429685bef42b839e685f9c0a08271fb429e421",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-panel-2x",
+      "dimensions": [
+        1800,
+        1360
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "85ff63322ea9c78a02888997c6f180cb4a9190eb459e94263a4eab6d7fc481cb",
+      "after_png_sha256": "85ff63322ea9c78a02888997c6f180cb4a9190eb459e94263a4eab6d7fc481cb",
+      "before_rgba_sha256": "2eec65197b5684269d4612b20fd02e6dce2bffc1acfcf2e9f7452400048fcae2",
+      "after_rgba_sha256": "2eec65197b5684269d4612b20fd02e6dce2bffc1acfcf2e9f7452400048fcae2",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-panel-advanced-1x",
+      "dimensions": [
+        900,
+        680
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "2cd01f8f72b0c3ef31db6eec4ea285bfa2d5641fbe9781ab89469e129294c401",
+      "after_png_sha256": "2cd01f8f72b0c3ef31db6eec4ea285bfa2d5641fbe9781ab89469e129294c401",
+      "before_rgba_sha256": "1768b9407627d610c47cb87e3d9514ec69d7d21de6d3e7f941de50ce63235db4",
+      "after_rgba_sha256": "1768b9407627d610c47cb87e3d9514ec69d7d21de6d3e7f941de50ce63235db4",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-panel-advanced-2x",
+      "dimensions": [
+        1800,
+        1360
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "728d8f163d2095e47a6c38a43d6a759073ca154da79fa9f397a6b9579b17d540",
+      "after_png_sha256": "728d8f163d2095e47a6c38a43d6a759073ca154da79fa9f397a6b9579b17d540",
+      "before_rgba_sha256": "8d1c60d728d229f1ebdd91c8d4ecaa722a7ddf93210bd427ac2c39abadf45224",
+      "after_rgba_sha256": "8d1c60d728d229f1ebdd91c8d4ecaa722a7ddf93210bd427ac2c39abadf45224",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-paper",
+      "dimensions": [
+        900,
+        680
+      ],
+      "theme": "Paper",
+      "material": "Soft",
+      "config_sha256": "641fdd90099530fe3c5140832195db87ff8da79aaef5b0c04177f27d9953b5dd",
+      "before_png_sha256": "a31c1c9822fbadf625d68d53a5cea8062d5096eea9c8b3d9a410f1a7b137e38d",
+      "after_png_sha256": "a31c1c9822fbadf625d68d53a5cea8062d5096eea9c8b3d9a410f1a7b137e38d",
+      "before_rgba_sha256": "a2b098d2f1ae15b03a2b0d82f8e94622421e84dd17d1abb007e7ff41883ff4a6",
+      "after_rgba_sha256": "a2b098d2f1ae15b03a2b0d82f8e94622421e84dd17d1abb007e7ff41883ff4a6",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-places-1x",
+      "dimensions": [
+        900,
+        680
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "32e06eeb49e35bfc576feb5da061fb1d02976b1cbab34ac3410addf4ebeed0f9",
+      "after_png_sha256": "32e06eeb49e35bfc576feb5da061fb1d02976b1cbab34ac3410addf4ebeed0f9",
+      "before_rgba_sha256": "04a3f36cc98314caabe28ef8937326056f8956d47ec01f4bbd7c438020fa118b",
+      "after_rgba_sha256": "04a3f36cc98314caabe28ef8937326056f8956d47ec01f4bbd7c438020fa118b",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-places-2x",
+      "dimensions": [
+        1800,
+        1360
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "97329864af8019a5bc2d65b9dc8c524f8b41d3d604b247407e59413dd017e33b",
+      "after_png_sha256": "97329864af8019a5bc2d65b9dc8c524f8b41d3d604b247407e59413dd017e33b",
+      "before_rgba_sha256": "5822001decd4ce90bd2c85530ee6638ce2f8089677436710427c3d773142dabf",
+      "after_rgba_sha256": "5822001decd4ce90bd2c85530ee6638ce2f8089677436710427c3d773142dabf",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-plugins-1x",
+      "dimensions": [
+        900,
+        680
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "0a22dffd010e211a7b1cfa9378d7792b2555beee3d47b20ab3958b6bfcc0a144",
+      "after_png_sha256": "0a22dffd010e211a7b1cfa9378d7792b2555beee3d47b20ab3958b6bfcc0a144",
+      "before_rgba_sha256": "3aa9b81c2f60bcd1646de2f00858aca8c1335118a6e062c00c02746d14d91883",
+      "after_rgba_sha256": "3aa9b81c2f60bcd1646de2f00858aca8c1335118a6e062c00c02746d14d91883",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-plugins-2x",
+      "dimensions": [
+        1800,
+        1360
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "b8504d66e00ede56cdfaf6a3c2a8157c44f6b12b629bc5fdd2cc8fe3a614474b",
+      "after_png_sha256": "b8504d66e00ede56cdfaf6a3c2a8157c44f6b12b629bc5fdd2cc8fe3a614474b",
+      "before_rgba_sha256": "02ec9adfb414d9d69321f93f0c4b9dad560eb21ae48773e40946de4e203e5d62",
+      "after_rgba_sha256": "02ec9adfb414d9d69321f93f0c4b9dad560eb21ae48773e40946de4e203e5d62",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-profile-1x",
+      "dimensions": [
+        900,
+        680
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "7311eb710df400ba88564a073ec8130e8fa7c9863ac2b1de752efeb3c4c332ed",
+      "after_png_sha256": "7311eb710df400ba88564a073ec8130e8fa7c9863ac2b1de752efeb3c4c332ed",
+      "before_rgba_sha256": "7f219ec70341c03275eb7725a953765b1ef5e2ba2f6089ed9ead863af6920c7b",
+      "after_rgba_sha256": "7f219ec70341c03275eb7725a953765b1ef5e2ba2f6089ed9ead863af6920c7b",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-profile-2x",
+      "dimensions": [
+        1800,
+        1360
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "4d5ad7c1a8bb2b15c05c548fe980dc7c03d245f29a5fb48d53d0709908516b9b",
+      "after_png_sha256": "4d5ad7c1a8bb2b15c05c548fe980dc7c03d245f29a5fb48d53d0709908516b9b",
+      "before_rgba_sha256": "3496bae18f1ff4b58554a6c1c2ece0a7f1d8352f0e8d4ef6327fb9dd3c49a0e1",
+      "after_rgba_sha256": "3496bae18f1ff4b58554a6c1c2ece0a7f1d8352f0e8d4ef6327fb9dd3c49a0e1",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-screenshot-1x",
+      "dimensions": [
+        900,
+        680
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "ae2e2caeea37dcd4fef0fb317477a3f15b9514240c79c5dcf9de0e5294006914",
+      "after_png_sha256": "ae2e2caeea37dcd4fef0fb317477a3f15b9514240c79c5dcf9de0e5294006914",
+      "before_rgba_sha256": "527929096e9f7e0d2626f82aaf65027316de468f78e5664ddecf90a2672ad2e0",
+      "after_rgba_sha256": "527929096e9f7e0d2626f82aaf65027316de468f78e5664ddecf90a2672ad2e0",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-screenshot-2x",
+      "dimensions": [
+        1800,
+        1360
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "442c34ccd853ecfd6c4e7db1ffda1f96795046635290ddeee0dab41d71bfe944",
+      "after_png_sha256": "442c34ccd853ecfd6c4e7db1ffda1f96795046635290ddeee0dab41d71bfe944",
+      "before_rgba_sha256": "70d1b3f4f66913c9144f357e5a68afe31f7804214316f44776be718fb1fd8139",
+      "after_rgba_sha256": "70d1b3f4f66913c9144f357e5a68afe31f7804214316f44776be718fb1fd8139",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-search-1x",
+      "dimensions": [
+        900,
+        680
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "c1219d29c7f0914ac0420218a430d10f4c8293d79de901ff38dbb8e5c13abfca",
+      "after_png_sha256": "c1219d29c7f0914ac0420218a430d10f4c8293d79de901ff38dbb8e5c13abfca",
+      "before_rgba_sha256": "f2cb9599b465c78b6fc81ec31f5adde6275395e51aca37707e2ffe80e622a483",
+      "after_rgba_sha256": "f2cb9599b465c78b6fc81ec31f5adde6275395e51aca37707e2ffe80e622a483",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-search-2x",
+      "dimensions": [
+        1800,
+        1360
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "4ca89d23213ad81f5834f97bcd6a469c30a0e4d7555d04827b0899736ecd78ee",
+      "after_png_sha256": "4ca89d23213ad81f5834f97bcd6a469c30a0e4d7555d04827b0899736ecd78ee",
+      "before_rgba_sha256": "3f71a18b5a05aa16d803e921159f2ebffc36337d879b35a1623d0df2878ec05c",
+      "after_rgba_sha256": "3f71a18b5a05aa16d803e921159f2ebffc36337d879b35a1623d0df2878ec05c",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-services-1x",
+      "dimensions": [
+        900,
+        680
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "c2e6352754a733ed576ecb2a8cabeae1a6ef7ad1e4c238a1357db9cca8bd7ff4",
+      "after_png_sha256": "c2e6352754a733ed576ecb2a8cabeae1a6ef7ad1e4c238a1357db9cca8bd7ff4",
+      "before_rgba_sha256": "78626f0a1ccaed068bc39f323e0f3d66c4c43082675c08d23812163ca9e76067",
+      "after_rgba_sha256": "78626f0a1ccaed068bc39f323e0f3d66c4c43082675c08d23812163ca9e76067",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-services-2x",
+      "dimensions": [
+        1800,
+        1360
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "9f34d5d44b8dfff64366fb3fef3f8d38b3d95bb8cb04bcbb6555e0625f095172",
+      "after_png_sha256": "9f34d5d44b8dfff64366fb3fef3f8d38b3d95bb8cb04bcbb6555e0625f095172",
+      "before_rgba_sha256": "d8a9b80808d0478e8cb3b50938520c1e1727fb1713f993defe2501c09c561666",
+      "after_rgba_sha256": "d8a9b80808d0478e8cb3b50938520c1e1727fb1713f993defe2501c09c561666",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-style-1x",
+      "dimensions": [
+        900,
+        680
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "a3fcf45d6e93c85bb54d4e22a61f9d0f3550eb16bbe24c7e0b2a1d219b1aaea4",
+      "after_png_sha256": "a3fcf45d6e93c85bb54d4e22a61f9d0f3550eb16bbe24c7e0b2a1d219b1aaea4",
+      "before_rgba_sha256": "335be91f01e6540a06c769fb770d835fe5be3fba07108dcbc3cc08b2381c3435",
+      "after_rgba_sha256": "335be91f01e6540a06c769fb770d835fe5be3fba07108dcbc3cc08b2381c3435",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-style-2x",
+      "dimensions": [
+        1800,
+        1360
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "6116079000c96a57a576d4f3f84546b09e5cdd4d055736a104d5914c71b95682",
+      "after_png_sha256": "6116079000c96a57a576d4f3f84546b09e5cdd4d055736a104d5914c71b95682",
+      "before_rgba_sha256": "2a0958b7bc3628d7723aa97986238733d57d0647dabe7e876ab5ded9a904527f",
+      "after_rgba_sha256": "2a0958b7bc3628d7723aa97986238733d57d0647dabe7e876ab5ded9a904527f",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-themes-1x",
+      "dimensions": [
+        900,
+        680
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "d6b6b31430a9ae468e37bd491f66123f04b0ce77c2a3415315a7529d7e048b19",
+      "after_png_sha256": "d6b6b31430a9ae468e37bd491f66123f04b0ce77c2a3415315a7529d7e048b19",
+      "before_rgba_sha256": "17bf9f54b7e384461ec749b7265ec13017c558837713eab183563eea00346955",
+      "after_rgba_sha256": "17bf9f54b7e384461ec749b7265ec13017c558837713eab183563eea00346955",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-themes-2x",
+      "dimensions": [
+        1800,
+        1360
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "b2eece0c26041fe1a3d2f00719f645f7c58805ca280d1694673679fa3b1b0ccc",
+      "after_png_sha256": "b2eece0c26041fe1a3d2f00719f645f7c58805ca280d1694673679fa3b1b0ccc",
+      "before_rgba_sha256": "e9547383a1ff85fa5386b970ffa60be2c47ba7f64c0cb9e07d1544a0a2f82c0d",
+      "after_rgba_sha256": "e9547383a1ff85fa5386b970ffa60be2c47ba7f64c0cb9e07d1544a0a2f82c0d",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-tray-1x",
+      "dimensions": [
+        900,
+        680
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "bffb949e035eb94b0f2adf292c2f9258905f9a232647235dc441275d2e8ecaed",
+      "after_png_sha256": "bffb949e035eb94b0f2adf292c2f9258905f9a232647235dc441275d2e8ecaed",
+      "before_rgba_sha256": "b34e736f2e3494a54607504bb65fccce797564e6952d37d45d8675f14896cc9f",
+      "after_rgba_sha256": "b34e736f2e3494a54607504bb65fccce797564e6952d37d45d8675f14896cc9f",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-tray-2x",
+      "dimensions": [
+        1800,
+        1360
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "83627972d2c1f093a03f8efee6cb188c050b78e5d58cde1fddc28647df4489f1",
+      "after_png_sha256": "83627972d2c1f093a03f8efee6cb188c050b78e5d58cde1fddc28647df4489f1",
+      "before_rgba_sha256": "90f428c9c71860e2894087dcc3da7154438b1296f17f2f25e43b37c5c8580250",
+      "after_rgba_sha256": "90f428c9c71860e2894087dcc3da7154438b1296f17f2f25e43b37c5c8580250",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-tundra-2x",
+      "dimensions": [
+        1800,
+        1360
+      ],
+      "theme": "Tundra",
+      "material": "Soft",
+      "config_sha256": "1f5e10c569c0c2ec1e43135ab859d949b61d4eb62585836b68e0a581883b2af6",
+      "before_png_sha256": "fdeba37758daf439e2eb22665ae8610d5af1ee86ee805de854ac6dac5cf98a9c",
+      "after_png_sha256": "fdeba37758daf439e2eb22665ae8610d5af1ee86ee805de854ac6dac5cf98a9c",
+      "before_rgba_sha256": "02a94ceb7c51b523930dd8e3d69c2b740f416c4881be93695d48cae32eb867bf",
+      "after_rgba_sha256": "02a94ceb7c51b523930dd8e3d69c2b740f416c4881be93695d48cae32eb867bf",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-video",
+      "dimensions": [
+        900,
+        680
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "d953e0cf86ce917add608b8ad364400c4965131978a7575157d4ec4a126f6b50",
+      "after_png_sha256": "d953e0cf86ce917add608b8ad364400c4965131978a7575157d4ec4a126f6b50",
+      "before_rgba_sha256": "4cb9c7f9472ca32f695eae0dfcec5978cf0d2e40945c9136fc1c18c22893eeb8",
+      "after_rgba_sha256": "4cb9c7f9472ca32f695eae0dfcec5978cf0d2e40945c9136fc1c18c22893eeb8",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-wallpaper-1x",
+      "dimensions": [
+        900,
+        680
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "9b7b7df3832913f647cc9ca8cd300aa44dc424bc5158e7be40b0026659ce36b5",
+      "after_png_sha256": "9b7b7df3832913f647cc9ca8cd300aa44dc424bc5158e7be40b0026659ce36b5",
+      "before_rgba_sha256": "c27b3b2b7f6aa7685438fded3f42c24c8c1fd09b20e378d3297aca6ed41c0743",
+      "after_rgba_sha256": "c27b3b2b7f6aa7685438fded3f42c24c8c1fd09b20e378d3297aca6ed41c0743",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-wallpaper-2x",
+      "dimensions": [
+        1800,
+        1360
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "0f1c96f12108f7de100ecb69acb4c26bc5c63f49c42f00d3acbc232e87dfaceb",
+      "after_png_sha256": "0f1c96f12108f7de100ecb69acb4c26bc5c63f49c42f00d3acbc232e87dfaceb",
+      "before_rgba_sha256": "e9e8c2e339cb03bc7e55c430dbd13157f58c939ed600d571e69aa5ba21165be4",
+      "after_rgba_sha256": "e9e8c2e339cb03bc7e55c430dbd13157f58c939ed600d571e69aa5ba21165be4",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-wallpaper-advanced-1x",
+      "dimensions": [
+        900,
+        680
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "ef3407c081a8b0627575a43a7ad86736dec0a0ae853354bd0c129dbd07e4677e",
+      "after_png_sha256": "ef3407c081a8b0627575a43a7ad86736dec0a0ae853354bd0c129dbd07e4677e",
+      "before_rgba_sha256": "25673e1a022590d1a349e1fddc48b6659d32d1deb8bd2d1f34f5d53e7f4bd915",
+      "after_rgba_sha256": "25673e1a022590d1a349e1fddc48b6659d32d1deb8bd2d1f34f5d53e7f4bd915",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "settings-wallpaper-advanced-2x",
+      "dimensions": [
+        1800,
+        1360
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "85a5aba6526d2148aa5bac88b8dec8e2170901860947f6fa9783d965223551ab",
+      "after_png_sha256": "85a5aba6526d2148aa5bac88b8dec8e2170901860947f6fa9783d965223551ab",
+      "before_rgba_sha256": "58f3f2493614e87e8d2be54bf502424a5fda7bf8f12440900b79a44bbf18e316",
+      "after_rgba_sha256": "58f3f2493614e87e8d2be54bf502424a5fda7bf8f12440900b79a44bbf18e316",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "start-all-1x",
+      "dimensions": [
+        620,
+        620
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "a3baab3d8a2c2b77443dba7c2762f451c56b0702ee2e35684fa35f1fed936706",
+      "after_png_sha256": "a3baab3d8a2c2b77443dba7c2762f451c56b0702ee2e35684fa35f1fed936706",
+      "before_rgba_sha256": "61f6a498ad980f28f4b1b233a17a5feb281eeee9407abaab2ba755f58ec93503",
+      "after_rgba_sha256": "61f6a498ad980f28f4b1b233a17a5feb281eeee9407abaab2ba755f58ec93503",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "start-all-2x",
+      "dimensions": [
+        1240,
+        1240
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "a38855ef54174eeb769476abc9b6a4585c5cae3d1979c5445a9256e2183fdfbe",
+      "after_png_sha256": "a38855ef54174eeb769476abc9b6a4585c5cae3d1979c5445a9256e2183fdfbe",
+      "before_rgba_sha256": "91c2d035351c0313c309e6bcb21a8da483e581805f919f95553e2cf2741f9c12",
+      "after_rgba_sha256": "91c2d035351c0313c309e6bcb21a8da483e581805f919f95553e2cf2741f9c12",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "start-folder-1x",
+      "dimensions": [
+        620,
+        620
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "29c14f46ffdc4d273282279c36c15ace2f66c81a93b116ac975a996f0e86e087",
+      "after_png_sha256": "29c14f46ffdc4d273282279c36c15ace2f66c81a93b116ac975a996f0e86e087",
+      "before_rgba_sha256": "fc1cfffb9317cc8409816113796ebebb34e5480cb6693950ec17957ee8c8e770",
+      "after_rgba_sha256": "fc1cfffb9317cc8409816113796ebebb34e5480cb6693950ec17957ee8c8e770",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "start-folder-2x",
+      "dimensions": [
+        1240,
+        1240
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "84e65b4e35b2a77c3c034a580dd1c921b04c2afd2983c2a611b62be54efe8f2a",
+      "after_png_sha256": "84e65b4e35b2a77c3c034a580dd1c921b04c2afd2983c2a611b62be54efe8f2a",
+      "before_rgba_sha256": "cb6e03e8a687e1c42507f3d35678669e80cb212a0cfd4b290f6a5da7227fd69f",
+      "after_rgba_sha256": "cb6e03e8a687e1c42507f3d35678669e80cb212a0cfd4b290f6a5da7227fd69f",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "start-home-1x",
+      "dimensions": [
+        620,
+        620
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "2dee811b263a9d9123452c180dba6b66394533213b62179e85954e2e75432eb0",
+      "after_png_sha256": "2dee811b263a9d9123452c180dba6b66394533213b62179e85954e2e75432eb0",
+      "before_rgba_sha256": "52af209e202aaaa37df70e7469f187aaafa8954b9c143513fd2adaea4ceb5ef6",
+      "after_rgba_sha256": "52af209e202aaaa37df70e7469f187aaafa8954b9c143513fd2adaea4ceb5ef6",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "start-home-2x",
+      "dimensions": [
+        1240,
+        1240
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "ab65877dde9409b06eea4272becb8a9c23caa3ea52e97aeb8492157317e88e13",
+      "after_png_sha256": "ab65877dde9409b06eea4272becb8a9c23caa3ea52e97aeb8492157317e88e13",
+      "before_rgba_sha256": "62946c17cbbe322f831956245ed284f27644b4518458b26261747c84f2195966",
+      "after_rgba_sha256": "62946c17cbbe322f831956245ed284f27644b4518458b26261747c84f2195966",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "start-narrow-1x",
+      "dimensions": [
+        480,
+        520
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "d2f91ad27062203b69d2dae84f77c56302f58142b3157ca98d06882708903490",
+      "after_png_sha256": "d2f91ad27062203b69d2dae84f77c56302f58142b3157ca98d06882708903490",
+      "before_rgba_sha256": "cc63fe382e49ff6a150358317d04a3030cc68511db745308dd80ee8ec3e2fd73",
+      "after_rgba_sha256": "cc63fe382e49ff6a150358317d04a3030cc68511db745308dd80ee8ec3e2fd73",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "start-narrow-2x",
+      "dimensions": [
+        960,
+        1040
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "59bb76736641f86a53ebe2f1d85e2265a3dc879d39ffe5530a501f2283f93d07",
+      "after_png_sha256": "59bb76736641f86a53ebe2f1d85e2265a3dc879d39ffe5530a501f2283f93d07",
+      "before_rgba_sha256": "3ecfc6589f461af1c33debd57ce232ae51d0e180999e9329af62619a4f6c4282",
+      "after_rgba_sha256": "3ecfc6589f461af1c33debd57ce232ae51d0e180999e9329af62619a4f6c4282",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "start-opaque",
+      "dimensions": [
+        620,
+        620
+      ],
+      "theme": "Sangui",
+      "material": "Opaque",
+      "config_sha256": "1deb9cea8a81011147ec84376c9d958a7944c432b1800aba204b5834ed7b9de2",
+      "before_png_sha256": "385a4cf0fa6363fe129701d90a2dbac3cba7db6277fb42486172b8f62618a6a0",
+      "after_png_sha256": "385a4cf0fa6363fe129701d90a2dbac3cba7db6277fb42486172b8f62618a6a0",
+      "before_rgba_sha256": "83b3994b1a3c7da8b3829da5e2faa377c95b337619b7e68ecc13774cbc3003d5",
+      "after_rgba_sha256": "83b3994b1a3c7da8b3829da5e2faa377c95b337619b7e68ecc13774cbc3003d5",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "start-opening-1x",
+      "dimensions": [
+        480,
+        380
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "e67f3e63b518c9a5da7f6d98ef931da85b1bd382c3603d9f1b6ebf1dfefefc26",
+      "after_png_sha256": "e67f3e63b518c9a5da7f6d98ef931da85b1bd382c3603d9f1b6ebf1dfefefc26",
+      "before_rgba_sha256": "0726b36be7084b28afec00dbceddd068abd460dbeac450e63f68ac2e52d4ac17",
+      "after_rgba_sha256": "0726b36be7084b28afec00dbceddd068abd460dbeac450e63f68ac2e52d4ac17",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "start-opening-2x",
+      "dimensions": [
+        960,
+        760
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "bf55a9023098c58f617545a5749b917fb5916a55c069ffa480b464f0c40f107b",
+      "after_png_sha256": "bf55a9023098c58f617545a5749b917fb5916a55c069ffa480b464f0c40f107b",
+      "before_rgba_sha256": "e3b0e35777e7f0a87e41c63d0d3b798f5090533872275b94b591d9410561c621",
+      "after_rgba_sha256": "e3b0e35777e7f0a87e41c63d0d3b798f5090533872275b94b591d9410561c621",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "start-paper",
+      "dimensions": [
+        620,
+        620
+      ],
+      "theme": "Paper",
+      "material": "Soft",
+      "config_sha256": "641fdd90099530fe3c5140832195db87ff8da79aaef5b0c04177f27d9953b5dd",
+      "before_png_sha256": "7702d8d655ad28c7af759036a6fec32240023ae7b0e6cda9f6b8a11e29cdf084",
+      "after_png_sha256": "7702d8d655ad28c7af759036a6fec32240023ae7b0e6cda9f6b8a11e29cdf084",
+      "before_rgba_sha256": "91c79aa4bbcc51dcb37f10c08ff8d46d89f7859cf30a9aaa475199f265d56f85",
+      "after_rgba_sha256": "91c79aa4bbcc51dcb37f10c08ff8d46d89f7859cf30a9aaa475199f265d56f85",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "start-power-1x",
+      "dimensions": [
+        620,
+        620
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "415611e3427f256f8daf2aca1153e460e76ccf9f2c53854a0d316a7c5f0fc5e4",
+      "after_png_sha256": "415611e3427f256f8daf2aca1153e460e76ccf9f2c53854a0d316a7c5f0fc5e4",
+      "before_rgba_sha256": "080e082702f1265204d0c91141b49059904719308f02b623f1ef5b9e3982a353",
+      "after_rgba_sha256": "080e082702f1265204d0c91141b49059904719308f02b623f1ef5b9e3982a353",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "start-power-2x",
+      "dimensions": [
+        1240,
+        1240
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "57f666eafc517058cd5771f5298aaa75e6efbfed7e54b9401639be634eb13a8f",
+      "after_png_sha256": "57f666eafc517058cd5771f5298aaa75e6efbfed7e54b9401639be634eb13a8f",
+      "before_rgba_sha256": "49452549dd5584c09a0788724a90b132fd87d1815d862e153255db3cc1410f5c",
+      "after_rgba_sha256": "49452549dd5584c09a0788724a90b132fd87d1815d862e153255db3cc1410f5c",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "start-scroll-mid-1x",
+      "dimensions": [
+        360,
+        300
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "f2249c9e920120ab8a9d86807900153e65558789c4a82d1cf8ace9d66735bf11",
+      "after_png_sha256": "f2249c9e920120ab8a9d86807900153e65558789c4a82d1cf8ace9d66735bf11",
+      "before_rgba_sha256": "17511a69e1f0c8625848dc90507cc9fc3c10c6ec923ab8c1015c15d376768c3f",
+      "after_rgba_sha256": "17511a69e1f0c8625848dc90507cc9fc3c10c6ec923ab8c1015c15d376768c3f",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "start-scroll-mid-2x",
+      "dimensions": [
+        720,
+        600
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "6c1b015d5cac05e2decebc8f811ca8443891a516b7974c37f299a38cb962a661",
+      "after_png_sha256": "6c1b015d5cac05e2decebc8f811ca8443891a516b7974c37f299a38cb962a661",
+      "before_rgba_sha256": "a3b04327c8c0ba36ae3348bdf9aa6ee8df7b5861864712019dc9bc1930676b2e",
+      "after_rgba_sha256": "a3b04327c8c0ba36ae3348bdf9aa6ee8df7b5861864712019dc9bc1930676b2e",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "start-search-1x",
+      "dimensions": [
+        620,
+        620
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "039bb1ccf8f06ab2a4893f2bc68901bdf0ad742bfd05e3ea4afbdd08b4428db0",
+      "after_png_sha256": "039bb1ccf8f06ab2a4893f2bc68901bdf0ad742bfd05e3ea4afbdd08b4428db0",
+      "before_rgba_sha256": "b1b70c3ce803eaae9e4c83c7082bb823e8a2d57f04ca3152b7bcc143e27ee7bb",
+      "after_rgba_sha256": "b1b70c3ce803eaae9e4c83c7082bb823e8a2d57f04ca3152b7bcc143e27ee7bb",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "start-search-2x",
+      "dimensions": [
+        1240,
+        1240
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "3185cb28f51c1b4733ebd18676c3902d711c47ed534683c81b749c4b390934e5",
+      "after_png_sha256": "3185cb28f51c1b4733ebd18676c3902d711c47ed534683c81b749c4b390934e5",
+      "before_rgba_sha256": "855e4488f4ed54865d3bc74dcbf5098a02725166b983244724f2893f544bca98",
+      "after_rgba_sha256": "855e4488f4ed54865d3bc74dcbf5098a02725166b983244724f2893f544bca98",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "start-tundra-2x",
+      "dimensions": [
+        960,
+        1040
+      ],
+      "theme": "Tundra",
+      "material": "Soft",
+      "config_sha256": "1f5e10c569c0c2ec1e43135ab859d949b61d4eb62585836b68e0a581883b2af6",
+      "before_png_sha256": "e980438f57a732383aff50a982f0cb329200352a0c521713236a07086279b76b",
+      "after_png_sha256": "e980438f57a732383aff50a982f0cb329200352a0c521713236a07086279b76b",
+      "before_rgba_sha256": "33d5b6455c24de770532e4e8b603a3c2867eb86df028a3e7b6ff11d8ca769ed6",
+      "after_rgba_sha256": "33d5b6455c24de770532e4e8b603a3c2867eb86df028a3e7b6ff11d8ca769ed6",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "task-drag-cancel-1x",
+      "dimensions": [
+        1280,
+        40
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "fc1fa4ca49ccfd71b1770bc2e1c7a0996943eb5a27d48dc6e7fda7ae5182315c",
+      "after_png_sha256": "fc1fa4ca49ccfd71b1770bc2e1c7a0996943eb5a27d48dc6e7fda7ae5182315c",
+      "before_rgba_sha256": "f0c43a2ebd1ed7e6e8961b47d97f44faff0cff2fb65f40b8c8de9a7eb406e2c6",
+      "after_rgba_sha256": "f0c43a2ebd1ed7e6e8961b47d97f44faff0cff2fb65f40b8c8de9a7eb406e2c6",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "task-drag-cancel-2x",
+      "dimensions": [
+        2560,
+        80
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "0ebe472ec29a71d22204d2f8331e8684b11f8e19a03b1fad12ed148b40a9043f",
+      "after_png_sha256": "0ebe472ec29a71d22204d2f8331e8684b11f8e19a03b1fad12ed148b40a9043f",
+      "before_rgba_sha256": "856312d779faa2f54d1cca59830aa0fb7808d771c817834d1022e4d7b0591866",
+      "after_rgba_sha256": "856312d779faa2f54d1cca59830aa0fb7808d771c817834d1022e4d7b0591866",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "task-drag-drop-1x",
+      "dimensions": [
+        1280,
+        40
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "48bde4381a2b3d604e0942e42d5c46d8456eb8d5fa7d4e2b0d1e94995aa1a911",
+      "after_png_sha256": "48bde4381a2b3d604e0942e42d5c46d8456eb8d5fa7d4e2b0d1e94995aa1a911",
+      "before_rgba_sha256": "eba5cfceb687701878659edd448af8a8df1d1ebb9a971fe8b88efcc6c92ced0b",
+      "after_rgba_sha256": "eba5cfceb687701878659edd448af8a8df1d1ebb9a971fe8b88efcc6c92ced0b",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "task-drag-drop-2x",
+      "dimensions": [
+        2560,
+        80
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "518985c3db767fbedb5cbb0ad2178d5b63db9d69bd5126297a88f37a14c8595d",
+      "after_png_sha256": "518985c3db767fbedb5cbb0ad2178d5b63db9d69bd5126297a88f37a14c8595d",
+      "before_rgba_sha256": "c8e6b63dfe7db84fc43f4d9d9112d84be79b1b388eb445cc31cfe108e4320e74",
+      "after_rgba_sha256": "c8e6b63dfe7db84fc43f4d9d9112d84be79b1b388eb445cc31cfe108e4320e74",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "task-drag-lift-1x",
+      "dimensions": [
+        1280,
+        40
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "456a85d32faa67645854b4fdbe4b271508dd3b733c8d608471640c48b481a5b0",
+      "after_png_sha256": "456a85d32faa67645854b4fdbe4b271508dd3b733c8d608471640c48b481a5b0",
+      "before_rgba_sha256": "be765fd0ca2b82424d313d8996188ec47b75e08c3b5f27d99778aa5bebca20c7",
+      "after_rgba_sha256": "be765fd0ca2b82424d313d8996188ec47b75e08c3b5f27d99778aa5bebca20c7",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "task-drag-lift-2x",
+      "dimensions": [
+        2560,
+        80
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "6777b960339497d0e65163e5cdd3824dc31076bc8172d16e82f68fb623bc7d62",
+      "after_png_sha256": "6777b960339497d0e65163e5cdd3824dc31076bc8172d16e82f68fb623bc7d62",
+      "before_rgba_sha256": "a233e5106dd8895bea6e8c81cbb4258706ef3403d84ff202ca3ed2b418a7d33f",
+      "after_rgba_sha256": "a233e5106dd8895bea6e8c81cbb4258706ef3403d84ff202ca3ed2b418a7d33f",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "task-drag-rest-1x",
+      "dimensions": [
+        1280,
+        40
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "fc1fa4ca49ccfd71b1770bc2e1c7a0996943eb5a27d48dc6e7fda7ae5182315c",
+      "after_png_sha256": "fc1fa4ca49ccfd71b1770bc2e1c7a0996943eb5a27d48dc6e7fda7ae5182315c",
+      "before_rgba_sha256": "f0c43a2ebd1ed7e6e8961b47d97f44faff0cff2fb65f40b8c8de9a7eb406e2c6",
+      "after_rgba_sha256": "f0c43a2ebd1ed7e6e8961b47d97f44faff0cff2fb65f40b8c8de9a7eb406e2c6",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "task-drag-rest-2x",
+      "dimensions": [
+        2560,
+        80
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "0ebe472ec29a71d22204d2f8331e8684b11f8e19a03b1fad12ed148b40a9043f",
+      "after_png_sha256": "0ebe472ec29a71d22204d2f8331e8684b11f8e19a03b1fad12ed148b40a9043f",
+      "before_rgba_sha256": "856312d779faa2f54d1cca59830aa0fb7808d771c817834d1022e4d7b0591866",
+      "after_rgba_sha256": "856312d779faa2f54d1cca59830aa0fb7808d771c817834d1022e4d7b0591866",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "task-drag-retarget-1x",
+      "dimensions": [
+        1280,
+        40
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "ad6205cf78533bcc4ec5e4118da9577126c37ab460f021561312e42dc8f9f2ad",
+      "after_png_sha256": "ad6205cf78533bcc4ec5e4118da9577126c37ab460f021561312e42dc8f9f2ad",
+      "before_rgba_sha256": "f945c2b8677abeda586c444fa502bef5789c0715833ecf28751a5f08e840d851",
+      "after_rgba_sha256": "f945c2b8677abeda586c444fa502bef5789c0715833ecf28751a5f08e840d851",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "task-drag-retarget-2x",
+      "dimensions": [
+        2560,
+        80
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "a51e9fe569729d7c52da52e2137dff763c313ac27769dcaef3b113808742f830",
+      "after_png_sha256": "a51e9fe569729d7c52da52e2137dff763c313ac27769dcaef3b113808742f830",
+      "before_rgba_sha256": "185643a1e6d5defa88808c2cbfc2677eef9b48107cd427b05ad08cf759e93d43",
+      "after_rgba_sha256": "185643a1e6d5defa88808c2cbfc2677eef9b48107cd427b05ad08cf759e93d43",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "task-drag-settled-1x",
+      "dimensions": [
+        1280,
+        40
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "0d4ffb966d1052d8e4c5f4d9a91504e397c400482dcccbf3e062bd155385b8bb",
+      "after_png_sha256": "0d4ffb966d1052d8e4c5f4d9a91504e397c400482dcccbf3e062bd155385b8bb",
+      "before_rgba_sha256": "53307e3a6d1cf4fa7ecd28726cc4d637833a73ab304d5af349b90bc89a44bab9",
+      "after_rgba_sha256": "53307e3a6d1cf4fa7ecd28726cc4d637833a73ab304d5af349b90bc89a44bab9",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "task-drag-settled-2x",
+      "dimensions": [
+        2560,
+        80
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "e625cec084f049bcf549946dd022e82dd55bde187f2d74349c3aaf4506aa1b55",
+      "after_png_sha256": "e625cec084f049bcf549946dd022e82dd55bde187f2d74349c3aaf4506aa1b55",
+      "before_rgba_sha256": "3a516e20bbc55c0834d5168dd922e94e6a5b4f7fd0b6dc7d4977789a3f3b634b",
+      "after_rgba_sha256": "3a516e20bbc55c0834d5168dd922e94e6a5b4f7fd0b6dc7d4977789a3f3b634b",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "taskbar-1x",
+      "dimensions": [
+        1280,
+        40
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "e5891bd16f44ad2e48b25d6750d1079ed81126f5261a1a0506109607f87c44b1",
+      "after_png_sha256": "e5891bd16f44ad2e48b25d6750d1079ed81126f5261a1a0506109607f87c44b1",
+      "before_rgba_sha256": "c6d69ce33529cda9bd256e6551920600dd8e9e981bac5ebe3800505ba8681ef2",
+      "after_rgba_sha256": "c6d69ce33529cda9bd256e6551920600dd8e9e981bac5ebe3800505ba8681ef2",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "taskbar-2x",
+      "dimensions": [
+        2560,
+        80
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "efdce19627241c648fce7259a8c4dae4e272ba38bcba22bccf8b7feb7f9c27de",
+      "after_png_sha256": "efdce19627241c648fce7259a8c4dae4e272ba38bcba22bccf8b7feb7f9c27de",
+      "before_rgba_sha256": "7ad62faab6be8ad9be13ee6dca66354ed377920eaa844539844a0ca5f444ff87",
+      "after_rgba_sha256": "7ad62faab6be8ad9be13ee6dca66354ed377920eaa844539844a0ca5f444ff87",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "tray-menu-1x",
+      "dimensions": [
+        176,
+        176
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "750effc3ee9fae0b2ae1cf054068b676d43beea341d129dd7c62a1c0e3e5a9c4",
+      "after_png_sha256": "750effc3ee9fae0b2ae1cf054068b676d43beea341d129dd7c62a1c0e3e5a9c4",
+      "before_rgba_sha256": "f85a96f74f0ab93253b40e07eabd34bcfd5421296c73f82a40e6f97a899f663c",
+      "after_rgba_sha256": "f85a96f74f0ab93253b40e07eabd34bcfd5421296c73f82a40e6f97a899f663c",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "tray-menu-2x",
+      "dimensions": [
+        352,
+        352
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "4c6f1a575fa47a805ca79e83b4fcd706b6110caeec507fecb3afacd1b32ed23b",
+      "after_png_sha256": "4c6f1a575fa47a805ca79e83b4fcd706b6110caeec507fecb3afacd1b32ed23b",
+      "before_rgba_sha256": "cdbb38a6409473c035deede6f584cf850106ce262bad0211dba938ab217566ce",
+      "after_rgba_sha256": "cdbb38a6409473c035deede6f584cf850106ce262bad0211dba938ab217566ce",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "tray-overflow-1x",
+      "dimensions": [
+        144,
+        80
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "a218f18dd82d852e3bd1321c9078034e31cb5edb2090e49f86d256a1204f709e",
+      "after_png_sha256": "a218f18dd82d852e3bd1321c9078034e31cb5edb2090e49f86d256a1204f709e",
+      "before_rgba_sha256": "44053e23fa01828d0301582a1792b4aa4d8642fdb417189857e2d78f7e0dad3f",
+      "after_rgba_sha256": "44053e23fa01828d0301582a1792b4aa4d8642fdb417189857e2d78f7e0dad3f",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "tray-overflow-2x",
+      "dimensions": [
+        288,
+        160
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "3a4f70aae8850445630fe2de094af4bf37b9e17cfb6a7c520f3c442c60c77d05",
+      "after_png_sha256": "3a4f70aae8850445630fe2de094af4bf37b9e17cfb6a7c520f3c442c60c77d05",
+      "before_rgba_sha256": "6dc88446df38a3f698549d77e486d2cccb03292aefbfc34aa30cdf59edd4d1fc",
+      "after_rgba_sha256": "6dc88446df38a3f698549d77e486d2cccb03292aefbfc34aa30cdf59edd4d1fc",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "tray-panel-1x",
+      "dimensions": [
+        1280,
+        40
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "43618937eed2bd7d54030a15507b6979daa8256d3cd6a403f364b4a11ed24580",
+      "after_png_sha256": "43618937eed2bd7d54030a15507b6979daa8256d3cd6a403f364b4a11ed24580",
+      "before_rgba_sha256": "337211e42d0fb0ae5115d739707480c9fbe42d6a8ab91dbc0e7b1413b5749cdb",
+      "after_rgba_sha256": "337211e42d0fb0ae5115d739707480c9fbe42d6a8ab91dbc0e7b1413b5749cdb",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "tray-panel-2x",
+      "dimensions": [
+        2560,
+        80
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "33849d71b1cdd6b5812694e73e614c1be3a6fe7ba6619a6342b61b46f45e53ad",
+      "after_png_sha256": "33849d71b1cdd6b5812694e73e614c1be3a6fe7ba6619a6342b61b46f45e53ad",
+      "before_rgba_sha256": "c8cfe4a269750018334aa2bb17fc470ddd0c227ed39a86aa65b6992a4f625697",
+      "after_rgba_sha256": "c8cfe4a269750018334aa2bb17fc470ddd0c227ed39a86aa65b6992a4f625697",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "tray-paper",
+      "dimensions": [
+        176,
+        176
+      ],
+      "theme": "Paper",
+      "material": "Soft",
+      "config_sha256": "641fdd90099530fe3c5140832195db87ff8da79aaef5b0c04177f27d9953b5dd",
+      "before_png_sha256": "4a9dd77426adfbcfbc4e78a7ef7079c72a2e2581f2a7fe09b31600bcc9accf1f",
+      "after_png_sha256": "4a9dd77426adfbcfbc4e78a7ef7079c72a2e2581f2a7fe09b31600bcc9accf1f",
+      "before_rgba_sha256": "53dab9a1698ea9e07134cce2c8d4eb5addfee1fc0537475fcddb8d818b5930bb",
+      "after_rgba_sha256": "53dab9a1698ea9e07134cce2c8d4eb5addfee1fc0537475fcddb8d818b5930bb",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "tray-tooltip-1x",
+      "dimensions": [
+        98,
+        42
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "951685d03be211150b22ad12075285eb0fa4215fa7fdfd0bd18c1c710f9d95bc",
+      "after_png_sha256": "951685d03be211150b22ad12075285eb0fa4215fa7fdfd0bd18c1c710f9d95bc",
+      "before_rgba_sha256": "31244fc56c6c1fc9c62a959e259848e5187cd274cb8aafd39501da2f31092ac4",
+      "after_rgba_sha256": "31244fc56c6c1fc9c62a959e259848e5187cd274cb8aafd39501da2f31092ac4",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "tray-tooltip-2x",
+      "dimensions": [
+        196,
+        84
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "26c1bf543cc455396b7d12266022c9eef5f9a2c7d051cc1592c60ff23024cf72",
+      "after_png_sha256": "26c1bf543cc455396b7d12266022c9eef5f9a2c7d051cc1592c60ff23024cf72",
+      "before_rgba_sha256": "7f119e0a4cc6a5f15f122a29007152aa1ccd11baf1c4858946e979626b5cf1a3",
+      "after_rgba_sha256": "7f119e0a4cc6a5f15f122a29007152aa1ccd11baf1c4858946e979626b5cf1a3",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "widget-bar",
+      "dimensions": [
+        820,
+        40
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "1f2df1f0d49e913200ac335f1ec60c6eb5d54e936010bab469265c51f165bc3e",
+      "before_png_sha256": "1702b803e6be3ddf848b0c671caffc49b1a1e67acca9065429dd752940af0525",
+      "after_png_sha256": "1702b803e6be3ddf848b0c671caffc49b1a1e67acca9065429dd752940af0525",
+      "before_rgba_sha256": "66ea96d0b9053e630d109316894c1d6081d4aaa26992cecf1977b75ac1847ca8",
+      "after_rgba_sha256": "66ea96d0b9053e630d109316894c1d6081d4aaa26992cecf1977b75ac1847ca8",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "widget-calendar",
+      "dimensions": [
+        300,
+        304
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "ec2e3d84ec8cb72f6574a478a2fe14a43f49e08bf1ae77d8c69e9b44a7d6519d",
+      "after_png_sha256": "ec2e3d84ec8cb72f6574a478a2fe14a43f49e08bf1ae77d8c69e9b44a7d6519d",
+      "before_rgba_sha256": "ef43226e5ca4d10dd12ab791d7e3a7d976345ebee704e90c27fa9e9f33f21ade",
+      "after_rgba_sha256": "ef43226e5ca4d10dd12ab791d7e3a7d976345ebee704e90c27fa9e9f33f21ade",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "widget-calendar-paper",
+      "dimensions": [
+        300,
+        304
+      ],
+      "theme": "Paper",
+      "material": "Soft",
+      "config_sha256": "641fdd90099530fe3c5140832195db87ff8da79aaef5b0c04177f27d9953b5dd",
+      "before_png_sha256": "35a5f1572031b02d6a0af92df1589a1c6aec78a0e870a6b1dc4e92d999bc037d",
+      "after_png_sha256": "35a5f1572031b02d6a0af92df1589a1c6aec78a0e870a6b1dc4e92d999bc037d",
+      "before_rgba_sha256": "5026ed64e5df8dce4b9946dd141283d4d9d120959d01059a60470c02dfaceb38",
+      "after_rgba_sha256": "5026ed64e5df8dce4b9946dd141283d4d9d120959d01059a60470c02dfaceb38",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "widget-media",
+      "dimensions": [
+        300,
+        156
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "ac9d47baad412a14d91ef06ca4719c46ba3ae2ecbe3953046049cfca4ac1d77b",
+      "after_png_sha256": "ac9d47baad412a14d91ef06ca4719c46ba3ae2ecbe3953046049cfca4ac1d77b",
+      "before_rgba_sha256": "6167b8183fc720dee725bc935186e089f3422371b100c822382752f2b5e7a569",
+      "after_rgba_sha256": "6167b8183fc720dee725bc935186e089f3422371b100c822382752f2b5e7a569",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "widget-media-paper",
+      "dimensions": [
+        300,
+        156
+      ],
+      "theme": "Paper",
+      "material": "Soft",
+      "config_sha256": "641fdd90099530fe3c5140832195db87ff8da79aaef5b0c04177f27d9953b5dd",
+      "before_png_sha256": "bb40b18dbf20af5dccb11ff3e8ec739b726e88132d6822e7b84acf7f5d77ae61",
+      "after_png_sha256": "bb40b18dbf20af5dccb11ff3e8ec739b726e88132d6822e7b84acf7f5d77ae61",
+      "before_rgba_sha256": "7a00c15b0a313fa95e27229f350e5684a9407373d7bc8779de39425b4937765e",
+      "after_rgba_sha256": "7a00c15b0a313fa95e27229f350e5684a9407373d7bc8779de39425b4937765e",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "widget-resources",
+      "dimensions": [
+        300,
+        260
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "1f4a81af446597d27ede509603ebfe808edc9add443b16efb2abcf51682f26e4",
+      "after_png_sha256": "1f4a81af446597d27ede509603ebfe808edc9add443b16efb2abcf51682f26e4",
+      "before_rgba_sha256": "d27076d5f492759c5165d0f564157bd8ccb82137d7c8d0e467224407d7bf7125",
+      "after_rgba_sha256": "d27076d5f492759c5165d0f564157bd8ccb82137d7c8d0e467224407d7bf7125",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "widget-resources-paper",
+      "dimensions": [
+        300,
+        260
+      ],
+      "theme": "Paper",
+      "material": "Soft",
+      "config_sha256": "641fdd90099530fe3c5140832195db87ff8da79aaef5b0c04177f27d9953b5dd",
+      "before_png_sha256": "6db1d0be47b07a2a19167f1d9037e53e077974d04169cf9ea367b1720415965f",
+      "after_png_sha256": "6db1d0be47b07a2a19167f1d9037e53e077974d04169cf9ea367b1720415965f",
+      "before_rgba_sha256": "9ef6072d2be127b9f44786783fd7322a6c0139c70ddfc1ecc364e4723c295317",
+      "after_rgba_sha256": "9ef6072d2be127b9f44786783fd7322a6c0139c70ddfc1ecc364e4723c295317",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "window-group-cards-1x",
+      "dimensions": [
+        628,
+        166
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "e56ecd94a8daef9d4119b0b2d205ea798775e4507db5d76b80bb07ccf9d6b01b",
+      "after_png_sha256": "e56ecd94a8daef9d4119b0b2d205ea798775e4507db5d76b80bb07ccf9d6b01b",
+      "before_rgba_sha256": "408913c3bd439bfc06629bb44fd4ce1b704ee66f88012a0357259fc7c0d9ad81",
+      "after_rgba_sha256": "408913c3bd439bfc06629bb44fd4ce1b704ee66f88012a0357259fc7c0d9ad81",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "window-group-cards-2x",
+      "dimensions": [
+        1256,
+        332
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "4f95bff425641da606de87b18f84fbe7e93bc7b36ff58abf6512eaccae045013",
+      "after_png_sha256": "4f95bff425641da606de87b18f84fbe7e93bc7b36ff58abf6512eaccae045013",
+      "before_rgba_sha256": "61326dd6e19aadd75779fe30c2857cabce81058561a288e9cd094ad64c4bad7d",
+      "after_rgba_sha256": "61326dd6e19aadd75779fe30c2857cabce81058561a288e9cd094ad64c4bad7d",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "window-group-list-1x",
+      "dimensions": [
+        308,
+        132
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "dd349a3824f3296db230562f76f13830ead4adf6995b94fed9b32259c2c22b52",
+      "after_png_sha256": "dd349a3824f3296db230562f76f13830ead4adf6995b94fed9b32259c2c22b52",
+      "before_rgba_sha256": "ba65e283b1c7f02b10af12c0f9b3d34c1f6d40185976415e5ced2811f46af05a",
+      "after_rgba_sha256": "ba65e283b1c7f02b10af12c0f9b3d34c1f6d40185976415e5ced2811f46af05a",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "window-group-list-2x",
+      "dimensions": [
+        616,
+        264
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "b3eaf855ab078f0c1ff0e86bd150ffb8f901041e2c57d15f52ee25586821daf5",
+      "after_png_sha256": "b3eaf855ab078f0c1ff0e86bd150ffb8f901041e2c57d15f52ee25586821daf5",
+      "before_rgba_sha256": "706dfc123911394ba3725fd0b2ff49213e9f0fa87fa077fd27df8e1e9df719fe",
+      "after_rgba_sha256": "706dfc123911394ba3725fd0b2ff49213e9f0fa87fa077fd27df8e1e9df719fe",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "window-group-live-1x",
+      "dimensions": [
+        332,
+        132
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "fbe807ab55e86ef9706cb069dbb9ce9919b94b8d70a72100c4a73a57f215c5ab",
+      "after_png_sha256": "fbe807ab55e86ef9706cb069dbb9ce9919b94b8d70a72100c4a73a57f215c5ab",
+      "before_rgba_sha256": "90b259e67b5695ead34f962728203a35b672ca52102a1541c231a5855453f06a",
+      "after_rgba_sha256": "90b259e67b5695ead34f962728203a35b672ca52102a1541c231a5855453f06a",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "window-group-live-2x",
+      "dimensions": [
+        664,
+        264
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "4e6b63c3902624155ec7999cf5e86b516aa8c9e8094178d13138ff249a64eb6e",
+      "after_png_sha256": "4e6b63c3902624155ec7999cf5e86b516aa8c9e8094178d13138ff249a64eb6e",
+      "before_rgba_sha256": "0df755f5374737a1d1fb0d7ed662a0311d2697aa215a59b840f451e2db0f166a",
+      "after_rgba_sha256": "0df755f5374737a1d1fb0d7ed662a0311d2697aa215a59b840f451e2db0f166a",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "window-group-tip-1x",
+      "dimensions": [
+        628,
+        166
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "449a95b24d3637c9590f8dfa0b42afef61090845476f10a41bacdc897639647d",
+      "after_png_sha256": "449a95b24d3637c9590f8dfa0b42afef61090845476f10a41bacdc897639647d",
+      "before_rgba_sha256": "3c46b36002fc9b05238e3b61051edbfcaa31ab1ad98dfa6d8fc59b0c354ef117",
+      "after_rgba_sha256": "3c46b36002fc9b05238e3b61051edbfcaa31ab1ad98dfa6d8fc59b0c354ef117",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    },
+    {
+      "name": "window-group-tip-2x",
+      "dimensions": [
+        1256,
+        332
+      ],
+      "theme": "Sangui",
+      "material": "Soft",
+      "config_sha256": "f7ad6574e1316306af73becefb019a5c1d4ada2ed27b889b577e9f6e16f14d54",
+      "before_png_sha256": "ca2685c9ee6555ddca092658de8607f32714c21bc27d70de391c825cae10b30c",
+      "after_png_sha256": "ca2685c9ee6555ddca092658de8607f32714c21bc27d70de391c825cae10b30c",
+      "before_rgba_sha256": "db139654c84b8f6afc70d6794372f44abdb0f9304a67ac35cb317c3666f3a731",
+      "after_rgba_sha256": "db139654c84b8f6afc70d6794372f44abdb0f9304a67ac35cb317c3666f3a731",
+      "changed_pixels": 0,
+      "max_channel_delta": 0,
+      "alpha_changed_pixels": 0
+    }
+  ]
+}

@@ -22,19 +22,24 @@ with tempfile.TemporaryDirectory(prefix='sangui-docs-') as tmp:
     env = dict(os.environ, XDG_CONFIG_HOME=str(tmp / 'config'),
                XDG_DATA_HOME=str(data), XDG_DATA_DIRS='/usr/share', LANG='C.UTF-8')
     env.pop('WAYLAND_DISPLAY', None)
-    width, height = 1280, 720
+    width, height = 1600, 900
     panel = tmp / 'panel.png'
     start = tmp / 'start.png'
+    settings = tmp / 'settings.png'
     subprocess.run([binary, '--preview-panel', str(width), '1', panel],
                    cwd=ROOT, env=env, check=True)
-    subprocess.run([binary, '--preview-menu', start], cwd=ROOT, env=env, check=True)
+    subprocess.run([binary, '--preview-start-design', 'home', '480', '410', '1', start],
+                   cwd=ROOT, env=env, check=True)
+    subprocess.run([binary, '--preview-settings-window', settings], cwd=ROOT, env=env, check=True)
     with Image.open(ROOT / 'assets/pulse.jpg') as wallpaper:
         canvas = ImageOps.fit(wallpaper.convert('RGB'), (width, height),
                               method=Image.Resampling.LANCZOS).convert('RGBA')
     with Image.open(panel) as source:
         canvas.alpha_composite(source.convert('RGBA'), (0, height - source.height))
         panel_height = source.height
+    with Image.open(settings) as source:
+        canvas.alpha_composite(source.convert('RGBA'), (64, 86))
     with Image.open(start) as source:
-        pos = ((width - source.width) // 2, height - panel_height - 8 - source.height)
+        pos = (width - source.width - 64, height - panel_height - 94 - source.height)
         canvas.alpha_composite(source.convert('RGBA'), pos)
     canvas.convert('RGB').save(output, optimize=True)

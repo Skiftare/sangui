@@ -40,7 +40,7 @@ Use --legacy for the six scenarios available in the older binary. The raw measur
 
 ## Live Wayland metrics
 
-Not measured in the development sandbox (no usable Wayland compositor; Unix socket creation was previously unavailable). Do not interpret headless peak RSS as live idle or PSS. To run on a real test Hyprland/Niri session (stop any existing Sangui instance yourself first):
+No live Hyprland metrics or live comparative measurements against another shell have been collected in the development environment. Native protocol fixtures use synthetic local sockets; they do not measure compositor presentation. Do not interpret headless peak RSS as live idle or PSS. To run on a real test Hyprland/Niri session (stop any existing Sangui instance yourself first):
 
 ```sh
 python3 benchmarks/live.py ./sangui --seconds 10 --output live.json
@@ -60,3 +60,39 @@ A 300-app isolated XDG fixture with mixed Cyrillic/Latin names, query `теле�
 | Blood, ASCII fast path, interleaved repeat | 81.52 (54.83–94.25) | 10960 (10904–11024) |
 
 CPU measurements fluctuate substantially in the shared environment, so these do not establish a speedup. Median peak RSS changed by approximately 60–64 KiB. The ranker migration preserves actual search pixels and eliminates duplicate C ranking/transliteration logic; GLib remains the Unicode normalization boundary. A real long-lived search interaction benchmark is still needed.
+
+
+## Post-design C → Blood migration
+
+This measures the implementation change after the feature and visual design baseline was frozen. It is not a comparison with another desktop shell. The pre-migration source tree was `33724f99026e097bd9b29940ee76696c885bc9bf`, and the final renderer source tree was `a8818cb8c316f3615213d6f4466f681269a72c9c`.
+
+| Handwritten runtime source | Before | After |
+| --- | ---: | ---: |
+| Blood lines | 8,573 | 9,698 |
+| C / headers / include lines | 12,156 | 11,987 |
+| Blood share of handwritten runtime lines | 41.36% | 44.72% |
+| Main shell release ELF, bytes | 1,668,320 | 1,716,848 |
+
+Source line counts exclude generated protocol/icon tables, tests, benchmark code and development helpers. Generated C/H remains 14,184 lines and is accounted for separately. These are physical source lines, not a measure of code complexity; the product still has substantial C implementation, including its platform event loop and remaining UI. The release executable grew 2.91%; shared libraries are not included.
+
+The [native visual comparison](docs/design-review.md#post-migration-result) has 193/193 byte-identical PNGs and no changed RGBA pixels over 132,904,812 pixels. The isolated fixture includes varied states, 1×/2×/narrow dimensions and three themes; it does not certify live behavior.
+
+**Performance:** Linux x86_64, same pinned Blood/Clang toolchain, 30 matched native cases at 1×/2×. One warmup per binary per case, then 15 alternated fresh subprocesses per binary (900 measured renders), using `wait4`, identical fixtures, and PNG output. These measurements include startup, font/catalog load, native rendering and PNG encoding, not interactive latency or live idle memory.
+
+| Representative 1× case | CPU median before → after, ms | Peak RSS median before → after, KiB |
+| --- | ---: | ---: |
+| Panel | 20.697 → 21.544 | 10,496 → 10,576 |
+| Start Home | 43.511 → 44.913 | 12,256 → 12,408 |
+| Quick Run results | 28.717 → 28.377 | 10,872 → 10,968 |
+| Settings search | 49.271 → 47.867 | 11,696 → 11,808 |
+
+Across all 30 cases, the median of per-case median ratios is **−0.08% CPU time, −0.37% wall time, +0.93% peak RSS**. Individual CPU ratios range from −9.37% to +6.68%; RSS ratios from −0.46% to +2.44%, with at most +200 KiB absolute increase. An earlier seven-repeat run gave +1.15% CPU and +0.88% RSS. The overlapping timing ranges and repeat variability do not establish a meaningful speedup or slowdown. Native dynamic library dependencies (normalized `ldd`) are identical.
+
+[Raw samples and per-case min/median/max](benchmarks/final-refactor.json) include both runs, binary digests and the aggregate ratios. Generated machine-local executable/fixture paths have been omitted; measurement values are unchanged. Reproduce using the same two release binaries and fixture generator, from a current checkout:
+
+```sh
+python3 benchmarks/refactor_compare.py /path/to/before/sangui /path/to/after/sangui \
+    --fixtures "$(mktemp -d)" --suite representative --repeat 15 --output comparison.json
+```
+
+The [live process-tree sampler](benchmarks/live-compare/README.md) is supplied for future real-session measurements with matched workloads. No real comparative desktop-shell benchmark, actual compositor frame pacing, or live idle PSS has been measured here.

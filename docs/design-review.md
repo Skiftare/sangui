@@ -20,6 +20,21 @@ The pre-migration native renderer is frozen in the design checkpoint. `tests/vis
 
 Use the same fixture root, build configuration, test driver and scenarios for the post-migration comparison. A pixel difference is not automatically acceptable; identify and explain any intentional difference. Preserve pointer, keyboard, configuration, protocol and privacy assertions independently of image comparisons. The baseline uses native software rendering, not compositor screenshots or production account data.
 
+## Post-migration result
+
+The final renderer source tree `a8818cb8c316f3615213d6f4466f681269a72c9c` was compared with the frozen design source tree `33724f99026e097bd9b29940ee76696c885bc9bf`, using identical data, themes, dimensions and scale. All **193 of 193 PNGs are byte-identical**; every decoded RGBA pixel matches (132,904,812 pixels / 531,619,248 bytes, zero changed pixels or alpha channels, maximum channel delta 0). All 70 integer-scale pairs retain exactly doubled dimensions, and all eight generated contact sheets match. No visual drift was observed. This is native software-renderer evidence, not a live interaction claim.
+
+The [machine-readable comparison](regression/comparison.json) preserves the two source-tree IDs, original manifest SHA-256 digests, executable and fixture identities, per-case configuration and PNG/RGBA hashes, and exact difference counts. The following untouched native PNGs are representative examples from that comparison; the identical appearance is intentional.
+
+| Before | After |
+| --- | --- |
+| ![Start Home before](regression/start-before.png) | ![Start Home after](regression/start-after.png) |
+| ![Panel designer before](regression/settings-before.png) | ![Panel designer after](regression/settings-after.png) |
+| ![Quick Run before](regression/runner-before.png) | ![Quick Run after](regression/runner-after.png) |
+| ![Panel before](regression/panel-before.png) | ![Panel after](regression/panel-after.png) |
+
+Reproduce the matrix with `python3 tests/visual_baseline.py --help` and the same release builds, lock preview binary, native chooser fixture, fixture assets and revision labels. The comparison command reports changed pixels and produces a triptych for any difference.
+
 ## Limits
 
 The isolated environment cannot certify live compositor behavior, login PAM, session-bus ownership, hardware display scaling/capture or real video playback. Those require target-session smoke tests. Unknown capabilities are shown as unavailable. Plugins require a locally successful sandbox probe and explicit per-capability approval; Quick Run plugin dispatch and per-plugin editable settings remain separate integration work. Clipboard history remains bounded and RAM-only. The missing registration issue for some tray applications remains a deferred target-session diagnostic. Headless measurements are not live idle CPU, PSS or input latency.

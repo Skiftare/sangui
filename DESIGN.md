@@ -1,6 +1,6 @@
 # Sangui Pulse
 
-Visual review of the actual 6104fe1 renderer versus the native Pulse implementation. The review uses [Unslop](https://github.com/heydamir/unslop), by Damir Sokolovsky (CC BY 4.0), as a design rubric, not copied UI assets or executed third-party scripts.
+Visual review of the actual 6104fe1 renderer versus the native Pulse implementation. The UI, rendering primitives and visual assets are Sangui’s own.
 
 ## Direction
 
@@ -15,7 +15,7 @@ Visual review of the actual 6104fe1 renderer versus the native Pulse implementat
 | Before | Pulse |
 | --- | --- |
 | Monospace and all-caps across the entire shell | System sans for UI, mono reserved for command input and order numbers |
-| Rectangular Windows-like Start mark; text-heavy panel | Independent Sangui glyph, icon-only Start/Run/tasks, short keyboard indicator, no default settings button or screenshot module |
+| Rectangular Start mark; text-heavy panel | Independent Sangui glyph, icon-only Start/Run/tasks, short keyboard indicator, no default settings button or screenshot module |
 | Workspace numerals optically off-center | Measured text centering in consistent 32px pills |
 | Start positioned centrally but tasks extending to the right | Left/center/right zones; current dock's natural summed width is centered and clamped between adjacent groups |
 | Tall grid with clipped first-line names, left-aligned text below centered icons | Measured two-line labels, no single-letter orphan, centered icons and labels; normal tiles remain quiet, selection has an explicit outline |
@@ -42,4 +42,4 @@ The user chose ordinary transparency instead of a decorative material. Soft uses
 
 ## Tray and dock refinements
 
-The dock uses equally spaced icon slots and a quiet, square neutral focus tile without a competing bright outline; only the real attention state adds a warm-colored mark. The tray uses the small-chevron convention documented in the [Plasma handbook](https://docs.kde.org/stable_kf6/en/plasma-desktop/plasma-desktop/panel.html), not copied implementation: 18px icons, 26px visible slots, and a 32px-cell overflow grid containing hidden apps only. Stable item tokens survive changes to the SNI snapshot during a drag.
+The dock uses equally spaced icon slots and a quiet, square neutral focus tile without a competing bright outline; only the real attention state adds a warm-colored mark. The tray uses a small-chevron control: 18px icons, 26px visible slots, and a 32px-cell overflow grid containing hidden apps only. Stable item tokens survive changes to the SNI snapshot during a drag.

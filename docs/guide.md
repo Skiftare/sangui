@@ -6,12 +6,12 @@ A native, customizable Wayland desktop shell with a Blood event loop and layout 
 
 ## Current development build
 
-- **Panel:** bottom layer-shell bar with compact icon-only app dock, left/center/right zones, configurable modules, native workspace tabs, grouped Hyprland windows and persistent pinned launchers (click to focus/cycle or launch, drag to reorder, right-click for window actions), actual themed app icons, active-workspace layout indicator, language (full name / two letters / keyboard-layout flag), clock. Empty task lists and unavailable IPC are not replaced with dummy data. No Quit button.
-- **Start:** paged four-column application grid, live UTF-8 search with Cyrillic/Latin transliteration, Russian physical-key fallback, bounded typo correction (for example `telgram` or `telegarm` finds Telegram), and local search aliases; Ctrl+Backspace deletes a word, Ctrl+A selects the query, XDG application icon lookup, panel pin badges and right-click application actions, folders from config, click or Enter to launch. Right-click does not launch. Arrows navigate; Escape backs out of folders/closes.
-- **Runner:** compact input-only launcher, centered on the output by default. Results reveal in a short interruptible expansion after typing; switch to bottom placement in Appearance. Type `>` for explicit local command mode (shell-style quoting, no shell expansion/pipelines). Only explicit Enter/click runs the command; typing and previews never execute.
-- **Constructor:** resizable xdg-toplevel Settings window (app ID `sangui.settings`, independent of the panel and launcher), opened from Start, CLI or optional keybind, live schematic with zone swapping, toggleable modules, persistent drag-to-zone and reorder, editable padding and gap, separate Themes, Appearance, Language, Tray and Plugins sections. Select an installed theme to apply, cycle local menu-background images, choose language representation. `sangui reload` rereads manually edited configuration.
+- **Panel:** optionally on all displays, with a bottom layer-shell bar with compact icon-only app dock, left/center/right zones, configurable modules, native workspace tabs, grouped Hyprland windows and persistent pinned launchers (click to focus/cycle or launch, drag to reorder, right-click for window actions), actual themed app icons, active-workspace layout indicator, language (full name / two letters / keyboard-layout flag), clock. Empty task lists and unavailable IPC are not replaced with dummy data. No Quit button.
+- **Start:** configurable Home, folders and Places shortcuts, with a scrollable all-apps grid, live UTF-8 search with Cyrillic/Latin transliteration, Russian physical-key fallback, bounded typo correction (for example `telgram` or `telegarm` finds Telegram), and local search aliases; Ctrl+Backspace deletes a word, Ctrl+A selects the query, XDG application icon lookup, panel pin badges and right-click application actions, folders from config, click or Enter to launch. Right-click does not launch. Arrows navigate; Escape backs out of folders/closes.
+- **Runner:** compact input-only launcher, centered on the output by default. Results reveal in a short interruptible expansion after typing; change placement under Settings → Launcher. Type `>` for explicit local command mode (shell-style quoting, no shell expansion/pipelines). Only explicit Enter/click runs the command; typing and previews never execute.
+- **Constructor:** resizable xdg-toplevel Settings window (app ID `sangui.settings`, independent of the panel and launcher), opened from Start, CLI or optional keybind, live schematic with zone swapping, toggleable modules, persistent drag-to-zone and reorder, editable padding and gap, six task-oriented sections and searchable settings. Select an installed theme to apply, cycle local menu-background images, choose language representation. `sangui reload` rereads manually edited configuration. See [Settings groups](settings-groups.md), [widget instances](widget-instances.md), [semantic icons](semantic-icons.md), [motion](motion.md) and the [file picker](file-picker.md).
 - **Tray:** StatusNotifierItem/AppIndicator host, starts a watcher only if none owns the standard name; uses existing watcher otherwise. Visible and hidden groups, drag reorder and drag between groups (SNI Id based, persisted), item icon theme/pixmap, dynamic registration/removal/status, click Activate, middle SecondaryActivate, right ContextMenu or basic D-BusMenu popup (submenu, enabled/visible, toggle indicators). No XEmbed fallback. The full D-Bus protocol has not been live-tested.
-- **Extensions:** local declarative module manifests (API v1), explicit click actions, user installed themes and icon themes. No automatic remote downloads or native plugin loading.
+- **Extensions:** optional reviewed Blood plugin builds with explicit per-capability approval, a separate native sandbox companion and guarded panel/action integration. Old command manifests are inert. See the [Plugin SDK](../plugin-sdk/README.md) and [Settings integration](../plugin-sdk/runtime/SETTINGS.md).
 
 ## Arch / CachyOS
 
@@ -35,7 +35,8 @@ For user-local installation (including the Settings application's official icon)
 install -Dm755 sangui "$HOME/.local/bin/sangui"
 install -Dm644 assets/sangui.settings.desktop "$HOME/.local/share/applications/sangui.settings.desktop"
 install -Dm644 assets/sangui.agent-hub.desktop "$HOME/.local/share/applications/sangui.agent-hub.desktop"
-install -Dm644 assets/sangui.svg "$HOME/.local/share/icons/hicolor/scalable/apps/sangui-settings.svg"
+install -Dm644 assets/sangui-settings.svg "$HOME/.local/share/icons/hicolor/scalable/apps/sangui-settings.svg"
+install -Dm644 assets/sangui-agent-hub.svg "$HOME/.local/share/icons/hicolor/scalable/apps/sangui-agent-hub.svg"
 install -Dm644 assets/pulse.jpg "$HOME/.local/share/sangui/wallpapers/pulse.jpg"
 install -Dm644 assets/pulse-angular.jpg "$HOME/.local/share/sangui/wallpapers/pulse-angular.jpg"
 ```
@@ -49,6 +50,9 @@ sangui toggle     # Start
 sangui runner     # app/command runner
 sangui settings   # panel designer, also available in Start
 sangui tray       # compact hidden SNI icons
+sangui clipboard  # open history popup (opt-in history)
+sangui agent-hub  # optional local ACP drawer
+sangui capture region # configured screenshot behavior
 sangui reload     # read local config again
 sangui layout-refresh # query the current Hyprland workspace layout now
 sangui stop       # stop shell; no Quit widget
@@ -86,7 +90,7 @@ end)
 
 For older/custom layout switch scripts, invoke `sangui layout-refresh` after the change has taken effect. Sangui does not write these bindings or change compositor settings.
 
-To capture menus and the panel as they appear at the moment of a screenshot, bind Win+Shift+S to `sangui screenshot edit region` and Print to `sangui screenshot edit screen`. When the shell is running, these commands first ask it to freeze the currently mapped desktop, before the editor receives focus. The editor receives a private anonymous PNG file descriptor. Nothing is saved or copied until you choose an export; external slurp/hyprshot bindings cannot provide this ordering guarantee.
+To capture menus and the panel as they appear at the moment of a screenshot, bind Win+Shift+S to `sangui screenshot edit region` and Print to `sangui screenshot edit screen`. When the shell is running, these commands first ask it to freeze the currently mapped desktop, before the editor receives focus. The editor receives a private anonymous PNG file descriptor. Nothing is saved or copied until you choose an export; external capture commands may run only after popup focus has already changed.
 
 ## Configuration
 
@@ -95,9 +99,9 @@ Settings enum controls open dropdowns; click numeric values to edit (Enter appli
 Screenshot Settings defaults to `[screenshot] include_cursor=false`, PNG, `behavior=editor`, `copy=false` and the standard Pictures/Screenshots folder (optional absolute `directory`). To use the configured capture behavior in manual compositor bindings, use `sangui capture region` and `sangui capture screen`; explicit `sangui screenshot edit ...` or `sangui screenshot region/screen --copy` continue to override the default behavior. The configured cursor and save directory apply to all Sangui captures. No screen data is copied automatically unless you enable direct-copy and explicitly invoke capture.
 
 
-Appearance → Menu background can select None, Follow wallpaper, Pulse, Pulse Angular or local images in the Sangui backgrounds directory. The background is cropped to Start, preserves the configured surface alpha, and does not change your desktop wallpaper.
+Appearance → Style → Menu background can select None, Follow wallpaper, Pulse, Pulse Angular or local images in the Sangui backgrounds directory. The background is cropped to Start, preserves the configured surface alpha, and does not change your desktop wallpaper.
 
-The constructor persists changes to `$XDG_CONFIG_HOME/sangui/config.ini` (defaults to `~/.config/sangui/config.ini`). The order is literal within each zone; the center zone is centered by its actual measured total width and clamped between the left/right zones. Narrow displays clip available task slots and show a count when space allows. Hiding every widget is recoverable via `sangui settings` or editing the file and reloading.
+The constructor persists changes to `$XDG_CONFIG_HOME/sangui/config.ini` (defaults to `~/.config/sangui/config.ini`). New layouts use [stable widget instances](widget-instances.md); the following module and zone example illustrates the legacy migration format, not a way to overwrite an existing `instances-v1` payload. The order is literal within each zone; the center zone is centered by its actual measured total width and clamped between the left/right zones. Narrow displays clip available task slots and show a count when space allows. Hiding every widget is recoverable via `sangui settings` or editing the file and reloading.
 
 ```ini
 [panel]
@@ -169,20 +173,11 @@ muted=#a4a9b5
 line=#343943
 ```
 
-Select it in Settings → Themes, or set `theme=Graphite` and reload. Theme files are data, not executable scripts. Place PNG/JPG/WebP files in `~/.config/sangui/backgrounds/`; Settings → Background cycles them and previews them directly in the menu surface. This controls **Sangui menu** backgrounds, not the compositor desktop wallpaper or system-wide GTK/terminal theme. Images are size-bounded, translucent behind the UI.
+Select it in Settings → Appearance → Themes, or set `theme=Graphite` and reload. Theme files are data, not executable scripts. Place PNG/JPG/WebP files in `~/.config/sangui/backgrounds/`; Settings → Appearance → Style selects them and previews them directly in the menu surface. This controls **Sangui menu** backgrounds, not the compositor desktop wallpaper or system-wide GTK/terminal theme. Images are size-bounded, translucent behind the UI.
 
-### Plugin API v1
+### Plugins
 
-Create `~/.config/sangui/plugins/notes.ini`:
-
-```ini
-[plugin]
-api=1
-label=Notes
-command=xdg-open "/home/you/Notes"
-```
-
-Reload, then enable `notes` in the constructor. The plugin identifier is the filename without `.ini`. Its label is displayed in a bar slot, command runs **only on explicit click** with argument parsing (not shell interpolation); label-only widgets omit `command`. Maximum 16 local plugin manifests. No scripts run at discovery or reload. API v1 is deliberately declarative; dynamic script-output widgets, sandboxed external service providers and native UI extensions are not yet implemented.
+Legacy `plugins/*.ini` command entries are inert and their commands never execute. Use only a reviewed local Blood build through the optional [Plugin SDK](../plugin-sdk/README.md) and [native Settings integration](../plugin-sdk/runtime/SETTINGS.md). Build/install a trusted companion alongside `sangui`; explicit permission grants and an actual successful sandbox probe are mandatory. Direct Quick Run plugin dispatch and per-plugin editable settings remain unimplemented.
 
 ## Tests and preview
 
@@ -199,40 +194,38 @@ Reload, then enable `notes` in the constructor. The plugin identifier is the fil
 ./sangui --preview-tray-panel 2 tray-panel-2x.png
 python3 tests/tray_visual.py ./sangui
 python3 tests/preview.py ./sangui
-cc tests/taskbar_test.c native/{taskbar,config,icons}.c $(pkg-config --cflags --libs json-c gio-unix-2.0 cairo gdk-pixbuf-2.0) -o taskbar-test && ./taskbar-test
-cc tests/search_test.c native/search.c $(pkg-config --cflags --libs glib-2.0) -o search-test && ./search-test
-cc tests/ipc_test.c -ljson-c -o ipc-test && ./ipc-test
-cc tests/control_test.c -o control-test && ./control-test
-cc tests/config_test.c native/config.c $(pkg-config --cflags --libs glib-2.0) -o config-test && ./config-test
-cc tests/tray_test.c native/icons.c native/config.c $(pkg-config --cflags --libs gio-unix-2.0 gio-2.0 glib-2.0 gobject-2.0 cairo gdk-pixbuf-2.0) -o tray-test && ./tray-test
-cc tests/ui_test.c native/{pointer_cursor,settings_controls,ipc,control,config,icons,tray,screenshot,editor,ui,search,taskbar,runner_provider,agent_hub,system_widgets,media_widget,focus_grab,lock_bridge,wallpaper,window_preview,wlr-layer-shell-unstable-v1-protocol,xdg-shell-protocol}.c clipboard/native/{history,wayland,panel,ext-data-control-v1-protocol}.c native/clipboard_bridge.c $(pkg-config --cflags --libs wayland-client wayland-cursor cairo xkbcommon gio-unix-2.0 json-c gdk-pixbuf-2.0) -lm -o ui-test && ./ui-test
-python3 tests/mock_runner.py ./ui-test
+# Lower-level native ABI and interaction fixtures: see respective component guides.
 python3 tests/mock_wayland.py ./sangui
 ```
 
-The bar preview uses explicitly deterministic preview workspace/window/layout data, not real live state. Menu preview uses actual XDG apps; tests isolate them under temporary XDG directories. Native tests exercise event/snapshot parsing, config persistence, control command whitelist, SNI registration/visibility/removal, ARGB decoding and D-BusMenu layout parsing. They are **not** substitute for running Hyprland/Niri or a real Discord/Telegram tray. The optional protocol fixture needs UNIX sockets, which are unavailable in the cloud sandbox. On a real Hyprland session, verify: solo Super vs Super-key combinations, menu keyboard focus, active and inactive tasks/workspaces, external tray watcher coexistence, menu activation, themes/settings persistence, and memory over time.
+The bar preview uses explicitly deterministic preview workspace/window/layout data, not real live state. Menu preview uses actual XDG apps; tests isolate them under temporary XDG directories. Native tests exercise event/snapshot parsing, config persistence, control command whitelist, SNI registration/visibility/removal, ARGB decoding and D-BusMenu layout parsing. They are **not** a substitute for running Hyprland/Niri or a real Discord/Telegram tray. Protocol fixtures use synthetic local sockets; live compositor/hardware integration still needs target-session validation. On a real Hyprland session, verify: solo Super vs Super-key combinations, menu keyboard focus, active and inactive tasks/workspaces, external tray watcher coexistence, menu activation, themes/settings persistence, and memory over time.
 
 ### README image
 
-From a built checkout, run `python3 docs/render-preview.py ./sangui` (requires Pillow). The script composites native offscreen panel and Start PNGs over the bundled Pulse wallpaper. It uses a fresh temporary config, only the system app catalog under `/usr/share`, and sample panel state. It never connects to a compositor or captures the desktop. Fonts, icons and installed applications vary by machine.
+From a built checkout, run `python3 docs/render-preview.py ./sangui` (requires Pillow). The script composites native offscreen panel, Start Home and Settings PNGs over the bundled Pulse wallpaper. It uses a fresh temporary config, only the system app catalog under `/usr/share`, and sample panel state. It never connects to a compositor or captures the desktop. Fonts, icons and installed applications vary by machine.
 
-## Performance/limitations
+## Performance and limitations
 
-Two owned CPU pixel buffers per layer surface, released/reused only after compositor release; no GPU renderer. Surface transitions use compositor frame callbacks only for the ~140 ms transition window; pointer motion within a single hit region does not request another frame. Dynamic system libraries handle fonts, SVG/PNG icon loading, D-Bus and application launch. No Qt/GTK/browser runtime. Icons have a bounded 96-image cache; only active menu resources are retained. The event loop sleeps on the Wayland/control/compositor sockets and clock timeout; GDBus callbacks are serviced on that loop (up to ~1 second idle delay). Hyprland refreshes relevant snapshots on socket2 events, rather than polling every frame.
+Two owned CPU pixel buffers per layer surface, released/reused only after compositor release; no GPU renderer. Surface transitions use compositor frame callbacks only for the ~140 ms transition window; pointer motion within a single hit region does not request another frame. Dynamic system libraries handle fonts, SVG/PNG icon loading, D-Bus and application launch. No Qt/GTK/browser runtime. Icons have a bounded 96-image cache; only active menu resources are retained. The event loop sleeps on the Wayland/control/compositor sockets and clock timeout; GDBus callbacks are serviced on the same host loop. Hyprland refreshes relevant snapshots on socket2 events, rather than polling every frame.
 
-Still experimental: real compositor testing, output selection/per-monitor bars, fractional scale, window minimize/grouping, tray tooltips and full D-BusMenu edge cases, full IME/Compose, drag/drop folder editing, native desktop wallpaper service, notification center, quick settings, accessibility and rich plugin widgets are not complete. The layout icon reads the active workspace’s `tiledLayout` (or legacy `layout`) property. It shows a neutral dash if the compositor does not expose a recognized layout, not the global default. Niri retains workspace/title/layout, not full taskbar parity.
+Live integration remains experimental. Check focus/grab, capture, input, output hotplug and third-party D-Bus behavior in the target compositor. Fractional scale, full IME/Compose, accessibility and all D-BusMenu edge cases remain incomplete. The optional [output views](output-view.md), [notification daemon](notifications-integration.md), [control widgets](control-center.md) and [video wallpapers](video-wallpaper.md) have separate integration guides. The layout icon reads the active workspace’s `tiledLayout` (or legacy `layout`) property. It shows a neutral dash if the compositor does not expose a recognized layout, not the global default. Niri retains workspace/title/layout, not full taskbar parity.
 
 ## Architecture
 
-- Blood `src/main.blood`, `src/model.blood`: dynamic module layout, timer, shell lifecycle, menu/control dispatch.
-- C FFI `native/host.c`: Wayland protocol/pixels, input, menu and widget primitives.
-- `native/ipc.c`, `control.c`: compositor adapters and private shell-control socket.
-- `native/config.c`, `icons.c`, `tray.c`: persisted local configuration, XDG icon decoding, D-Bus tray.
-- `native/*protocol*`: generated protocol bindings, see third-party notices.
+Blood owns the shell's domain models and growing share of production layout, input policy and UI composition. It is not a pure Blood binary: the current build deliberately retains native C interfaces and implementation where required by existing platform bindings or remaining migration work.
+
+- `src/main.blood`, `shell_cli.blood`, `native_host.blood`, `shell_surfaces.blood`: process lifecycle, CLI, platform interface and surface routing
+- `panel_model.blood`, `panel_outputs.blood`, `panel_paint.blood`, `popup_paint.blood`, `taskbar_policy.blood`: layout, placement, rendering orchestration and task policy
+- `start_*`, `search.blood`, `fuzzy_search.blood`, `runner*`, `settings_*`, `semantic_icons.blood`, `motion.blood`: application/keyboard matching, editable state, settings policy and composition
+- `editor*`, `clipboard_*`, `notifications*`, `control_center*`, `system_widgets*`, `agent_hub*`: component state, policies, interaction and native graphics composition
+- `native/host.c`, `ui.c`, `config.c`, `taskbar.c`, and the other C adapters: remaining native event-loop, surface and input handling, Cairo/pixel primitives, text/icon/PNG processing, GLib/GIO data and persistence, compositor/IPC, system/D-Bus and process transport, and remaining UI implementation
+- `lockscreen/`: separately compiled Blood logic and C Wayland/Cairo/XKB/PAM boundary; `plugin-sdk/runtime/`: separately compiled Blood policy and native sandbox/process boundary
+
+Generated protocol files retain their upstream notices. No duplicate GUI framework is required. See [BENCHMARKS.md](../BENCHMARKS.md) for measured migration metrics and [native regression](design-review.md) for pixel comparisons. Remaining C is not claimed to be only a thin ABI.
 
 ## Screenshot tool
 
-Optional dependencies: `sudo pacman -S --needed grim slurp wl-clipboard`. Use Print or the CLI. Screenshots are not a panel module; the obsolete screenshot module entry in older configuration files is ignored and removed on the next configuration save. Escape cancels region selection or editing without saving. No automatic clipboard copy.
+Optional dependencies: `sudo pacman -S --needed grim slurp wl-clipboard`. Use Print or the CLI. Screenshots are not a panel module; the obsolete screenshot module entry in older configuration files is ignored and removed on the next configuration save. Escape cancels region selection or editing without saving. No automatic clipboard copy unless explicitly enabled for a direct capture.
 
 ```sh
 sangui screenshot edit region
@@ -266,7 +259,7 @@ Window-specific screenshots are deferred until output scale/transform and compos
 
 ### Tray management
 
-The chevron opens the visible and hidden icon groups. Drag icons within a group or to the other group; dragging a visible bar icon onto its chevron hides it. Click to activate and right-click for the application's own actions. Items with stable SNI Id values retain their visibility and order after restart; unknown transient IDs stay visible until identified. Management is also accessible from the Tray settings tab.
+The chevron opens the visible and hidden icon groups. Drag icons within a group or to the other group; dragging a visible bar icon onto its chevron hides it. Click to activate and right-click for the application's own actions. Items with stable SNI Id values retain their visibility and order after restart; unknown transient IDs stay visible until identified. Management is also accessible from Settings → Panel & Displays → Tray.
 
 ### Cursor positioning on Hyprland
 
@@ -280,7 +273,7 @@ Legacy hyprland.conf: `cursor { no_warps = true }`. This affects other focus act
 
 ### Annotation editor (experimental)
 
-The editor opens in an independent native layer-shell overlay after an explicit screen capture, optionally with a frozen-frame region selection, or from a local PNG. The Blood state machine owns tool selection, grouped freehand strokes, undo/redo, and export. Use the toolbar to select pen, rectangle, arrow, opaque black redaction or text; click a palette color or cycle line width. For text, click the image, type, and press Enter. Save creates an original-resolution PNG in Pictures/Screenshots. Copy writes only a temporary image for wl-copy and removes it afterwards. Escape or Cancel closes the editor. Source capture uses a private temporary file. The running shell unlinks its frozen PNG before passing an anonymous file descriptor to the editor; stand-alone capture removes it immediately after loading. Opaque redaction is flattened into exported pixels; blur is not provided. Preview and exports share the same Cairo primitives. No screenshots are copied or saved automatically.
+The editor opens in an independent native layer-shell overlay after an explicit screen capture, optionally with a frozen-frame region selection, or from a local PNG. The Blood state machine owns tool selection, grouped freehand strokes, undo/redo, and export. Use the toolbar to select pen, rectangle, arrow, opaque black redaction or text; click a palette color or cycle line width. For text, click the image, type, and press Enter. Save creates an original-resolution PNG in the configured screenshot directory (default Pictures/Screenshots). Save As uses the chosen portal or native file dialog and refuses to overwrite an existing file; Copy writes only a temporary image for wl-copy and removes it afterwards. Escape or Cancel closes the editor. Source capture uses a private temporary file. The running shell unlinks its frozen PNG before passing an anonymous file descriptor to the editor; stand-alone capture removes it immediately after loading. Opaque redaction is flattened into exported pixels; blur is not provided. Preview and exports share the same Cairo primitives. The editor does not save or copy without an explicit export.
 
 Input frozen PNGs and overlay buffers have a bounded 256 MiB pixel-data limit. Each output uses its own logical-size selection overlay and scale; global selection maps directly to frozen source pixels, including signed coordinates across monitors. The editor supports pan/zoom without resampling the exported image. Actual pointer, focus, multi-monitor scale, clipboard and capture on a physical compositor require smoke testing. Synthetic fixture validation uses Python Pillow.
 
@@ -308,9 +301,9 @@ For legacy hyprland.conf: `layerrule = blur, ^sangui$` and `layerrule = ignoreal
 
 ### Desktop wallpaper and automatic palette
 
-Settings → Wallpaper includes **Pulse** (default selected preset) and **Pulse Angular**; place local JPEG/PNG/WebP files in `~/.config/sangui/wallpapers/` and reload to include them. Sangui searches for the built-in JPEGs under the executable's `assets/` directory, then XDG data directories under `sangui/wallpapers/`. When installing the binary separately, install `assets/pulse.jpg` and `assets/pulse-angular.jpg` to `~/.local/share/sangui/wallpapers/`.
+Settings → Appearance → Wallpaper includes **Pulse** (default selected preset) and **Pulse Angular**; place local JPEG/PNG/WebP files in `~/.config/sangui/wallpapers/` and reload to include them. Sangui searches for the built-in JPEGs under the executable's `assets/` directory, then XDG data directories under `sangui/wallpapers/`. When installing the binary separately, install `assets/pulse.jpg` and `assets/pulse-angular.jpg` to `~/.local/share/sangui/wallpapers/`.
 
-Preview the selected image, then enable **Manage desktop wallpaper** to start Sangui's noninteractive Wayland background layer. Management is off by default, so an existing wallpaper service is not changed. The current layer targets the compositor-selected output; per-output wallpaper and panel management is not yet implemented. Disable the toggle to remove Sangui's background surface.
+Preview the selected image, then enable **Manage desktop wallpaper** to start Sangui's noninteractive Wayland background layer. Management is off by default, so an existing wallpaper service is not changed. See [Displays](output-view.md) and [video wallpapers](video-wallpaper.md) for output selection and fallback behavior. Disable the toggle to remove Sangui’s background surfaces.
 
 Enable **Automatic wallpaper palette** to derive a neutral dark/light ramp and accent from downsampled wallpaper colors. Blood computes the dominant color and checks WCAG contrast for accent, normal and muted text. Samples are cached by file identity and modification time and refreshed only on selection/config reload. Grayscale uses a coral fallback; corrupt/missing images preserve the chosen fixed theme. Disable the toggle to restore that fixed theme.
 
@@ -340,7 +333,7 @@ Quick Run opens with a 60px input and expands its results within a fixed, transp
 
 ### Window hover previews
 
-Hover a task for 350 ms by default. Change the preview delay in Settings → Appearance or set `[taskbar] preview_delay=350` (100–1000 ms). Sangui requests a single window frame only if Hyprland advertises both [toplevel-export v2](https://github.com/hyprwm/hyprland-protocols/blob/main/protocols/hyprland-toplevel-export-v1.xml) and [full 64-bit toplevel mapping](https://github.com/hyprwm/hyprland-protocols/blob/main/protocols/hyprland-toplevel-mapping-v1.xml) with wlr-foreign-toplevel handles. The complete window address must match, not its truncated low bits. Capture uses a private, bounded shm buffer on a separate connection, with a 500 ms deadline. It does not record, save, send or continuously refresh screenshots. The scaled thumbnail is discarded on hover leave/click or target change. Unsupported protocol/format, timeout, or idle pinned launcher uses the clearly labeled title/icon tooltip instead. The preview popup has no keyboard focus or input region. Actual compositor capture and tooltip placement have not been live-tested in the development sandbox.
+Hover a task for 350 ms by default. Change the preview delay in Settings → Panel & Displays → Behavior or set `[taskbar] preview_delay=350` (100–1000 ms). Sangui requests a single window frame only if Hyprland advertises both [toplevel-export v2](https://github.com/hyprwm/hyprland-protocols/blob/main/protocols/hyprland-toplevel-export-v1.xml) and [full 64-bit toplevel mapping](https://github.com/hyprwm/hyprland-protocols/blob/main/protocols/hyprland-toplevel-mapping-v1.xml) with wlr-foreign-toplevel handles. The complete window address must match, not its truncated low bits. Capture uses a private, bounded shm buffer on a separate connection, with a 500 ms deadline. It does not record, save, send or continuously refresh screenshots. The scaled thumbnail is discarded on hover leave/click or target change. Unsupported protocol/format, timeout, or idle pinned launcher uses the clearly labeled title/icon tooltip instead. The preview popup has no keyboard focus or input region. Actual compositor capture and tooltip placement have not been live-tested in the development sandbox.
 
 
 The tray shows 18px icons in compact 26px panel slots. The chevron opens only hidden items in a fitted grid just above the button, without a reserved label footer. Both visible and hidden items have separate delayed tooltips sized to their measured label. Drag a visible icon to the chevron to hide it; drag a hidden icon onto the tray area of the panel to show it. In the hidden grid, arrow keys select, Enter activates and Space moves the selected item to the panel. Ordering and visibility persist by SNI identity. Cross-surface drag uses the Wayland implicit pointer grab and still needs live compositor verification.
@@ -372,7 +365,7 @@ gdbus call --session --dest SERVICE --object-path OBJECT --method org.freedeskto
 gdbus call --session --dest SERVICE --object-path OBJECT --method org.freedesktop.DBus.Properties.GetAll org.freedesktop.StatusNotifierItem
 ```
 
-A missing list entry means the application has not registered an SNI item, not that its icon was drawn incorrectly. See the [SNI specification](https://specifications.freedesktop.org/status-notifier-item/latest-single/) and [Electron Tray documentation](https://www.electronjs.org/docs/latest/api/tray). No live D-Bus/compositor test was possible in the cloud sandbox.
+A missing list entry means the application has not registered an SNI item, not that its icon was drawn incorrectly. See the [SNI specification](https://specifications.freedesktop.org/status-notifier-item/latest-single/) and [Electron Tray documentation](https://www.electronjs.org/docs/latest/api/tray). Live user-session D-Bus/compositor integration remains unverified.
 
 
 ## Optional secure lock screen
@@ -388,7 +381,7 @@ sangui-lock --test-auth
 sangui lock --check
 ```
 
-Only after a successful explicit auth probe, reviewing the separate [security and verification guidance](../lockscreen/README.md#secure-lock-experimental) and testing in a disposable session, invoke `sangui lock`. The optional Lock tab manages the shared `[lockscreen]` configuration and lets you enable a Start action after the prerequisite check. No default lock binding, no runtime PAM writes, no automatic lock or fallback overlay. The optional Arch package refuses an existing service; other distributions require administrator-reviewed policy. Actual PAM password authentication and a real compositor lock have not been verified.
+Only after a successful explicit auth probe, reviewing the separate [security and verification guidance](../lockscreen/README.md#secure-lock-experimental) and testing in a disposable session, invoke `sangui lock`. Settings → Security & Plugins → Lock screen manages the shared `[lockscreen]` configuration and lets you enable a Start action after the prerequisite check. No default lock binding, no runtime PAM writes, no automatic lock or fallback overlay. The optional Arch package refuses an existing service; other distributions require administrator-reviewed policy. Actual PAM password authentication and a real compositor lock have not been verified.
 
 ### Displays
 

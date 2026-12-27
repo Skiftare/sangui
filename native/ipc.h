@@ -4,6 +4,7 @@
 int ipc_open(void);
 int ipc_events(void);
 int ipc_layout_tick(void);
+int ipc_layout_refresh(void);
 int ipc_fd(void);
 void ipc_close(void);
 int ipc_count(void);

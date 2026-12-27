@@ -23,5 +23,11 @@ int main(void){
  a=json_tokener_parse("{\"id\":6,\"tiledLayout\":\"unknown\"}");read_wm_layout(a);assert(!*ipc_wm_layout());json_object_put(a);
  a=json_tokener_parse("[{\"address\":\"0x2a\",\"mapped\":true},{\"address\":\"0x2b\",\"mapped\":true}]");read_tasks(a,"0x2a");assert(mark_urgent("2b")&&ipc_task_urgent(1));assert(!mark_urgent("2a")&&!mark_urgent("bad!"));
  read_tasks(a,"0x2a");assert(ipc_task_urgent(1));read_tasks(a,"0x2b");assert(!ipc_task_urgent(1));json_object_put(a);
+ assert(hypr_refresh_flags("custom>>sangui-layout")==8);
+ assert(hypr_refresh_flags("custom>>sangui-layout-invalid")==0);
+ assert(hypr_refresh_flags("workspacev2>>4,4")==3);
+ assert(hypr_refresh_flags("activelayout>>keyboard,English (US)")==4);
+ assert(hypr_refresh_flags("configreloaded>>")==7);
+ assert(layout_poll_due(3000,0,false)&&!layout_poll_due(2999,0,false)&&!layout_poll_due(6000,0,true));
  puts("PASS: Niri events and Hyprland workspace/task snapshot parser");
 }

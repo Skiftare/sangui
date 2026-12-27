@@ -1175,6 +1175,7 @@ int32_t sangui_shm_menu_event(uint64_t h,int32_t event){
 
 int32_t sangui_shm_ipc_open(void){return ipc_open();}
 void sangui_shm_ipc_close(void){ipc_close();}
+int32_t sangui_shm_layout_refresh(void){return ipc_layout_refresh();}
 int32_t sangui_shm_workspace_count(void){return ipc_count();}
 int32_t sangui_shm_workspace_focus(int32_t i){return ipc_focus(i);}
 void sangui_shm_workspace(uint64_t h,int32_t i,int32_t x,int32_t y,int32_t width,int32_t height){
@@ -1253,6 +1254,15 @@ void sangui_shm_cfg_reload(void){icons_clear();cfg_load();taskbar_invalidate();c
 uint32_t sangui_shm_color(int32_t role){return cfg_color(role);}
 void sangui_shm_background(uint64_t h){struct host*s=host(h);image_background(s->cr,cfg_background(),s->width,s->height);}
 
+static int language_width(void){
+ static char measured[128];static int width;
+ const char*name=ipc_layout();
+ if(!width||strcmp(name,measured)){
+   cairo_surface_t*image=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,1,1);cairo_t*cr=cairo_create(image);
+   width=CLAMP((int)ceil(ui_width(cr,name,12,0))+12,44,240);
+   cairo_destroy(cr);cairo_surface_destroy(image);snprintf(measured,sizeof measured,"%s",name);
+ }return width;
+}
 static int mod_width(int id){
  switch(id){
  case M_WORKSPACES:return ipc_count()?6+36*ipc_count():36;
@@ -1261,7 +1271,7 @@ static int mod_width(int id){
  case M_TASKS:{int n=taskbar_count();return n>0?n*(cfg_labels()?156:40)+(n-1)*cfg_gap():0;}
  case M_SPACER:return 16;
  case M_WM_LAYOUT:return 40;
- case M_LANGUAGE:return cfg_lang_mode()==0?142:44;
+ case M_LANGUAGE:return cfg_lang_mode()==0?language_width():44;
  case M_CLOCK:return 68;
  case M_SETTINGS:return 44;
  case M_TRAY:return tray_count()+tray_group_count(1)?(tray_count()+1)*TRAY_SLOT:0;
@@ -1595,7 +1605,7 @@ void sangui_shm_settings(uint64_t h){
    ui_fill(s->cr,20,538+delta,280,32,8,card);ui_center(s->cr,"Export Hyprland theme now",20,538+delta,280,32,12,1,fg);
    ui_text(s->cr,export_status>0?"Exported to sangui/generated/":export_status<0?"Theme export failed":"Generated files are separate from your compositor config.",20,s->height-55,22,11,0,muted);
  }
- footer(s,"Tab View  ·  Enter Select  ·  ↑ ↓ Move  ·  Esc close");
+ footer(s,"Tab View  ·  Enter Select  ·  Arrows: move  ·  Esc close");
  s->width=actual_width;s->px=original_x;cairo_restore(s->cr);
  if(s->toplevel||actual_width>=780){ui_fill(s->cr,actual_width-44,8,36,36,8,hover(s,actual_width-44,8,36,36)?cfg_color(C_HOVER):cfg_color(C_CARD));ui_center(s->cr,"×",actual_width-44,8,36,36,22,0,fg);}
 }

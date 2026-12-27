@@ -18,7 +18,7 @@ static struct ws { long long id; char label[32]; bool active; } workspaces[MAX_W
 static int count, kind, eventfd=-1;
 static char title[256], wm_layout[32]="";
 static struct task {char address[40],title[256],class_name[128],initial_class[128];bool active,urgent;} tasks[64];
-static int nt;static unsigned task_revision;static uint64_t layout_checked;
+static int nt;static unsigned task_revision;static uint64_t layout_checked;static bool layout_event_seen;
 static bool address_ok(const char*a){if(!a||strncmp(a,"0x",2)||!a[2]||strlen(a)>35)return false;for(a+=2;*a;a++)if(!strchr("0123456789abcdefABCDEF",*a))return false;return true;}
 static struct {long long id; char title[256];} windows[128];
 static int nw;static long long focused;
@@ -86,7 +86,25 @@ static bool mark_urgent(const char*wire){
    if(!strcasecmp(a,b)&&!tasks[i].active&&!tasks[i].urgent){tasks[i].urgent=true;task_revision++;return true;}
  }return false;
 }
-static void hypr_refresh(unsigned flags){
+static unsigned hypr_refresh_flags(const char*line){
+ const char*sep=strstr(line,">>");if(!sep)return 0;size_t n=sep-line;
+ if(!strcmp(line,"custom>>sangui-layout"))return 8;
+ const char*workspace_events[]={"activespecial","activespecialv2","workspace","workspacev2","focusedmon","focusedmonv2","createworkspace","createworkspacev2","destroyworkspace","destroyworkspacev2","moveworkspace","moveworkspacev2","renameworkspace"};
+ const char*task_events[]={"activewindow","activewindowv2","openwindow","closewindow","movewindow","movewindowv2","windowtitle","windowtitlev2"};
+ if(n==12&&!memcmp(line,"activelayout",n))return 4;
+ if(n==14&&!memcmp(line,"configreloaded",n))return 7;
+ for(size_t i=0;i<sizeof(workspace_events)/sizeof(*workspace_events);i++)if(strlen(workspace_events[i])==n&&!memcmp(line,workspace_events[i],n))return 3;
+ for(size_t i=0;i<sizeof(task_events)/sizeof(*task_events);i++)if(strlen(task_events[i])==n&&!memcmp(line,task_events[i],n))return 1;
+ return 0;
+}
+static bool layout_poll_due(uint64_t now,uint64_t last,bool hook){return !hook&&now-last>=3000;}
+static int refresh_layout(bool hook){
+ layout_checked=monotonic_ms();
+ struct json_object*a=request(hyprpath,"j/activeworkspace",false);if(!a)return 0;
+ bool changed=read_wm_layout(a);json_object_put(a);if(hook)layout_event_seen=true;return changed;
+}
+static bool hypr_refresh(unsigned flags){
+    bool changed=(flags&7)!=0;
     if(flags&1){
     struct json_object*win=request(hyprpath,"j/activewindow",false);
     snprintf(title,sizeof title,"%s",str(win,"title"));
@@ -95,8 +113,9 @@ static void hypr_refresh(unsigned flags){
     if(flags&2){struct json_object*a=request(hyprpath,"j/activeworkspace",false);
     struct json_object*w=request(hyprpath,"j/workspaces",false);
     if(w)read_ws(w,num(a,"id"),false);
-    if(a)read_wm_layout(a);
+    if(a){changed|=read_wm_layout(a);if(flags&8)layout_event_seen=true;}
     if(a)json_object_put(a);if(w)json_object_put(w);}
+    else if(flags&8)changed|=refresh_layout(true);
     if(flags&4){struct json_object*d=request(hyprpath,"j/devices",false);
     struct json_object*k=field(d,"keyboards");
     if(k && json_object_is_type(k,json_type_array)){
@@ -105,6 +124,7 @@ static void hypr_refresh(unsigned flags){
           if(yes(v,"main")||i==0){const char*l=str(v,"active_keymap");if(l&&*l)snprintf(layout,sizeof layout,"%s",l);if(yes(v,"main"))break;}
         }
     }if(d)json_object_put(d);}
+    return changed;
 }
 static struct json_object *layouts;
 static void niri_layout(long long idx){
@@ -163,23 +183,19 @@ int ipc_events(void){
         while((end=memchr(start,'\n',used-(size_t)(start-eventbuf)))){
           *end=0;if(kind==1){changed |= niri_event(start);}
           else if(!strncmp(start,"urgent>>",8)&&nu<64){snprintf(urgent[nu++],40,"%s",start+8);}
-          else if(!strncmp(start,"activelayout",12)){refresh|=4;}
-          else if(!strncmp(start,"configreloaded",14)){refresh|=7;}
-          else if(!strncmp(start,"activespecial",13)||!strncmp(start,"workspace",9)||!strncmp(start,"focusedmon",10)||!strncmp(start,"createworkspace",15)||!strncmp(start,"destroyworkspace",16)||!strncmp(start,"moveworkspace",13)||!strncmp(start,"renameworkspace",15))refresh|=3;
-          else if(!strncmp(start,"activewindow",12)||!strncmp(start,"openwindow",10)||!strncmp(start,"closewindow",11)||!strncmp(start,"movewindow",10)||!strncmp(start,"windowtitle",11))refresh|=1;
+          else {unsigned f=hypr_refresh_flags(start);if(f==7){layout_event_seen=false;refresh&=~8u;}refresh|=f;}
           start=end+1;
         }
         size_t remain=used-(size_t)(start-eventbuf);memmove(eventbuf,start,remain);used=remain;
     }
-    if(refresh){hypr_refresh(refresh);changed=true;}for(int i=0;i<nu;i++)changed|=mark_urgent(urgent[i]);return changed;
+    if(refresh)changed|=hypr_refresh(refresh);for(int i=0;i<nu;i++)changed|=mark_urgent(urgent[i]);return changed;
 }
-void ipc_close(void){if(eventfd>=0)close(eventfd);eventfd=-1;count=0;used=0;nw=0;focused=0;nt=0;task_revision++;wm_layout[0]=0;title[0]=0;strcpy(layout,"—");if(layouts)json_object_put(layouts);layouts=NULL;}
+void ipc_close(void){if(eventfd>=0)close(eventfd);eventfd=-1;count=0;used=0;nw=0;focused=0;nt=0;task_revision++;wm_layout[0]=0;layout_checked=0;layout_event_seen=false;title[0]=0;strcpy(layout,"—");if(layouts)json_object_put(layouts);layouts=NULL;}
 int ipc_layout_tick(void){
-    if(kind!=2||eventfd<0||monotonic_ms()-layout_checked<3000)return 0;
-    layout_checked=monotonic_ms();
-    struct json_object*a=request(hyprpath,"j/activeworkspace",false);if(!a)return 0;
-    int changed=read_wm_layout(a);json_object_put(a);return changed;
+    if(kind!=2||eventfd<0||!layout_poll_due(monotonic_ms(),layout_checked,layout_event_seen))return 0;
+    return refresh_layout(false);
 }
+int ipc_layout_refresh(void){return kind==2&&eventfd>=0?refresh_layout(false):0;}
 int ipc_count(void){return count;}
 int ipc_active(int i){return i>=0&&i<count&&workspaces[i].active;}
 const char*ipc_label(int i){return i>=0&&i<count?workspaces[i].label:"";}

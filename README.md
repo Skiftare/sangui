@@ -49,6 +49,7 @@ sangui runner     # app/command runner
 sangui settings   # panel designer, also available in Start
 sangui tray       # compact hidden SNI icons
 sangui reload     # read local config again
+sangui layout-refresh # query the current Hyprland workspace layout now
 sangui stop       # stop shell; no Quit widget
 ```
 
@@ -73,6 +74,16 @@ bind = SUPER SHIFT, SPACE, exec, sangui settings
 ```
 
 Use the absolute binary path if it isn't installed in PATH. The release bind is documented to avoid triggering on another Super combination; verify this with your compositor/version and existing binds. Sangui attempts current Lua focus dispatch then legacy focus dispatch, using only validated numeric workspace IDs and hexadecimal window addresses. No config edits are performed automatically. Hyprland currently offers no documented per-focus-dispatch no-warp flag. To disable pointer warps globally yourself, consult the official `cursor.no_warps` option (legacy `cursor:no_warps`); Sangui never changes it.
+
+The tiling/scrolling indicator reads the active workspace's actual layout. Workspace and config events refresh it immediately; Hyprland's socket2 does not currently announce an in-place layout rule change. Without a bridge, Sangui checks infrequently (every three seconds) for compatibility. To remove that delay and stop the periodic check, optionally add this [documented Lua event](https://wiki.hypr.land/configuring/core/advanced-configuration/events/) to your Hyprland configuration:
+
+```lua
+hl.on("config.props_refreshed", function()
+    hl.dispatch(hl.dsp.event("sangui-layout"))
+end)
+```
+
+For older/custom layout switch scripts, invoke `sangui layout-refresh` after the change has taken effect. Sangui does not write these bindings or change compositor settings.
 
 ## Configuration
 

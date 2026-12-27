@@ -132,6 +132,7 @@ priv extern service ShmHost {
     fn query(h: u64, q: [u8]) = "sangui_shm_query"
     fn ipc_open() -> i32 = "sangui_shm_ipc_open"
     fn ipc_close() = "sangui_shm_ipc_close"
+    fn layout_refresh()->i32 = "sangui_shm_layout_refresh"
     fn workspace_count() -> i32 = "sangui_shm_workspace_count"
     fn workspace_focus(i: i32) -> i32 = "sangui_shm_workspace_focus"
     fn workspace(h: u64, i: i32, x: i32, y: i32, w: i32, height: i32) = "sangui_shm_workspace"
@@ -481,7 +482,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost }
         if draw_menu(preview, 5) != 1 || ShmHost.save(preview, std.bytes.of_str(args[1])) != 0 { return 2u8 }
         return 0u8
     }
-    if args.len() == 1 && (args[0] == "toggle" || args[0] == "runner" || args[0] == "stop" || args[0] == "reload" || args[0] == "settings" || args[0] == "tray") {
+    if args.len() == 1 && (args[0] == "toggle" || args[0] == "runner" || args[0] == "stop" || args[0] == "reload" || args[0] == "settings" || args[0] == "tray" || args[0] == "layout-refresh") {
         if ShmHost.ctl_send(std.bytes.of_str(args[0])) != 0 {
             std.sys.Stdio.eprintln("sangui: no reachable shell instance in this Wayland session")
             return 2u8
@@ -554,6 +555,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost }
         if (event & 1) != 0 { break }
         let control = ShmHost.ctl_next()
         if control == 5 { break }
+        if control == 7 && ShmHost.layout_refresh()!=0 {dirty=true}
         if control == 4 { ShmHost.cfg_reload(); refresh_palette(); let _export=export_hyprland(false); dirty = true; menu_dirty = true; settings_dirty = true }
         let action = if (event & 4) != 0 { ShmHost.panel_click(h) } else { 0 }
         if (event & 2) != 0 && mode == 6 && menu != 0u64 { menu_dirty=true }

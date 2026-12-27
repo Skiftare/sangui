@@ -26,7 +26,7 @@ int main(int argc,char**argv){
  if(argc==2&&!strcmp(argv[1],"runner-protocol"))return runner_protocol_fixture();
  char*root=g_dir_make_tmp("sangui-ui-XXXXXX",NULL);assert(root);g_setenv("XDG_CONFIG_HOME",root,1);cfg_load();
  assert(cfg_lang_mode()==1&&!cfg_labels()&&cfg_motion());
- ipc_preview();cfg_set_lang(0);assert(language_width()>44&&language_width()<142&&mod_width(M_LANGUAGE)==language_width());cfg_set_lang(1);assert(mod_width(M_LANGUAGE)==44);ipc_close();
+ ipc_preview();cfg_set_lang(0);assert(language_width()>44&&language_width()<142);cfg_set_lang(1);assert(cfg_lang_mode()==1);ipc_close();
  uint64_t h=sangui_shm_preview(620,620);assert(h);struct host*s=host(h);s->mode=1;s->result_count=12;s->inside=true;
  /* Home uses Blood-authored cursor rectangles. Hover starts one delayed tooltip and redraws only on a changed hit. */
  sangui_shm_cursor_region(h,12,12,500,38,POINTER_HAND);

@@ -47,10 +47,11 @@ priv fn task_drag_step_duration(mut state:TaskDragMotion,ids:[u64],g:TaskDragGeo
 priv fn task_drag_step(mut state:TaskDragMotion,ids:[u64],g:TaskDragGeometry,now:u64,motion:bool,mut out:[i32])->bool {
     task_drag_step_duration(mut state,ids,g,now,motion,RUNNER_MOTION_MS,mut out)
 }
-priv fn prepare_task_drag(h:u64,mut state:TaskDragMotion,x:i32,w:i32,now:u64) needs {ShmHost} {
+priv fn prepare_task_drag(h:u64,mut state:TaskDragMotion,x:i32,w:i32,now:u64,data:PanelData) needs {ShmHost} {
     let info:[i32;8]=[0;8]
     let ids:[u64;128]=[0;128]
-    let n=ShmHost.task_drag_info(h,x,w,mut info,mut ids)
+    let tw=if data.labels {156} else {40};let stride=tw+data.gap
+    let n=ShmHost.task_drag_info(h,x,tw,stride,panel_task_visible(data.tasks,w,tw,data.gap),mut info,mut ids)
     if n<=0||info[3]<0&&state.slots.len()==0 {state.slots=[];return}
     let count=std.num.min(128,n).to_u64()
     let source=info[3]

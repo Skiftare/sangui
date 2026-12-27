@@ -1,0 +1,185 @@
+namespace sangui
+
+priv fn panel_string(kind:i32,row:i32)->str needs {ShmHost} {
+    let b:[u8;256]=[0;256]
+    let n=ShmHost.panel_string(kind,row,mut b)
+    if n<=0||n>256 {return ""}
+    std.text.from_utf8_lossy(b[0..n.to_u64()])
+}
+priv fn panel_hot(h:u64,x:i32,y:i32,w:i32,ht:i32)->bool needs {ShmHost} {ShmHost.home_hover(h,x,y,w,ht)!=0}
+priv fn panel_center(h:u64,t:str,r:Rect,size:i32,bold:i32,color:u32) needs {ShmHost} {ShmHost.paint_center(h,std.bytes.of_str(t),r.x,r.y,r.w,r.h,size,bold,color)}
+priv fn panel_text(h:u64,t:str,x:i32,y:i32,ht:i32,size:i32,bold:i32,color:u32) needs {ShmHost} {ShmHost.text(h,std.bytes.of_str(t),x,y,ht,size,bold,color)}
+priv fn panel_mix(a:u32,b:u32,t:f64)->u32 {
+    rgb_channels((red(a).to_f64()*(1.0-t)+red(b).to_f64()*t).to_i32(),(green(a).to_f64()*(1.0-t)+green(b).to_f64()*t).to_i32(),(blue(a).to_f64()*(1.0-t)+blue(b).to_f64()*t).to_i32())
+}
+priv fn panel_focus_color(h:u64,card:u32)->u32 needs {ShmHost} {ShmHost.panel_hover_color(h,card,ShmHost.color(7))}
+
+priv fn panel_paint_task(h:u64,a:i32,x:i32,tw:i32,labels:bool,hot:bool,height:i32) needs {ShmHost} {
+    let flags=ShmHost.panel_task_state(a);let windows=flags&255;let active=(flags&256)!=0
+    let fg=ShmHost.color(4);let card=ShmHost.color(2);let muted=ShmHost.color(5)
+    let tile=height-8;let tx=if labels {x+2} else {x+(tw-tile)/2};let tile_w=if labels {tw-4} else {tile}
+    if active||hot {ShmHost.paint_round(h,tx,4,tile_w,tile,18,if active {panel_mix(ShmHost.color(1),fg,0.08)} else {panel_focus_color(h,card)})}
+    if windows>0 {ShmHost.paint_round(h,x+(tw-12)/2,height-3,12,2,2,if active {fg} else {muted})}
+    ShmHost.panel_task_icon(h,a,if labels {x+8} else {x+(tw-24)/2},(height-24)/2)
+    if (flags&512)!=0 {
+        ShmHost.paint_round(h,tx+tile_w-9,3,9,9,9,ShmHost.color(1))
+        ShmHost.paint_round(h,tx+tile_w-7,5,5,5,5,0xe7655du32)
+    }
+    if windows>1 {
+        ShmHost.paint_round(h,x+tw-15,2,14,13,10,ShmHost.color(1))
+        panel_center(h,"${windows}",Rect{x:x+tw-15,y:2,w:14,h:13},10,1,fg)
+    }
+    if labels&&tw>=70 {
+        ShmHost.editor_clip(h,x+40,0,tw-44,height)
+        panel_text(h,panel_string(3,a),x+40,0,height,13,0,fg)
+        ShmHost.editor_restore(h)
+    }
+}
+priv fn panel_paint_tasks(h:u64,x:i32,w:i32,height:i32,d:PanelData) needs {ShmHost} {
+    let tw=if d.labels {156} else {40};let stride=tw+d.gap
+    let visible=panel_task_visible(d.tasks,w,tw,d.gap)
+    let info:[i32;3]=[0;3];let positions:[i32;128]=[0;128]
+    let visual=ShmHost.panel_task_visual(h,visible,mut info,mut positions)!=0
+    let source=info[0];let target=info[1]
+    let ghost=source>=0&&source<visible&&target>=0&&target<visible
+    let a=0i32
+    while a<visible {
+        let base=x+a*stride;let xx=if visual {positions[a.to_u64()]} else {base}
+        ShmHost.panel_task_hit(h,a,base,tw)
+        if !ghost||a!=source {panel_paint_task(h,a,xx,tw,d.labels,!ghost&&panel_hot(h,base,0,tw,height),height)}
+        a=a+1
+    }
+    if ghost {
+        let slot=x+target*stride;let xx=positions[source.to_u64()];let tile=height-8
+        ShmHost.paint_outline(h,slot+(tw-tile)/2,4,tile,tile,16,13,ShmHost.color(5))
+        ShmHost.editor_clip(h,slot,0,tw,height);ShmHost.paint_group(h,-1)
+        panel_paint_task(h,source,slot,tw,d.labels,false,height)
+        ShmHost.paint_group(h,14);ShmHost.editor_restore(h)
+        ShmHost.editor_clip(h,xx,0,tw,height);ShmHost.paint_group(h,-1)
+        ShmHost.paint_translate(h,0,info[2])
+        ShmHost.paint_round(h,xx+2,2,tw-4,height-4,18,ShmHost.color(2))
+        ShmHost.paint_outline(h,xx+2,2,tw-4,height-4,18,10,ShmHost.color(6))
+        panel_paint_task(h,source,xx,tw,d.labels,false,height)
+        ShmHost.paint_group(h,93);ShmHost.editor_restore(h)
+    }
+    if visible<d.tasks&&w>=tw {panel_center(h,"+${d.tasks-visible}",Rect{x:x+visible*stride,y:0,w:tw,h:height},12,1,ShmHost.color(5))}
+}
+priv fn panel_ascii_alpha(b:u8)->bool {(b>=65&&b<=90)||(b>=97&&b<=122)}
+priv fn panel_ascii_upper(b:u8)->u8 {if b>=97&&b<=122 {b-32} else {b}}
+priv fn panel_language_short(layout:str)->(str,str) {
+    if layout.starts_with("English") {("EN",if layout.contains("US") {"US"} else if layout.contains("UK") {"GB"} else {""})}
+    else if layout.starts_with("Russian") {("RU","RU")}
+    else if layout.starts_with("German") {("DE","DE")}
+    else if layout.starts_with("French") {("FR","FR")}
+    else if layout.starts_with("Spanish") {("ES","")}
+    else if layout.starts_with("Ukrainian") {("UK","UA")}
+    else if layout.len()>=2&&panel_ascii_alpha(layout.byte(0))&&panel_ascii_alpha(layout.byte(1)) {
+        let b:[u8;2]=[panel_ascii_upper(layout.byte(0)),panel_ascii_upper(layout.byte(1))]
+        (std.text.from_utf8_lossy(b),"")
+    } else {("—","")}
+}
+priv fn panel_paint_language(h:u64,x:i32,w:i32,height:i32,option:i32,fg:u32) needs {ShmHost} {
+    let layout=panel_string(2,0)
+    if option==0 {panel_text(h,layout,x+6,0,height,12,0,fg);return}
+    let (shortname,flag)=panel_language_short(layout)
+    if option!=2||flag=="" {panel_center(h,shortname,Rect{x:x,y:0,w:w,h:height},13,1,fg);return}
+    let xx=x+10;let yy=10
+    if flag=="RU"||flag=="DE" {
+        ShmHost.rect(h,xx,yy,27,6,if flag=="RU" {0xffffff} else {0x111111})
+        ShmHost.rect(h,xx,yy+6,27,6,if flag=="RU" {0x2858a3} else {0xc63438})
+        ShmHost.rect(h,xx,yy+12,27,6,if flag=="RU" {0xbe3441} else {0xefc34e})
+    } else if flag=="UA" {
+        ShmHost.rect(h,xx,yy,27,9,0x366ac1);ShmHost.rect(h,xx,yy+9,27,9,0xefce49)
+    } else if flag=="FR" {
+        ShmHost.rect(h,xx,yy,9,18,0x3455a1);ShmHost.rect(h,xx+9,yy,9,18,0xffffff);ShmHost.rect(h,xx+18,yy,9,18,0xb63343)
+    } else if flag=="US" {
+        let j=0i32;while j<13 {let y0=yy+j*18/13;let y1=yy+(j+1)*18/13;ShmHost.rect(h,xx,y0,27,y1-y0,if j%2!=0 {0xffffff} else {0xb63343});j=j+1}
+        ShmHost.rect(h,xx,yy,12,10,0x354871)
+        let a=0i32;while a<3 {let b=0i32;while b<4 {ShmHost.rect(h,xx+2+b*3,yy+1+a*3,1,1,0xffffff);b=b+1};a=a+1}
+    } else if flag=="GB" {
+        ShmHost.rect(h,xx,yy,27,18,0x344c89);ShmHost.panel_glyph(h,6,xx,yy,0,0xffffff)
+        ShmHost.rect(h,xx+10,yy,7,18,0xffffff);ShmHost.rect(h,xx,yy+6,27,6,0xffffff)
+        ShmHost.rect(h,xx+12,yy,3,18,0xb63343);ShmHost.rect(h,xx,yy+8,27,2,0xb63343)
+    } else {panel_text(h,flag,x+12,0,height,13,1,fg)}
+}
+priv fn panel_paint_tray(h:u64,x:i32,w:i32,height:i32,d:PanelData,fg:u32,accent:u32,card:u32) needs {ShmHost} {
+    let state:[i32;5]=[0;5];ShmHost.panel_tray_state(h,mut state)
+    let n=d.tray_visible;let source=state[0];let target=state[1];let slot=if target>=0&&target<n {target} else {source}
+    let a=0i32
+    while a<n&&(a+1)*26<=w {
+        let base=x+a*26;let goal=x+task_drag_slot(a,source,slot)*26
+        let xx=ShmHost.panel_tray_position(h,a,base,goal,if source>=0 {1} else {0})
+        if source<0&&panel_hot(h,base,7,26,26) {ShmHost.paint_round(h,xx,7,26,26,12,card)}
+        if a==source {ShmHost.paint_group(h,-1);ShmHost.panel_tray_icon(h,a,xx+4,(height-18)/2,18);ShmHost.paint_group(h,22)}
+        else {ShmHost.panel_tray_icon(h,a,xx+4,(height-18)/2,18)}
+        a=a+1
+    }
+    if source>=0&&slot>=0&&slot<n {ShmHost.paint_outline(h,x+slot*26+1,7,24,26,12,12,ShmHost.color(5))}
+    let xx=x+n*26
+    if xx+26<=x+w {
+        if panel_hot(h,xx,0,26,height)||target==n {ShmHost.paint_round(h,xx,7,26,26,12,if target==n {ShmHost.color(8)} else {card})}
+        if target==n {ShmHost.paint_outline(h,xx,7,26,26,12,12,accent)}
+        if ShmHost.semantic_icon(h,std.bytes.of_str("chevron-up"),xx+5,(height-16)/2,16,fg)==0 {ShmHost.panel_glyph(h,5,xx+8,height/2-3,0,fg)}
+    }
+    if source>=0&&state[2]!=0 {ShmHost.paint_round(h,state[3]-12,state[4]-12,24,24,12,card);ShmHost.panel_tray_icon(h,source,state[3]-9,state[4]-9,18)}
+}
+priv fn panel_paint_module(h:u64,s:PanelSpec,x:i32,w:i32,d:PanelData) needs {ShmHost} {
+    if ShmHost.module_begin(h,s.index,x,w)==0 {return}
+    let height=ShmHost.height(h);let fg=ShmHost.color(4);let accent=ShmHost.color(3);let card=ShmHost.color(2);let muted=ShmHost.color(5)
+    let hot=panel_hot(h,x,0,w,height)
+    let id=s.kind
+    if id==1 {
+        if d.workspaces==0 {panel_center(h,"—",Rect{x:x,y:0,w:w,h:height},13,0,muted)}
+        let a=0i32;while a<d.workspaces&&a*36+34<=w {
+            let xx=x+4+a*36;let active=ShmHost.panel_workspace_active(a)!=0
+            ShmHost.paint_round(h,xx,4,32,height-8,20,if active {accent} else if panel_hot(h,xx,4,32,height-8) {panel_focus_color(h,card)} else {card})
+            panel_center(h,panel_string(0,a),Rect{x:xx,y:4,w:32,h:height-8},14,1,if active {ShmHost.color(9)} else {fg});a=a+1
+        }
+    } else if id==2||id==11 {
+        let tile=height-8;let tx=if d.labels {x+4} else {x+(w-tile)/2};let tw=if d.labels {w-8} else {tile}
+        if id==2||hot {ShmHost.paint_round(h,tx,4,tw,tile,18,if hot {panel_focus_color(h,card)} else {card})}
+        if id==2 {ShmHost.panel_glyph(h,1,if d.labels {x+12} else {x+(w-24)/2},(height-24)/2,24,accent);if d.labels {panel_text(h,"Start",x+44,0,height,14,1,fg)}}
+        else {ShmHost.panel_glyph(h,2,if d.labels {x+12} else {x+(w-18)/2},(height-18)/2,18,fg);if d.labels {panel_text(h,"Run",x+40,0,height,14,1,fg)}}
+    } else if id==12 {
+        if hot {ShmHost.paint_round(h,x+(w-height+8)/2,4,height-8,height-8,16,ShmHost.color(7))}
+        ShmHost.panel_glyph(h,3,x+(w-18)/2,(height-18)/2,18,fg)
+    } else if id==13 {
+        if hot {ShmHost.paint_round(h,x+4,4,w-8,height-8,16,ShmHost.color(7))}
+        let xx=if d.labels {x+12} else {x+(w-16)/2};let yy=(height-18)/2
+        if ShmHost.semantic_icon(h,std.bytes.of_str("clipboard"),xx,yy,18,fg)==0 {ShmHost.paint_outline(h,xx,yy+3,16,15,4,15,fg);ShmHost.paint_round(h,xx+4,yy,8,5,4,muted)}
+        if d.labels {panel_text(h,"Clipboard",x+36,0,height,13,1,fg)}
+    } else if id==3 {panel_paint_tasks(h,x,w,height,d)}
+    else if id==4 {
+        let layout=panel_string(1,0)
+        if layout=="scrolling" {let j=0i32;while j<3 {ShmHost.rect(h,x+8+j*9,8,7,20,if j==1 {accent} else {ShmHost.color(6)});j=j+1}}
+        else if layout=="dwindle"||layout=="master"||layout=="tile"||layout=="tiled" {ShmHost.rect(h,x+8,8,12,20,accent);ShmHost.rect(h,x+22,8,10,9,fg);ShmHost.rect(h,x+22,19,10,9,fg)}
+        else if layout=="monocle" {ShmHost.paint_outline(h,x+8,8,24,20,6,18,accent)}
+        else {panel_text(h,"—",x+12,0,height,14,0,muted)}
+    } else if id==5 {panel_paint_language(h,x,w,height,s.option,fg)}
+    else if id==7 {
+        if hot {ShmHost.paint_round(h,x+4,4,w-8,height-8,20,ShmHost.color(7))}
+        ShmHost.panel_glyph(h,4,x+13,(height-18)/2,18,fg)
+    } else if id==6&&w>=72 {
+        let bx=if ShmHost.notice_bell_left()!=0 {x+4} else {x+w-32};let cy=(height-18)/2
+        let status=ShmHost.panel_notice_state();let dnd=(status&2)!=0;let enabled=(status&1)!=0
+        let col=if enabled&&!dnd {fg} else {muted}
+        if panel_hot(h,bx-2,0,34,height) {ShmHost.paint_round(h,bx-2,4,34,height-8,16,card)}
+        if ShmHost.semantic_icon(h,std.bytes.of_str(if dnd {"notifications-muted"} else {"notifications"}),bx+3,cy,18,col)==0 {
+            ShmHost.paint_round(h,bx+10,cy,4,3,2,col);ShmHost.paint_round(h,bx+7,cy+3,10,3,2,col)
+            ShmHost.paint_round(h,bx+6,cy+6,3,7,2,col);ShmHost.paint_round(h,bx+15,cy+6,3,7,2,col)
+            ShmHost.paint_round(h,bx+4,cy+13,16,2,2,col);ShmHost.paint_round(h,bx+10,cy+16,4,2,2,col)
+        }
+        if enabled&&(status&4)!=0 {ShmHost.paint_round(h,bx+20,cy,6,6,6,accent)}
+        ShmHost.cursor_region(h,bx-2,0,34,height,CURSOR_HAND)
+    } else if id==8 {panel_paint_tray(h,x,w,height,d,fg,accent,card)}
+    else if id>=100 {panel_text(h,panel_string(4,id),x+6,0,height,12,0,fg)}
+    ShmHost.editor_restore(h)
+}
+
+test "language model preserves native short labels and explicit country variants" {
+    assert panel_language_short("English (US)")==("EN","US")
+    assert panel_language_short("English (UK)")==("EN","GB")
+    assert panel_language_short("Russian")==("RU","RU")
+    assert panel_language_short("Arabic")==("AR","")
+    assert panel_language_short("—")==("—","")
+}

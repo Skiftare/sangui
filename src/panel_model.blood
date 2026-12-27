@@ -1,0 +1,77 @@
+namespace sangui
+
+@derive(Copy)
+priv struct PanelData {labels:bool,workspaces:i32,tasks:i32,gap:i32,tray_visible:i32,tray_hidden:i32}
+@derive(Copy)
+priv struct PanelSpec {index:i32,kind:i32,zone:i32,natural:i32,width:i32,min_width:i32,gap:i32,align:i32,option:i32}
+
+priv fn panel_natural_width(kind:i32,option:i32,d:PanelData,language_width:i32)->i32 {
+    if kind==1 {if d.workspaces>0 {6+36*d.workspaces} else {36}}
+    else if kind==2 {if d.labels {96} else {40}}
+    else if kind==3 {if d.tasks>0 {d.tasks*(if d.labels {156} else {40})+(d.tasks-1)*d.gap} else {0}}
+    else if kind==4||kind==12 {40}
+    else if kind==5 {if option==0 {language_width} else {44}}
+    else if kind==6 {(if option==1||option==3 {94} else if option==0 {58} else {72})+36}
+    else if kind==7 {44}
+    else if kind==8 {if d.tray_visible+d.tray_hidden>0 {(d.tray_visible+1)*26} else {0}}
+    else if kind==9 {16}
+    else if kind==11 {if d.labels {90} else {40}}
+    else if kind==13 {if d.labels {112} else {40}}
+    else if kind>=14&&kind<=17 {72}
+    else if kind==18 {116}
+    else if kind==19 {132}
+    else if kind==31 {214}
+    else if kind>=100 {96}
+    else {0}
+}
+priv fn panel_width(natural:i32,requested:i32,min_width:i32)->i32 {
+    if natural<=0 {0} else {std.num.max(if requested>0 {requested} else {natural},min_width)}
+}
+priv fn panel_data()->PanelData needs {ShmHost} {
+    let v:[i32;6]=[0;6]
+    ShmHost.panel_inputs(mut v)
+    PanelData{labels:v[0]!=0,workspaces:v[1],tasks:v[2],gap:v[3],tray_visible:v[4],tray_hidden:v[5]}
+}
+priv fn panel_specs(d:PanelData)->Vec<PanelSpec> needs {ShmHost} {
+    let a:Vec<PanelSpec>=[]
+    let measured=0i32
+    let count=ShmHost.modules()
+    let i=0i32
+    while i<count {
+        let kind=ShmHost.module_kind(i);let option=ShmHost.module_option(i)
+        if kind==5&&option==0&&measured==0 {measured=ShmHost.language_width()}
+        let natural=panel_natural_width(kind,option,d,measured)
+        let min_width=ShmHost.module_min_width(i)
+        a.push(PanelSpec{index:i,kind:kind,zone:ShmHost.module_zone(i),natural:natural,width:panel_width(natural,ShmHost.module_requested(i),min_width),min_width:min_width,gap:ShmHost.module_gap(i),align:ShmHost.module_align(i),option:option})
+        i=i+1
+    }
+    a
+}
+
+test "panel native widths are explicit and repeatable" {
+    let d=PanelData{labels:false,workspaces:0,tasks:0,gap:4,tray_visible:0,tray_hidden:0}
+    assert panel_natural_width(1,0,d,90)==36
+    assert panel_natural_width(3,0,d,90)==0&&panel_natural_width(8,0,d,90)==0
+    assert panel_natural_width(2,0,d,90)==40&&panel_natural_width(11,0,d,90)==40
+    assert panel_natural_width(5,0,d,90)==90&&panel_natural_width(5,1,d,90)==44
+    assert panel_natural_width(6,0,d,90)==94&&panel_natural_width(6,1,d,90)==130&&panel_natural_width(6,4,d,90)==108
+    assert panel_width(0,200,40)==0&&panel_width(40,0,50)==50&&panel_width(40,100,24)==100
+    d.tasks=1;assert panel_natural_width(3,0,d,90)==40
+    d.tasks=5;assert panel_natural_width(3,0,d,90)==216
+    d.tasks=42;assert panel_natural_width(3,0,d,90)==1844
+    d.labels=true;assert panel_natural_width(3,0,d,90)==6716&&panel_natural_width(2,0,d,90)==96
+    d.tray_visible=4;d.tray_hidden=7;assert panel_natural_width(8,0,d,90)==130
+}
+
+priv fn panel_task_visible(count:i32,width:i32,tile:i32,gap:i32)->i32 {
+    if count<=0||tile<=0||tile+gap<=0 {return 0}
+    let v=(width+gap)/(tile+gap)
+    std.num.max(0,std.num.min(v-if v<count&&v>0 {1} else {0},count))
+}
+test "task overflow reserves one stable tile and never escapes the group" {
+    assert panel_task_visible(0,200,40,4)==0
+    assert panel_task_visible(1,40,40,4)==1
+    assert panel_task_visible(5,216,40,4)==5
+    assert panel_task_visible(42,216,40,4)==4
+    assert panel_task_visible(42,39,40,4)==0
+}

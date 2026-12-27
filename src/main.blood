@@ -227,18 +227,36 @@ priv extern service ShmHost {
     fn panel_padding() -> i32 = "sangui_shm_panel_padding"
     fn panel_gap() -> i32 = "sangui_shm_panel_gap"
     fn module_kind(i: i32) -> i32 = "sangui_shm_module_kind"
-    fn module_width(i: i32) -> i32 = "sangui_shm_module_width"
+    fn panel_inputs(mut out:[i32]) = "sangui_shm_panel_inputs"
+    fn language_width()->i32 = "sangui_shm_language_width"
+    fn module_requested(i:i32)->i32 = "sangui_shm_module_requested"
     fn module_gap(i:i32)->i32 = "sangui_shm_module_gap"
     fn module_option(i:i32)->i32 = "sangui_shm_module_option"
     fn module_align(i:i32)->i32 = "sangui_shm_module_align"
-    fn module_natural(i:i32)->i32 = "sangui_shm_module_natural"
     fn module_min_width(i:i32)->i32 = "sangui_shm_module_min_width"
-    fn task_drag_info(h:u64,x:i32,w:i32,mut info:[i32],mut ids:[u64])->i32 = "sangui_shm_task_drag_info"
+    fn task_drag_info(h:u64,x:i32,tw:i32,stride:i32,count:i32,mut info:[i32],mut ids:[u64])->i32 = "sangui_shm_task_drag_info"
     fn task_drag_render(h:u64,positions:[i32],source:i32,target:i32,frames:i32) = "sangui_shm_task_drag_render"
     fn ipc_preview_drag() = "sangui_shm_ipc_preview_drag"
     fn task_drag_fixture(h:u64,phase:i32) = "sangui_shm_task_drag_fixture"
     fn module_reset(h: u64) = "sangui_shm_module_reset"
-    fn module_draw(h: u64, i: i32, x: i32, w: i32) = "sangui_shm_module"
+    fn module_begin(h:u64,i:i32,x:i32,w:i32)->i32 = "sangui_shm_module_begin"
+    fn paint_round(h:u64,x:i32,y:i32,w:i32,height:i32,r2:i32,color:u32) = "sangui_shm_paint_round"
+    fn paint_outline(h:u64,x:i32,y:i32,w:i32,height:i32,r2:i32,l10:i32,color:u32) = "sangui_shm_paint_outline"
+    fn paint_center(h:u64,text:[u8],x:i32,y:i32,w:i32,height:i32,size:i32,bold:i32,color:u32) = "sangui_shm_paint_center"
+    fn paint_group(h:u64,alpha:i32) = "sangui_shm_paint_group"
+    fn paint_translate(h:u64,x:i32,y:i32) = "sangui_shm_paint_translate"
+    fn panel_hover_color(h:u64,base:u32,hot:u32)->u32 = "sangui_shm_panel_hover_color"
+    fn panel_glyph(h:u64,kind:i32,x:i32,y:i32,size:i32,color:u32) = "sangui_shm_panel_glyph"
+    fn panel_string(kind:i32,row:i32,mut out:[u8])->i32 = "sangui_shm_panel_string"
+    fn panel_workspace_active(i:i32)->i32 = "sangui_shm_panel_workspace_active"
+    fn panel_task_state(i:i32)->i32 = "sangui_shm_panel_task_state"
+    fn panel_task_hit(h:u64,i:i32,x:i32,w:i32) = "sangui_shm_panel_task_hit"
+    fn panel_task_visual(h:u64,visible:i32,mut out:[i32],mut positions:[i32])->i32 = "sangui_shm_panel_task_visual"
+    fn panel_task_icon(h:u64,i:i32,x:i32,y:i32) = "sangui_shm_panel_task_icon"
+    fn panel_notice_state()->i32 = "sangui_shm_panel_notice_state"
+    fn panel_tray_state(h:u64,mut out:[i32]) = "sangui_shm_panel_tray_state"
+    fn panel_tray_position(h:u64,i:i32,base:i32,goal:i32,dragging:i32)->i32 = "sangui_shm_panel_tray_position"
+    fn panel_tray_icon(h:u64,i:i32,x:i32,y:i32,size:i32) = "sangui_shm_panel_tray_icon"
     fn panel_click(h: u64) -> i32 = "sangui_shm_panel_click"
     fn designer_active(h:u64) -> i32 = "sangui_shm_designer_active"
     fn designer_begin(h:u64) = "sangui_shm_designer_begin"
@@ -373,7 +391,9 @@ priv fn draw_panel_widgets(h:u64,_compositor:Compositor,clock:str,date:std.time.
     ShmHost.rect(h, 0, 0, w, 1, ShmHost.color(6))
     ShmHost.module_reset(h)
     let media_full=if media_artist!="" {"${media_artist} · ${media_title}"} else {""}
-    let count = ShmHost.modules()
+    let data=panel_data()
+    let slots=panel_specs(data)
+    let count=slots.len().to_i32()
     let pad = std.num.min(ShmHost.panel_padding(), w / 2)
     let last=[0i32,0,0]
     let left: i32 = 0
@@ -381,10 +401,9 @@ priv fn draw_panel_widgets(h:u64,_compositor:Compositor,clock:str,date:std.time.
     let right: i32 = 0
     let i: i32 = 0
     while i < count {
-        let mw = ShmHost.module_width(i)
-        let z = ShmHost.module_zone(i)
+        let slot=slots[i.to_u64()];let mw=slot.width;let z=slot.zone
         if mw > 0 {
-            let gap=ShmHost.module_gap(i);last[z.to_u64()]=gap
+            let gap=slot.gap;last[z.to_u64()]=gap
             if z == 0 { left = left + mw + gap } else if z == 1 { center = center + mw + gap } else { right = right + mw + gap }
         }
         i = i + 1
@@ -397,22 +416,23 @@ priv fn draw_panel_widgets(h:u64,_compositor:Compositor,clock:str,date:std.time.
         let end = x + if z == 0 { zones.left } else if z == 1 { zones.center } else { zones.right }
         i = 0
         while i < count {
-            if ShmHost.module_zone(i) == z {
-                let preferred = ShmHost.module_width(i)
+            let slot=slots[i.to_u64()]
+            if slot.zone == z {
+                let preferred=slot.width
                 let slot_width = std.num.min(preferred, std.num.max(0, end - x))
-                if slot_width > 0&&slot_width>=ShmHost.module_min_width(i) {
-                    let width=std.num.min(slot_width,ShmHost.module_natural(i))
+                if slot_width > 0&&slot_width>=slot.min_width {
+                    let width=std.num.min(slot_width,slot.natural)
                     let extra=slot_width-width
-                    let align=ShmHost.module_align(i)
+                    let align=slot.align
                     let draw_x=x+if align==2 {extra} else if align==1 {extra/2} else {0}
-                    if ShmHost.module_kind(i)==3 {prepare_task_drag(h,mut drag,draw_x,width,now);tasks=true}
-                    ShmHost.module_draw(h, i, draw_x, width)
-                    let kind=ShmHost.module_kind(i)
+                    if slot.kind==3 {prepare_task_drag(h,mut drag,draw_x,width,now,data);tasks=true}
+                    panel_paint_module(h,slot,draw_x,width,data)
+                    let kind=slot.kind
                     let bit=widget_metric_bit(kind)
                     if kind==6||bit!=0||kind==19 {
                         ShmHost.widget_clip(h,draw_x,width)
                         if kind==6 {
-                            let option=ShmHost.module_option(i)
+                            let option=slot.option
                             let cw=if width>=72 {width-36} else {width}
                             let cx=draw_x+if width>=72&&ShmHost.notice_bell_left()!=0 {36} else {0}
                             if option==1||option==3 {widget_draw_clock_label(h,widget_clock_text(date,option),date,false,0,cx,cw)}
@@ -420,11 +440,11 @@ priv fn draw_panel_widgets(h:u64,_compositor:Compositor,clock:str,date:std.time.
                         }
                         else if bit!=0 {
                             if width>=24 {demand.metrics=demand.metrics|bit}
-                            if ShmHost.module_option(i)==1 {widget_center(h,widget_metric_label(resources,bit),draw_x,0,width,40,12,1,ShmHost.color(4))} else {widget_draw_metric(h,resources,bit,draw_x,width)}
+                            if slot.option==1 {widget_center(h,widget_metric_label(resources,bit),draw_x,0,width,40,12,1,ShmHost.color(4))} else {widget_draw_metric(h,resources,bit,draw_x,width)}
                         }
                         else {
                             if width>=24 {demand.media=true}
-                            let option=ShmHost.module_option(i)
+                            let option=slot.option
                             if option==3 {widget_center(h,if (media&2)!=0 {"Playing"} else if (media&1)!=0 {"Paused"} else {"Media"},draw_x,0,width,40,12,1,ShmHost.color(4))}
                             else if option==1&&media_full!="" {widget_draw_media_bar(h,media,media_full,draw_x,width)}
                             else if option==2 {widget_draw_media_bar(h,media,"",draw_x,width)}
@@ -433,7 +453,7 @@ priv fn draw_panel_widgets(h:u64,_compositor:Compositor,clock:str,date:std.time.
                         ShmHost.widget_unclip(h)
                     }
                     if kind==CC_MODULE {cc_draw_strip(h,controls,draw_x,width,ShmHost.height(h))}
-                    x = x + slot_width + ShmHost.module_gap(i)
+                    x = x + slot_width + slot.gap
                 }
             }
             i = i + 1

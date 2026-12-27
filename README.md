@@ -1,6 +1,6 @@
 # Sangui — experimental CPU renderer
 
-Native Wayland panel written in Blood, targeting Niri and Hyprland. This experimental branch replaces Blood's GPU-backed `ui` package with a minimal Wayland shared-memory (wl_shm) host and Cairo image renderer. It does **not** replace the main branch.
+Native Wayland panel written in Blood, targeting Niri and Hyprland. The current main branch replaces Blood's GPU-backed `ui` package with a minimal Wayland shared-memory (wl_shm) host and Cairo image renderer.
 
 ## What is implemented
 
@@ -62,4 +62,4 @@ Blood's existing `ui` package currently has a GPU-only Linux renderer. Its docum
 - `native/*protocol*`: generated Wayland protocol bindings; see third-party notices.
 - `tests/`: deterministic rendering and experimental native protocol smoke tests.
 
-Branch intended for evaluation; main remains the original GPU prototype.
+The original GPU prototype is preserved in commit `851c4973`; the CPU renderer is now the main branch baseline.

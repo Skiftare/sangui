@@ -205,7 +205,7 @@ cc tests/ipc_test.c -ljson-c -o ipc-test && ./ipc-test
 cc tests/control_test.c -o control-test && ./control-test
 cc tests/config_test.c native/config.c $(pkg-config --cflags --libs glib-2.0) -o config-test && ./config-test
 cc tests/tray_test.c native/icons.c native/config.c $(pkg-config --cflags --libs gio-unix-2.0 gio-2.0 glib-2.0 gobject-2.0 cairo gdk-pixbuf-2.0) -o tray-test && ./tray-test
-cc tests/ui_test.c native/{pointer_cursor,settings_controls,ipc,control,config,icons,tray,screenshot,editor,ui,search,taskbar,runner_provider,agent_hub,system_widgets,media_widget,focus_grab,lock_bridge,wallpaper,window_preview,wlr-layer-shell-unstable-v1-protocol,xdg-shell-protocol}.c $(pkg-config --cflags --libs wayland-client wayland-cursor cairo xkbcommon gio-unix-2.0 json-c gdk-pixbuf-2.0) -lm -o ui-test && ./ui-test
+cc tests/ui_test.c native/{pointer_cursor,settings_controls,ipc,control,config,icons,tray,screenshot,editor,ui,search,taskbar,runner_provider,agent_hub,system_widgets,media_widget,focus_grab,lock_bridge,wallpaper,window_preview,wlr-layer-shell-unstable-v1-protocol,xdg-shell-protocol}.c clipboard/native/{history,wayland,panel,ext-data-control-v1-protocol}.c native/clipboard_bridge.c $(pkg-config --cflags --libs wayland-client wayland-cursor cairo xkbcommon gio-unix-2.0 json-c gdk-pixbuf-2.0) -lm -o ui-test && ./ui-test
 python3 tests/mock_runner.py ./ui-test
 python3 tests/mock_wayland.py ./sangui
 ```

@@ -7,6 +7,7 @@ pub fn clip_action(x:i32,y:i32,w:i32,count:i32)->i32 {
  if y<48 {return if x>=w-74 {2} else {1}}
  if y>=52&&y<88 {return 3}
  if y<100{return 0}
+ if (y-100)%54>=48{return 0}
  let row=(y-100)/54
  if row>=std.num.min(CLIP_ROWS,count){return 0}
  if x>=w-38{return 300+row}

@@ -14,7 +14,7 @@ static int modules[32], nm, language, labels, motion;
 static int undo_modules[32],undo_zones[32],undo_nm=-1;
 static char *theme,*icons,*background,*runner_manifest;
 static uint32_t colors[7],on_accent,focus_color,focus_override;static bool on_accent_valid,focus_override_valid;
-static const char*names[]={NULL,"workspaces","start","tasks","wm-layout","language","clock","settings","tray","spacer","screenshot","runner",[M_AGENT_HUB]="agent-hub",[M_CPU]="cpu",[M_MEMORY]="memory",[M_GPU]="gpu",[M_DISK]="disk",[M_NETWORK]="network",[M_MEDIA]="media"};
+static const char*names[]={NULL,"workspaces","start","tasks","wm-layout","language","clock","settings","tray","spacer","screenshot","runner",[M_AGENT_HUB]="agent-hub",[M_CLIPBOARD]="clipboard",[M_CPU]="cpu",[M_MEMORY]="memory",[M_GPU]="gpu",[M_DISK]="disk",[M_NETWORK]="network",[M_MEDIA]="media"};
 static const char*color_names[]={"background","panel","card","accent","text","muted","line"};
 static const uint32_t palettes[][7]={
  {0x181a24,0x11131b,0x242735,0xf48fa4,0xf5f2f7,0xb4b8cb,0x3c4052},
@@ -460,3 +460,10 @@ static bool provider_id_ok(const char*id){return id&&*id&&strcmp(id,"chatgpt")&&
 const char*cfg_runner_manifest(void){return runner_manifest?runner_manifest:"";}
 int cfg_runner_provider_enabled(const char*id){if(!provider_id_ok(id))return 0;GError*err=NULL;int n=g_key_file_get_boolean(key,"runner-providers",id,&err);if(err){g_error_free(err);return 0;}return n;}
 int cfg_set_runner_provider_enabled(const char*id,int enabled){if(!provider_id_ok(id))return -1;g_key_file_set_boolean(key,"runner-providers",id,enabled!=0);return cfg_save();}
+
+int cfg_clipboard_enabled(void){return key&&g_key_file_get_boolean(key,"clipboard","enabled",NULL);}
+int cfg_set_clipboard_enabled(int value){
+ if(!key)return -1;
+ int old=cfg_clipboard_enabled();g_key_file_set_boolean(key,"clipboard","enabled",value!=0);
+ int result=cfg_save();if(result&&value)g_key_file_set_boolean(key,"clipboard","enabled",old!=0);return result;
+}

@@ -92,6 +92,12 @@ int main(void){
  clip_clear(&h);for(unsigned i=1;i<=10;i++)add_unique_png(&h,i);
  // Closing while decoding never waits on the worker; final shutdown reaps it.
  clip_panel_query(p,"",0);draw(p,cr,260,1304,false);assert(clip_thumb_fd()>=0);
+ clip_enable(&h,false);draw(p,cr,260,1312,false);
+ assert(!clip_panel_hit(p,196,30,1312).action);
+ assert(clip_panel_hit(p,230,30,1312).action==1);
+ assert(!clip_panel_hit(p,20,65,1312).action);
+ assert(clip_panel_action_target(p,(struct clip_target){3,0},1312)==0);
+ clip_panel_query(p,"hidden",6);assert(!*p->query);
  clip_panel_close(p);clip_thumb_shutdown();cairo_destroy(cr);cairo_surface_destroy(surf);clip_clear(&h);
  puts("PASS: native clipboard pin/select/reorder, exact hit targets, clear confirmation, motion, solid pin, bounded async visible/overscan cache and cancellation");
 }

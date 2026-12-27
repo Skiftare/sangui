@@ -13,5 +13,5 @@ with tempfile.TemporaryDirectory() as d:
         diff=ImageChops.difference(a,b).getbbox()
         assert diff,scale
         l,t,r,bot=diff
-        assert 60*scale<=l<100*scale and 74*scale<=t<bot<=108*scale and 0<r-l<=3*scale,(scale,diff)
+        assert 60*scale<=l<100*scale and 8*scale<=t<bot<=52*scale and 14*scale<=bot-t<=24*scale and 0<r-l<=3*scale,(scale,diff)
 print("PASS: real Cyrillic caret at a Blood-edited byte position; blink changes only the caret at 1×/2×")

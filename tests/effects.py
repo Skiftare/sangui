@@ -20,10 +20,13 @@ with tempfile.TemporaryDirectory() as d:
     assert render("Glass","panel","panel=80\n").getpixel((300,25))[3] in (203,204,205)
     custom=render("Soft","start","start=73\n");assert custom.getpixel((5,500))[3] in (185,186,187)
     runner=render("Soft","runner","runner=100\n");assert runner.getpixel((0,0))[3]==0 and runner.getpixel((5,30))[3]==255
-    (root/"config.ini").write_text("[effects]\npreset=Soft\n")
-    for scale in (1,2):
-        out=Path(d)/"scaled.png";subprocess.run([binary,"--preview-surface","start",str(scale),out],env=env,check=True)
-        im=Image.open(out).convert("RGBA");assert im.getpixel((0,0))[3]==0
-        assert im.getpixel((10*scale,10*scale))[3]<im.getpixel((80*scale,80*scale))[3]
-        assert im.getpixel((100*scale,300*scale))[3]>200
+    for preset,interior in (("Soft",245),("Opaque",255)):
+        (root/"config.ini").write_text(f"[effects]\npreset={preset}\n")
+        for scale in (1,2):
+            out=Path(d)/"scaled.png";subprocess.run([binary,"--preview-surface","start",str(scale),out],env=env,check=True)
+            im=Image.open(out).convert("RGBA");assert im.getpixel((0,0))[3]==0
+            # Radius 10: sample the antialiased arc rather than an arbitrary icon/content pixel.
+            assert 0<im.getpixel((3*scale,3*scale))[3]<interior
+            assert im.getpixel((5*scale,5*scale))[3]==interior
+            assert im.getpixel((10*scale,10*scale))[3]==interior
 print("PASS: real per-surface alpha, opaque preset, legacy preset migration, rounded alpha and overrides")

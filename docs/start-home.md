@@ -33,3 +33,18 @@ The shared `config.ini` stores `[start] places_enabled=true`, with an ordered se
 Folder expansion and collapse retain the same layer surface and use compositor frame callbacks with the existing motion preference. Back/Esc restores the original grid focus; reduced motion is immediate. The taskbar pin list remains independent.
 
 All Apps uses continuous clipped logical-pixel scrolling: wheel/touchpad, draggable scrollbar, focused keyboard arrows and Page Up/Down/Home/End. Only visible rows are drawn; hit-testing uses the last rendered offset and rejects a click if the item moved between press and release. Compositor frame callbacks animate the short scroll; reduced motion is immediate.
+
+### Arrange Home apps
+
+Drag an app or folder to another grid cell to reorder. Drag an app over the
+center of another app to create a folder, or onto the center of a folder to
+move it in. The preview labels the intended action; release outside the grid
+or press Escape to cancel. A normal click still opens the app or folder.
+
+Keyboard: focus a grid cell with the arrow keys, use Ctrl+Space to pick it up,
+then arrows to choose the destination. Enter drops in that slot, Ctrl+Enter
+creates a folder or moves an app into a folder, Escape cancels. Start's
+`[start] app_order` stores typed `a:<desktop ID>` / `f:<folder key>` entries;
+newly discovered apps append after that order. Existing `[folders]` membership
+is retained, and taskbar pins remain separate. Only a deliberate accepted drop
+writes config.

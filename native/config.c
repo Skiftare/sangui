@@ -293,6 +293,27 @@ char**cfg_pins(void){return g_key_file_get_string_list(key,g_key_file_has_key(ke
 int cfg_is_pin(const char*id){char**pins=cfg_pins();int found=0;if(pins&&id)for(int i=0;pins[i];i++)if(!strcmp(pins[i],id)){found=1;break;}g_strfreev(pins);return found;}
 char**cfg_folders(void){return g_key_file_get_keys(key,"folders",NULL,NULL);}
 char**cfg_folder_apps(const char*n){return g_key_file_get_string_list(key,"folders",n,NULL,NULL);}
+char**cfg_start_order(void){return g_key_file_get_string_list(key,"start","app_order",NULL,NULL);}
+static bool start_folder_valid(const char*f){return f&&*f&&strlen(f)<128&&g_utf8_validate(f,-1,NULL)&&!strpbrk(f,"=[];\r\n");}
+int cfg_start_reorder(const char *const *order,int count,const char *app,const char *folder,const char *second){
+ if(!key||count<1||count>1024||!order)return -1;
+ for(int i=0;i<count;i++){const char*t=order[i];if(!t||strlen(t)<3||!((g_str_has_prefix(t,"a:")&&cfg_valid_desktop_id(t+2))||(g_str_has_prefix(t,"f:")&&start_folder_valid(t+2))))return -1;for(int j=0;j<i;j++)if(!strcmp(t,order[j]))return -1;}
+ if(app&&(!cfg_valid_desktop_id(app)||!start_folder_valid(folder)||cfg_shortcut_hidden(app)))return -1;
+ if(second&&(!app||!cfg_valid_desktop_id(second)||!strcmp(second,app)||cfg_shortcut_hidden(second)))return -1;
+ char**members=app?cfg_folder_apps(folder):NULL;
+ if(app&&((second&&g_key_file_has_key(key,"folders",folder,NULL))||(!second&&!members))){g_strfreev(members);return -1;}
+ char**folders=cfg_folders();
+ if(app)for(int i=0;folders&&folders[i];i++){char**v=cfg_folder_apps(folders[i]);for(int j=0;v&&v[j];j++)if(!strcmp(v[j],app)||(second&&!strcmp(v[j],second))){g_strfreev(v);g_strfreev(folders);g_strfreev(members);return -1;}g_strfreev(v);}
+ if(second&&folders&&g_strv_length(folders)>=32){g_strfreev(folders);g_strfreev(members);return -1;}
+ g_strfreev(folders);
+ if(members&&g_strv_length(members)>=1024){g_strfreev(members);return -1;}
+ gsize len=0;char*before=g_key_file_to_data(key,&len,NULL);
+ if(app){GPtrArray*a=g_ptr_array_new();if(second)g_ptr_array_add(a,(void*)second);for(int i=0;members&&members[i];i++)g_ptr_array_add(a,members[i]);g_ptr_array_add(a,(void*)app);g_key_file_set_string_list(key,"folders",folder,(const char*const*)a->pdata,a->len);g_ptr_array_free(a,TRUE);}
+ g_key_file_set_string_list(key,"start","app_order",order,count);int rc=cfg_save();
+ if(rc){GKeyFile*restore=g_key_file_new();if(g_key_file_load_from_data(restore,before,len,G_KEY_FILE_KEEP_COMMENTS,NULL)){g_key_file_unref(key);key=restore;}else g_key_file_unref(restore);}
+ g_free(before);g_strfreev(members);return rc;
+}
+
 
 static const char*shortcut_fields[]={"name","icon","command"};
 static char*shortcut_group(const char*id){return cfg_valid_desktop_id(id)?g_strdup_printf("shortcut:%s",id):NULL;}

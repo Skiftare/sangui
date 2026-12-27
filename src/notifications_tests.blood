@@ -106,11 +106,30 @@ test "notification card click zones separate actions from dismissal" {
     assert notice_card_hit(400,0,-1,42)==0
 }
 
+test "notification center targets ignore empty space and unavailable actions" {
+    let s=notice_test_unlocked()
+    let req=notice_fixture(":1.10",0,"Test",0)
+    req.actions.push(NoticeAction{key:"default",label:"Open"})
+    let _=notice_add(mut s,req,100u64)
+    assert notice_center_target(s,0,400,490,25,150)>0
+    assert notice_center_target(s,0,400,490,220,150)==0
+    assert notice_center_target(s,0,400,490,25,176)==0
+    assert notice_center_target(s,0,400,490,320,80)==0
+    assert notice_center_target(s,0,400,490,372,80)>0
+    assert notice_center_target(s,0,400,490,382,477)==0
+}
+
 test "notification pages clamp after history mutation" {
     assert notice_page(0,8)==0
     assert notice_page(32,99)==10
     assert notice_page(7,2)==2
     assert notice_page(7,-1)==0
+    assert notice_rows(490)==3
+    assert notice_rows(372)==2
+    assert notice_rows(244)==1
+    assert notice_rows(180)==0
+    assert notice_page_rows(5,9,1)==4
+    assert notice_page_rows(5,9,0)==0
 }
 
 

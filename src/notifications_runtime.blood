@@ -134,12 +134,15 @@ priv fn notice_runtime_center_events(mut rt:NoticeRuntime) needs {ShmHost,Notice
     let t=ShmHost.notice_pointer(rt.center,mut data.view_of_mut())
     while t!=0 {
         let kind=data[0];let x=data[1];let y=data[2]
-        if kind==1&&rt.center_press.pressed&&(x<rt.center_press.x-5||x>rt.center_press.x+5||y<rt.center_press.y-5||y>rt.center_press.y+5) {rt.center_press.inside=false}
-        else if kind==2&&rt.center_valid&&!rt.center_press.pressed {
-            rt.center_press=NoticePointer{id:1,x:x,y:y,revision:rt.center_drawn,right:false,inside:true,pressed:true}
+        let target=if rt.center_valid&&rt.status==1&&!rt.state.locked {notice_center_target(rt.state,rt.center_page,ShmHost.width(rt.center),ShmHost.height(rt.center),x,y).to_u32()} else {0u32}
+        // Native pointer events are coalesced by registered control rectangle.
+        if kind==1||kind==2||kind==3||kind==4||kind==7 {rt.center_dirty=true}
+        if kind==1&&rt.center_press.pressed&&(target!=rt.center_press.id||x<rt.center_press.x-5||x>rt.center_press.x+5||y<rt.center_press.y-5||y>rt.center_press.y+5) {rt.center_press.inside=false}
+        else if kind==2&&target!=0&&rt.center_drawn==rt.state.revision&&!rt.center_press.pressed {
+            rt.center_press=NoticePointer{id:target,x:x,y:y,revision:rt.center_drawn,right:false,inside:true,pressed:true}
         } else if kind==4||kind==7 {rt.center_press=notice_pointer_state()}
         else if kind==3 {
-            if rt.center_valid&&rt.status==1&&!rt.state.locked&&notice_stationary(rt.center_press,x,y,rt.state.revision,1,false) {
+            if target!=0&&rt.center_valid&&rt.status==1&&!rt.state.locked&&notice_stationary(rt.center_press,x,y,rt.state.revision,target,false) {
                 let old=rt.state.muted.len()
                 rt.center_page=notice_center_click(mut rt.state,rt.center_page,ShmHost.width(rt.center),ShmHost.height(rt.center),x,y,rt.center_drawn)
                 if old!=rt.state.muted.len() {notice_runtime_save_mutes(mut rt)}

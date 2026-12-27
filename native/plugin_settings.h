@@ -6,6 +6,7 @@ typedef struct PluginSettings PluginSettings;
 PluginSettings *plugin_settings_new(bool fixture);
 void plugin_settings_free(PluginSettings *);
 void plugin_settings_draw(PluginSettings *,cairo_t *,int height);
+void plugin_settings_pointer(PluginSettings *,int x,int y,bool inside,int pressed,double progress);
 int plugin_settings_hit(PluginSettings *,int x,int y,int height);
 int plugin_settings_click(PluginSettings *,int target); /* 2: choose manifest */
 void plugin_settings_selected(PluginSettings *,const char *manifest);

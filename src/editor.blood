@@ -48,10 +48,13 @@ priv fn controls(h:u64,t:EditorToolbar,tool:i32,color:i32,width:i32,zoom:i32,hov
         let r=editor_cell(t,i)
         let enabled=!text_active&&(i!=7||can_undo)&&(i!=8||can_redo)
         let selected=i==tool||(i>=12&&i<=16&&i-12==color)
-        let bg=if selected||pressed==i&&hover==i&&enabled {ShmHost.color(3)} else if hover==i&&enabled {ShmHost.color(6)} else {ShmHost.color(2)}
+        let base=if selected {ShmHost.color(3)} else {ShmHost.color(2)}
+        let hot=if selected {motion_color(base,ShmHost.color(4),10)} else {ShmHost.color(7)}
+        let down=if selected {motion_color(base,ShmHost.color(0),16)} else {ShmHost.color(8)}
+        let bg=if enabled {ShmHost.control_color(h,r.x,r.y,r.w,r.h,base,hot,down)} else {base}
         ShmHost.editor_button(h,r.x,r.y,r.w,r.h,bg)
         if i>=12&&i<=16 {ShmHost.editor_button(h,r.x+6,r.y+6,20,20,EDITOR_COLORS[(i-12).to_u64()])}
-        else {ShmHost.editor_icon(h,i,r.x,r.y,if !enabled {ShmHost.color(6)} else if selected {ShmHost.color(0)} else {ShmHost.color(4)})}
+        else {ShmHost.editor_icon(h,i,r.x,r.y,if !enabled {ShmHost.color(6)} else if selected {ShmHost.color(9)} else {ShmHost.color(4)})}
         if enabled {ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)}
         i=i+1
     }

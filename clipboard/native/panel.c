@@ -128,7 +128,7 @@ void clip_panel_frame(struct clip_panel *p,cairo_t *cr,uint64_t now,bool motion)
 }
 void clip_panel_begin(struct clip_panel *p,cairo_t *cr){clip_panel_frame(p,cr,0,false);}
 void clip_panel_query(struct clip_panel *p,const char *s,size_t n){
- clip_wipe(p->query,sizeof p->query);if(n>=sizeof p->query)n=sizeof p->query-1;if(s&&n){while(n&&!clip_text_valid((const unsigned char*)s,n))n--;if(n)memcpy(p->query,s,n);}
+ clip_wipe(p->query,sizeof p->query);if(!p->history->enabled)n=0;if(n>=sizeof p->query)n=sizeof p->query-1;if(s&&n){while(n&&!clip_text_valid((const unsigned char*)s,n))n--;if(n)memcpy(p->query,s,n);}
  p->selected=p->offset=0;p->clear_armed=false;p->query_dirty=true;refresh(p);
 }
 void clip_panel_clear_query(struct clip_panel *p){clip_panel_query(p,NULL,0);}
@@ -145,9 +145,9 @@ bool clip_target_equal(struct clip_target a,struct clip_target b){return a.actio
 struct clip_target clip_panel_hit(const struct clip_panel *p,int x,int y,uint64_t now){
  if(!p)return (struct clip_target){0};
  int w=p->width;
- if(in(x,y,w-78,12,28,30))return (struct clip_target){1,0};
+ if(in(x,y,p->history->enabled?w-78:w-44,12,28,30))return (struct clip_target){1,0};
  if(p->history->count&&in(x,y,w-44,12,30,30))return (struct clip_target){2,0};
- if(in(x,y,12,52,w-24,36))return (struct clip_target){3,0};
+ if(p->history->enabled&&in(x,y,12,52,w-24,36))return (struct clip_target){3,0};
  if(p->reordering&&p->motion&&p->order_motion&&now<p->order_since+p->order_ms)return (struct clip_target){0};
  int r=row_at(p,x,y);if(r<0)return (struct clip_target){0};
  const struct row_slot *slot=&p->slots[r];bool reveal=slot->id==p->hot_id||slot->id==clip_panel_selected_id(p);
@@ -173,6 +173,8 @@ int clip_panel_action_target(struct clip_panel *p,struct clip_target target,uint
  refresh(p);
  if(action!=2&&p->clear_armed)p->clear_armed=false;
  if(action==1)return 2;
+ if(action==4)return -1;
+ if(!p->history->enabled)return 0;
  if(action==2){
    if(!p->history->count)return 0;
    if(!p->clear_armed){p->clear_armed=true;return 4;}
@@ -180,7 +182,6 @@ int clip_panel_action_target(struct clip_panel *p,struct clip_target target,uint
    thumb_clear(p);clip_panel_clear_query(p);return 1;
  }
  if(action==3)return 3;
- if(action==4)return -1;
  if(action==5)return clip_wayland_restore(p->wayland,clip_panel_selected_id(p),now)?-1:0;
  if(action<100||!target.id)return 0;
  int index=-1;for(int i=0;i<p->count;i++)if(p->ids[i]==target.id){index=i;break;}
@@ -300,6 +301,7 @@ uint64_t sangui_clip_preview_sized(int32_t populated,int32_t width,int32_t scale
 uint64_t sangui_clip_preview_mode(int32_t populated){return sangui_clip_preview_sized(populated,360,1);}
 uint64_t sangui_clip_preview(void){return sangui_clip_preview_mode(1);}
 int32_t sangui_clip_count(uint64_t h){return clip_panel_visible(ptr(h));}
+int32_t sangui_clip_enabled(uint64_t h){return ptr(h)->history->enabled;}
 int32_t sangui_clip_selected(uint64_t h){return clip_panel_selected(ptr(h));}
 void sangui_clip_rect(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t ht,int32_t role){rect(ptr(h),x,y,w,ht,role);}
 void sangui_clip_text(uint64_t h,const unsigned char *s,size_t n,int32_t x,int32_t y,int32_t w,int32_t ht,int32_t size,int32_t role,int32_t bold){
@@ -310,11 +312,11 @@ void sangui_clip_header(uint64_t h,int32_t w){
  text(p,p->clear_armed?"Clear all?":"Clipboard",14,10,w-102,30,20,2,true);
  if(!p->history->enabled)text(p,"History is off",14,34,w-100,13,11,3,false);
  else if(!p->fixture&&!clip_wayland_available(p->wayland))text(p,"Unavailable",14,34,w-100,13,11,3,false);
- button(p,w-78,12,28,7,(struct clip_target){1,0},false,1);
- button(p,w-44,12,30,6,(struct clip_target){2,0},p->clear_armed,p->history->count?1:.35);
+ button(p,p->history->enabled?w-78:w-44,12,28,7,(struct clip_target){1,0},false,1);
+ if(p->history->enabled)button(p,w-44,12,30,6,(struct clip_target){2,0},p->clear_armed,p->history->count?1:.35);
 }
 void sangui_clip_search(uint64_t h,int32_t w){
- struct clip_panel *p=ptr(h);fill(p,12,52,w-24,36,9,p->roles[1]);outline(p,12,52,w-24,36,9,p->roles[5]);
+ struct clip_panel *p=ptr(h);if(!p->history->enabled){text(p,"Enable history in Settings to use this panel.",14,52,w-28,36,12,3,false);return;}fill(p,12,52,w-24,36,9,p->roles[1]);outline(p,12,52,w-24,36,9,p->roles[5]);
  icon(p,22,62,1,p->roles[3],1);if(!p->external_entry)text(p,*p->query?p->query:"Search history",47,52,w-66,36,13,*p->query?2:3,false);
 }
 void sangui_clip_status(uint64_t h,int32_t w){(void)h;(void)w;}
@@ -342,7 +344,7 @@ void sangui_clip_row(uint64_t h,int32_t row,int32_t y,int32_t w){
 }
 void sangui_clip_footer(uint64_t h,int32_t w){
  struct clip_panel *p=ptr(h);rect(p,12,378,w-24,1,5);
- const char *hint="Enter  Restore      Esc  Close";
+ const char *hint=p->history->enabled&&p->count?"Enter  Restore      Esc  Close":"Esc  Close";
  if(p->clear_armed)hint="Click trash again to clear all items";
  else if(p->hot.action==1)hint="Settings";
  else if(p->hot.action==2)hint="Clear all history";

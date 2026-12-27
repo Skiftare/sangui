@@ -30,10 +30,11 @@ priv fn notice_stack_text(h:u64,body:str,x:i32,y:i32,w:i32,lines:i32,color:u32) 
     }
 }
 priv fn notice_stack_button(h:u64,r:Rect,t:str,selected:bool,interactive:bool) needs {ShmHost} {
-    notice_round(h,r,ShmHost.color(if selected {3} else {1}))
+    let base=ShmHost.color(if selected {8} else {1})
+    if interactive {notice_hover_surface(h,r,base)} else {notice_round(h,r,base)}
     let label=notice_fit(h,t,r.w-12,11,1)
     let tw=ShmHost.text_width(h,std.bytes.of_str(label),11,1)
-    ShmHost.text(h,std.bytes.of_str(label),r.x+(r.w-tw)/2,r.y,r.h,11,1,ShmHost.color(if selected {9} else {4}))
+    ShmHost.text(h,std.bytes.of_str(label),r.x+(r.w-tw)/2,r.y,r.h,11,1,ShmHost.color(4))
     if interactive {ShmHost.cursor_region(h,r.x,r.y,r.w,r.h,CURSOR_HAND)}
 }
 priv fn notice_stack_card(h:u64,v:NoticeVisual,menu:bool,muted_app:bool) needs {ShmHost} {
@@ -42,11 +43,15 @@ priv fn notice_stack_card(h:u64,v:NoticeVisual,menu:bool,muted_app:bool) needs {
     let interactive=!v.leaving
     notice_round(h,Rect{x:x+4,y:y+4,w:344,h:132},ShmHost.color(6))
     notice_round(h,Rect{x:x+5,y:y+5,w:342,h:130},ShmHost.color(2))
-    ShmHost.rect(h,x+15,y+16,3,14,if v.item.urgency==2 {accent} else {muted})
+    ShmHost.home_round(h,x+15,y+19,5,5,3,if v.item.urgency==2 {3} else {5},0)
     notice_text(h,v.item.app,x+26,y+10,244,26,12,1,if v.item.urgency==2 {accent} else {muted})
     let more=notice_stack_more(x,y)
     let close=notice_stack_close(x,y)
     if interactive {
+        notice_hover_surface(h,more,ShmHost.color(2))
+        notice_hover_surface(h,close,ShmHost.color(2))
+        ShmHost.control_tip(h,more.x,more.y,more.w,more.h,std.bytes.of_str("Notification options"))
+        ShmHost.control_tip(h,close.x,close.y,close.w,close.h,std.bytes.of_str("Dismiss notification"))
         ShmHost.cursor_region(h,more.x,more.y,more.w,more.h,CURSOR_HAND)
         ShmHost.cursor_region(h,close.x,close.y,close.w,close.h,CURSOR_HAND)
     }

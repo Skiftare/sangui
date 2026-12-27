@@ -24,7 +24,7 @@ enum Review {REVIEW_NONE,REVIEW_IMPORT,REVIEW_ENABLE,REVIEW_DELETE,REVIEW_ACTION
 static const char *roles[]={"panel.widget","menu.items","commands","quick-run"};
 static const char *role_names[]={"Panel widget · render and click","Menu items · bounded plain labels","Commands · local plugin interaction","Quick Run · explicit query only"};
 struct Row {char id[33],name[129],mh[65],ah[65];unsigned caps,grants;bool enabled;};
-struct PluginSettings {struct Row rows[MAX_ROWS],candidate;int count,selected,offset;bool available,fixture,changed;enum Review review;unsigned chosen;char path[4096],notice[256],preview[257],priorhash[65];struct {char id[33],label[129];} items[8];int item_count;bool command_items;GPid pid;int fd;enum Op op;gint64 deadline;GByteArray *wire;};
+struct PluginSettings {struct Row rows[MAX_ROWS],candidate;int count,selected,offset;bool available,fixture,changed;enum Review review;unsigned chosen;char path[4096],notice[256],preview[257],priorhash[65];struct {char id[33],label[129];} items[8];int item_count;bool command_items;int px,py,pressed;double hover_progress;bool inside;GPid pid;int fd;enum Op op;gint64 deadline;GByteArray *wire;};
 static bool word(const char*s){size_t n=s?strlen(s):0;if(!n||n>32||s[0]<'a'||s[0]>'z')return false;return strspn(s,"abcdefghijklmnopqrstuvwxyz0123456789_-")==n;}
 static bool hash(const char*s){return s&&strlen(s)==64&&strspn(s,"0123456789abcdef")==64;}
 static bool safe(const char*s,size_t n){if(!s||strlen(s)>n||!g_utf8_validate(s,-1,NULL))return false;for(const char*p=s;*p;p=g_utf8_next_char(p)){gunichar c=g_utf8_get_char(p);if(g_unichar_iscntrl(c)||g_unichar_type(c)==G_UNICODE_FORMAT)return false;}return true;}
@@ -111,8 +111,9 @@ int plugin_settings_hit(PluginSettings*s,int x,int y,int h){
  int rows=visible(h);for(int i=0;i<rows&&i+s->offset<s->count;i++)if(rect(x,y,20,164+i*42,560,38))return PS_ROW+i+s->offset;
  int y0=164+rows*42;
  if(s->offset>0&&rect(x,y,20,y0,80,28))return PS_PREV;if(s->offset+rows<s->count&&rect(x,y,108,y0,80,28))return PS_NEXT;
- if(s->selected>=0){int yy=h-146;if(rect(x,y,20,yy,130,32))return s->rows[s->selected].grants?PS_DISABLE:PS_ENABLE;
-   if(rect(x,y,154,yy,106,32))return PS_PREVIEW;if(rect(x,y,266,yy,94,32))return PS_PIN;if(rect(x,y,366,yy,88,32))return PS_ACTIONS;if(rect(x,y,460,yy,120,32))return PS_DELETE;}
+ if(s->selected>=0&&s->selected<s->count){int yy=h-146;struct Row*r=&s->rows[s->selected];if((r->grants||s->available)&&rect(x,y,20,yy,130,32))return r->grants?PS_DISABLE:PS_ENABLE;
+   if(r->enabled&&s->available&&(r->grants&1u)){if(rect(x,y,154,yy,106,32))return PS_PREVIEW;if(rect(x,y,266,yy,94,32))return PS_PIN;}
+   if(r->enabled&&s->available&&(r->grants&6u)&&rect(x,y,366,yy,88,32))return PS_ACTIONS;if(rect(x,y,460,yy,120,32))return PS_DELETE;}
  return -1;
 }
 int plugin_settings_click(PluginSettings*s,int target){
@@ -138,12 +139,16 @@ int plugin_settings_click(PluginSettings*s,int target){
  else return 0;
  g_free(root);return 1;
 }
-static void button(cairo_t*c,const char*t,int x,int y,int w,int h,bool enabled,bool primary){ui_fill(c,x,y,w,h,7,enabled&&primary?cfg_color(C_ACCENT):cfg_color(C_CARD));ui_center(c,t,x,y,w,h,12,1,enabled?(primary?cfg_color(C_ON_ACCENT):cfg_color(C_TEXT)):cfg_color(C_MUTED));}
+void plugin_settings_pointer(PluginSettings*s,int x,int y,bool inside,int pressed,double progress){if(s){s->px=x;s->py=y;s->inside=inside;s->pressed=pressed;s->hover_progress=CLAMP(progress,0.,1.);}}
+static uint32_t button_mix(uint32_t a,uint32_t b,double t){uint32_t c=0;for(int j=0;j<24;j+=8)c|=((uint32_t)((a>>j&255)*(1-t)+(b>>j&255)*t))<<j;return c;}
+static void button(PluginSettings*s,cairo_t*c,const char*t,int x,int y,int w,int h,bool enabled,bool primary){uint32_t bg=enabled&&primary?cfg_color(C_ACCENT):cfg_color(C_CARD);
+ if(enabled&&s->inside&&rect(s->px,s->py,x,y,w,h)){bool down=s->pressed>=0;bg=button_mix(bg,primary?cfg_color(down?C_BG:C_TEXT):cfg_color(down?C_SELECTED:C_HOVER),primary?(down?.16:.10):s->hover_progress);}
+ ui_fill(c,x,y,w,h,7,bg);ui_center(c,t,x,y,w,h,12,1,enabled?(primary?cfg_color(C_ON_ACCENT):cfg_color(C_TEXT)):cfg_color(C_MUTED));}
 void plugin_settings_draw(PluginSettings*s,cairo_t*c,int h){
  uint32_t fg=cfg_color(C_TEXT),muted=cfg_color(C_MUTED),card=cfg_color(C_CARD);
  if(s->review==REVIEW_ACTIONS){ui_text_fit(c,s->command_items?"Plugin commands · click to invoke":"Plugin menu · plain labels",20,116,560,32,18,1,fg);
    for(int i=0;i<s->item_count;i++){int y=164+i*36;ui_fill(c,20,y,560,32,6,card);ui_text_fit(c,s->items[i].label,34,y,532,32,13,0,fg);}
-   button(c,"Back",20,h-105,170,34,!s->pid,false);
+   button(s,c,"Back",20,h-105,170,34,!s->pid,false);
  }else if(s->review){const char*title=s->review==REVIEW_IMPORT?"Import reviewed local build":s->review==REVIEW_ENABLE?"Approve individual permissions":"Remove managed copy?";
    ui_text_fit(c,title,20,116,560,32,18,1,fg);ui_text_fit(c,s->candidate.name,20,154,560,28,15,1,fg);
    ui_text(c,"Manifest SHA-256",20,188,20,11,0,muted);ui_text_fit(c,s->candidate.mh,20,208,560,24,11,0,fg);
@@ -151,15 +156,15 @@ void plugin_settings_draw(PluginSettings*s,cairo_t*c,int h){
    if(s->review==REVIEW_DELETE)ui_text_fit(c,"Only the managed copy is removed. Original files stay untouched.",20,286,560,30,12,0,muted);
    else for(int i=0;i<4;i++)if(s->candidate.caps&(1u<<i)){int y=280+i*32;ui_fill(c,20,y,560,28,6,card);ui_text(c,role_names[i],34,y,28,12,0,fg);ui_text(c,s->review==REVIEW_ENABLE?(s->chosen&(1u<<i)?"Granted":"Off"):"Requested",500,y,28,11,0,muted);}
    if(s->review==REVIEW_IMPORT)ui_text_fit(c,"Only import source you wrote or audited. Import does not run code.",20,h-145,560,28,12,0,muted);
-   button(c,"Cancel",20,h-105,170,34,!s->pid,false);button(c,s->review==REVIEW_IMPORT?"Trust & import":s->review==REVIEW_ENABLE?"Approve & enable":"Confirm remove",392,h-105,188,34,!s->pid&&(s->review!=REVIEW_ENABLE||s->chosen),true);
+   button(s,c,"Cancel",20,h-105,170,34,!s->pid,false);button(s,c,s->review==REVIEW_IMPORT?"Trust & import":s->review==REVIEW_ENABLE?"Approve & enable":"Confirm remove",392,h-105,188,34,!s->pid&&(s->review!=REVIEW_ENABLE||s->chosen),true);
  }else{
-   button(c,"Import local",20,116,124,32,!s->pid,true);button(c,"Refresh",452,116,128,32,!s->pid,false);
+   button(s,c,"Import local",20,116,124,32,!s->pid,true);button(s,c,"Refresh",452,116,128,32,!s->pid,false);
    ui_text_fit(c,s->available?"Sandbox verified":"Sandbox unavailable · all plugins OFF",154,116,288,32,12,0,muted);
    int rows=visible(h);for(int i=0;i<rows&&i+s->offset<s->count;i++){struct Row*r=&s->rows[i+s->offset];int y=164+i*42;ui_fill(c,20,y,560,38,7,i+s->offset==s->selected?cfg_color(C_SELECTED):card);ui_text_fit(c,r->name,34,y,420,38,14,1,fg);ui_text(c,r->enabled?"ON":"OFF",520,y,38,12,0,muted);}
    if(!s->count)ui_text_fit(c,"No local Blood plugins installed.",20,164,560,36,13,0,muted);
-   int y0=164+rows*42;if(s->count>rows){button(c,"Prev",20,y0,80,28,s->offset>0,false);button(c,"Next",108,y0,80,28,s->offset+rows<s->count,false);}
-   if(s->selected>=0&&s->selected<s->count){struct Row*r=&s->rows[s->selected];int y=h-190;ui_text_fit(c,r->id,20,y,560,22,12,1,fg);char role[160]="Permissions: ";for(int i=0;i<4;i++)if(r->caps&(1u<<i)){g_strlcat(role,roles[i],sizeof role);g_strlcat(role,(r->grants&(1u<<i))?" ✓  ":"  ",sizeof role);}ui_text_fit(c,role,20,y+22,560,22,11,0,muted);
-     button(c,r->grants?"Disable":"Enable",20,h-146,130,32,!s->pid&&(s->available||r->grants),true);button(c,"Preview",154,h-146,106,32,!s->pid&&r->enabled&&(r->grants&1u)&&s->available,false);button(c,"Pin widget",266,h-146,94,32,!s->pid&&r->enabled&&(r->grants&1u)&&s->available,false);button(c,"Actions",366,h-146,88,32,!s->pid&&r->enabled&&(r->grants&6u)&&s->available,false);button(c,"Remove",460,h-146,120,32,!s->pid,false);
+   int y0=164+rows*42;if(s->count>rows){button(s,c,"Prev",20,y0,80,28,s->offset>0,false);button(s,c,"Next",108,y0,80,28,s->offset+rows<s->count,false);}
+   if(s->selected>=0&&s->selected<s->count){struct Row*r=&s->rows[s->selected];int y=h-190;ui_text_fit(c,r->id,20,y,560,22,12,1,fg);char role[160]="Permissions: ";for(int i=0;i<4;i++)if(r->caps&(1u<<i)){g_strlcat(role,roles[i],sizeof role);g_strlcat(role,(r->grants&(1u<<i))?" (allowed)  ":"  ",sizeof role);}ui_text_fit(c,role,20,y+22,560,22,11,0,muted);
+     button(s,c,r->grants?"Disable":"Enable",20,h-146,130,32,!s->pid&&(s->available||r->grants),true);button(s,c,"Preview",154,h-146,106,32,!s->pid&&r->enabled&&(r->grants&1u)&&s->available,false);button(s,c,"Pin widget",266,h-146,94,32,!s->pid&&r->enabled&&(r->grants&1u)&&s->available,false);button(s,c,"Actions",366,h-146,88,32,!s->pid&&r->enabled&&(r->grants&6u)&&s->available,false);button(s,c,"Remove",460,h-146,120,32,!s->pid,false);
      if(*s->preview)ui_text_fit(c,s->preview,20,h-108,560,24,13,0,fg);
    }
  }

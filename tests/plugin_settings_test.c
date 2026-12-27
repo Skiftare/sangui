@@ -25,6 +25,7 @@ int main(int argc,char **argv){
   }
 
   PluginSettings*s=plugin_settings_new(true);assert(s&&s->count==1&&!s->available);
+  assert(plugin_settings_hit(s,30,490,620)<0&&plugin_settings_hit(s,180,490,620)<0&&plugin_settings_hit(s,290,490,620)<0);
   assert(plugin_settings_click(s,PS_ENABLE)==1&&s->review==REVIEW_NONE&&!s->pid);
   assert(plugin_settings_click(s,PS_PREVIEW)==0&&!s->pid);
   assert(plugin_settings_click(s,PS_DELETE)==1&&s->review==REVIEW_DELETE);

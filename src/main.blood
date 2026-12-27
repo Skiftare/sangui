@@ -31,6 +31,11 @@ priv extern service ShmHost {
     fn cc_panel_hit(h:u64)->u64 = "sangui_shm_cc_panel_hit"
     fn cc_pointer(h:u64,mut out:[i32])->i32 = "sangui_shm_cc_pointer"
     fn cc_pointer_fixture(h:u64,scenario:i32) = "sangui_shm_cc_pointer_fixture"
+    fn home_drag_fixture(h:u64,phase:i32)->i32 = "sangui_shm_home_drag_fixture"
+    fn home_drag_reset(h:u64) = "sangui_shm_home_drag_reset"
+    fn home_drag_register(h:u64,item:i32,x:i32,y:i32,w:i32,height:i32,focus:i32) = "sangui_shm_home_drag_register"
+    fn home_drag_offset(h:u64,item:i32,field:i32)->i32 = "sangui_shm_home_drag_offset"
+    fn home_drag_ghost(h:u64,field:i32)->i32 = "sangui_shm_home_drag_ghost"
     fn home_round(h:u64,x:i32,y:i32,w:i32,height:i32,r:i32,role:i32,outline:i32) = "sangui_shm_home_round"
     fn semantic_icon(h:u64,role:[u8],x:i32,y:i32,size:i32,color:u32)->i32 = "sangui_shm_semantic_icon"
     fn home_vector(h:u64,k:i32,x:i32,y:i32,role:i32) = "sangui_shm_home_vector"
@@ -55,6 +60,8 @@ priv extern service ShmHost {
     fn profile_settings(h:u64) = "sangui_shm_profile_settings"
     fn home_place_icon(h:u64,i:i32,x:i32,y:i32,size:i32) = "sangui_shm_home_place_icon"
     fn home_hover(h:u64,x:i32,y:i32,w:i32,height:i32)->i32 = "sangui_shm_home_hover"
+    fn control_color(h:u64,x:i32,y:i32,w:i32,height:i32,base:u32,hot:u32,down:u32)->u32 = "sangui_shm_control_color"
+    fn control_tip(h:u64,x:i32,y:i32,w:i32,height:i32,label:[u8]) = "sangui_shm_control_tip"
     fn start_scroll_fixture(h:u64,offset:i32)->i32 = "sangui_shm_start_scroll_fixture"
     fn home_fixture_click(h:u64,x:i32,y:i32)->i32 = "sangui_shm_home_fixture_click"
     fn home_view(h:u64)->i32 = "sangui_shm_home_view"
@@ -570,6 +577,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
     if args.len()==3&&args[0]=="--control-pointer-fixture" {return cc_pointer_fixture(ShmHost.parse_int(std.bytes.of_str(args[1])),args[2])}
     if args.len()==3&&args[0]=="--preview-control-center" {return cc_preview(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))}
     if args.len()==2&&args[0]=="--preview-video-wallpaper" {return preview_video_wallpaper(args[1])}
+    if args.len()==5&&args[0]=="--start-drag-fixture" {return home_drag_fixture_live(args[4],ShmHost.parse_int(std.bytes.of_str(args[1])),ShmHost.parse_int(std.bytes.of_str(args[2])),ShmHost.parse_int(std.bytes.of_str(args[3])))}
     if args.len()==3&&args[0]=="--start-home-native-fixture" {return home_native_fixture(args[2],ShmHost.parse_int(std.bytes.of_str(args[1])))}
     if args.len()==4&&args[0]=="--preview-start-motion" {
         let p=ShmHost.preview_scaled(480,380,ShmHost.parse_int(std.bytes.of_str(args[2])))

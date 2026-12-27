@@ -41,9 +41,9 @@ priv fn cc_mask(kind:i32)->i32 {
 priv fn cc_click(s:[i32;12],kind:i32,x:i32,y:i32)->CcAction {
     let none=CcAction{field:-1,value:-1}
     if kind<0||kind>11 {return none}
-    if kind==CC_BATTERY&&y>=116&&y<150&&x>=16&&x<284 {
+    if kind==CC_BATTERY&&y>=116&&y<148&&x>=16&&x<284 {
         let p=(x-16)/90
-        if p<3&&s[CC_PROFILES.to_u64()]>0&&(s[CC_PROFILES.to_u64()]&(1<<p))!=0 {return CcAction{field:CC_PROFILE,value:p}}
+        if p<3&&(x-16)%90<88&&s[CC_PROFILES.to_u64()]>0&&(s[CC_PROFILES.to_u64()]&(1<<p))!=0 {return CcAction{field:CC_PROFILE,value:p}}
         return none
     }
     if s[kind.to_u64()]<0 {return none}
@@ -53,10 +53,10 @@ priv fn cc_click(s:[i32;12],kind:i32,x:i32,y:i32)->CcAction {
     if kind==CC_BRIGHTNESS&&x>=16&&x<284&&y>=57&&y<95 {
         return CcAction{field:kind,value:std.num.max(1,std.num.min(100,(x-16)*100/267))}
     }
-    if kind==CC_AUDIO&&s[CC_MUTE.to_u64()]>=0&&x>=16&&x<284&&y>=108&&y<144 {
+    if kind==CC_AUDIO&&s[CC_MUTE.to_u64()]>=0&&x>=16&&x<284&&y>=108&&y<140 {
         return CcAction{field:CC_MUTE,value:1-s[CC_MUTE.to_u64()]}
     }
-    if (kind==CC_CAFFEINE||kind==CC_WIFI||kind==CC_BLUETOOTH)&&x>=16&&x<284&&y>=57&&y<95 {
+    if (kind==CC_CAFFEINE||kind==CC_WIFI||kind==CC_BLUETOOTH)&&x>=16&&x<284&&y>=57&&y<89 {
         return CcAction{field:kind,value:1-s[kind.to_u64()]}
     }
     none

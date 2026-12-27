@@ -1,5 +1,7 @@
 """Native Blood/Cairo fixture routes, no live control services or writes to user config."""
 import os
+import io
+from PIL import Image, ImageChops
 import pathlib
 import struct
 import subprocess
@@ -21,8 +23,13 @@ with tempfile.TemporaryDirectory() as d:
     before = render(["--preview-control-center","8"], "wifi.png", (300,112))
     after = render(["--control-pointer-fixture","0"], "left-click.png", (300,112))
     assert before != after, "valid press/release did not change fixture UI"
+    baseline=Image.open(io.BytesIO(before)).convert("RGB")
     for scenario in range(1,5):
-        assert render(["--control-pointer-fixture",str(scenario)],f"rejected-{scenario}.png",(300,112)) == before
+        frame=render(["--control-pointer-fixture",str(scenario)],f"rejected-{scenario}.png",(300,112))
+        bounds=ImageChops.difference(baseline,Image.open(io.BytesIO(frame)).convert("RGB")).getbbox()
+        # Rejected actions may still show genuine hover, never a changed device state.
+        if scenario==4: assert bounds is None
+        else: assert bounds is not None and bounds[0]>=16 and bounds[1]>=57 and bounds[2]<=284 and bounds[3]<=89,bounds
     for kind,height in [(0,168),(4,112),(5,160),(7,112),(9,112)]:
         render(["--preview-control-center", str(kind)], f"control-{kind}.png", (300,height))
     assert not (root/"sangui"/"config.ini").exists(), "fixture saved a real configuration"

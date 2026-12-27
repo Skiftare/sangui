@@ -194,6 +194,8 @@ int cfg_tray_forced_visible(const char*id);
 int cfg_tray_rank(const char*id,int hidden);
 int cfg_tray_order(const char*const*ids,int n,int hidden,const char*moved);
 char **cfg_folders(void);
+char **cfg_start_order(void);
+int cfg_start_reorder(const char *const *order,int count,const char *app,const char *folder,const char *second);
 char **cfg_folder_apps(const char*name);
 
 /* Start footer Places, ordered local directories. Returned strings are owned. */

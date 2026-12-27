@@ -10,9 +10,12 @@ priv fn cc_label(h:u64,t:str,x:i32,y:i32,height:i32,size:i32,bold:i32,col:u32) n
     ShmHost.text(h,std.bytes.of_str(t),x,y,height,size,bold,col)
 }
 priv fn cc_button(h:u64,t:str,x:i32,y:i32,w:i32,active:bool,enabled:bool) needs {ShmHost} {
-    ShmHost.rect(h,x,y,w,32,if active {ShmHost.color(3)} else {ShmHost.color(6)})
+    let r=Rect{x:x,y:y,w:w,h:32}
+    let base=ShmHost.color(if active {8} else {2})
+    if enabled {notice_hover_surface(h,r,base)} else {notice_round(h,r,base)}
+    if active {ShmHost.home_round(h,x,y,w,32,6,10,1)}
     let tw=ShmHost.text_width(h,std.bytes.of_str(t),11,1)
-    cc_label(h,t,x+std.num.max(0,(w-tw)/2),y,32,11,1,if active {ShmHost.color(9)} else if enabled {ShmHost.color(4)} else {ShmHost.color(5)})
+    cc_label(h,t,x+std.num.max(0,(w-tw)/2),y,32,11,1,if enabled {ShmHost.color(4)} else {ShmHost.color(5)})
     if enabled {ShmHost.cursor_region(h,x,y,w,32,CURSOR_HAND)}
 }
 priv fn cc_icon(h:u64,kind:i32,x:i32,y:i32,active:bool) needs {ShmHost} {
@@ -87,10 +90,10 @@ priv fn cc_draw(h:u64,s:[i32;12],kind:i32,failed:bool)->i32 needs {ShmHost} {
         }
     } else if kind==CC_AUDIO||kind==CC_BRIGHTNESS {
         cc_label(h,cc_status(s,kind),16,51,28,16,1,fg)
-        ShmHost.rect(h,16,85,268,5,edge)
+        ShmHost.home_round(h,16,85,268,5,3,6,0)
         if n>=0 {
-            ShmHost.rect(h,16,85,268*n/100,5,accent)
-            ShmHost.rect(h,16+std.num.min(263,268*n/100),81,5,13,accent)
+            if n>0 {ShmHost.home_round(h,16,85,268*n/100,5,3,3,0)}
+            ShmHost.home_round(h,16+std.num.max(0,std.num.min(258,268*n/100-5)),82,10,10,5,3,0)
             ShmHost.cursor_region(h,16,57,268,38,CURSOR_HAND)
         }
         if kind==CC_AUDIO {cc_button(h,if s[CC_MUTE.to_u64()]==1 {"Unmute"} else {"Mute"},16,108,268,s[CC_MUTE.to_u64()]==1,s[CC_MUTE.to_u64()]>=0)}
@@ -118,8 +121,8 @@ priv fn cc_draw_osd(h:u64,osd:CcOsd)->i32 needs {ShmHost} {
     ShmHost.fill(h,ShmHost.color(1))
     cc_icon(h,osd.kind,16,13,!osd.muted)
     cc_label(h,if osd.muted {"Muted"} else {"${osd.value}%"},45,4,36,14,1,ShmHost.color(4))
-    ShmHost.rect(h,16,48,268,5,ShmHost.color(6))
-    ShmHost.rect(h,16,48,268*osd.value/100,5,if osd.muted {ShmHost.color(5)} else {ShmHost.color(3)})
+    ShmHost.home_round(h,16,48,268,5,3,6,0)
+    if osd.value>0 {ShmHost.home_round(h,16,48,268*osd.value/100,5,3,if osd.muted {5} else {3},0)}
     if ShmHost.present(h)<0 {return -1}
     1
 }
@@ -173,6 +176,7 @@ priv fn cc_pointer_fixture(scenario:i32,path:str)->u8 needs {ShmHost} {
     defer ShmHost.close(h)
     ShmHost.mode(h,CC_POPUP)
     let s=cc_fixture()
+    if cc_draw(h,s,CC_WIFI,false)!=1 {return 2u8}
     ShmHost.cc_pointer_fixture(h,scenario)
     let fired=cc_popup_event(h,s,CC_WIFI)
     if scenario==0 {

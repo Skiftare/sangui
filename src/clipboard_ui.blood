@@ -3,6 +3,7 @@ pub extern service ClipboardHost {
  fn preview()->u64 = "sangui_clip_preview"
  fn preview_mode(enabled:i32)->u64 = "sangui_clip_preview_mode"
  fn count(h:u64)->i32 = "sangui_clip_count"
+ fn enabled(h:u64)->i32 = "sangui_clip_enabled"
  fn selected(h:u64)->i32 = "sangui_clip_selected"
  fn rect(h:u64,x:i32,y:i32,w:i32,ht:i32,role:i32) = "sangui_clip_rect"
  fn text(h:u64,t:[u8],x:i32,y:i32,w:i32,ht:i32,size:i32,role:i32,bold:i32) = "sangui_clip_text"
@@ -18,7 +19,7 @@ pub fn clipboard_draw(h:u64,w:i32) needs {ClipboardHost} {
  ClipboardHost.header(h,w)
  ClipboardHost.search(h,w)
  let n=std.num.min(CLIP_ROWS,ClipboardHost.count(h))
- if n==0 {ClipboardHost.text(h,std.bytes.of_str("No items in history"),24,106,w-48,48,13,3,0)}
+ if n==0&&ClipboardHost.enabled(h)!=0 {ClipboardHost.text(h,std.bytes.of_str("No items in history"),24,106,w-48,48,13,3,0)}
  let i:i32=0
  while i<n {ClipboardHost.row(h,i,100+i*54,w);i+=1}
  ClipboardHost.footer(h,w)

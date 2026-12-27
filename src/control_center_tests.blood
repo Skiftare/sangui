@@ -16,6 +16,10 @@ test "Power profile buttons honor offered profiles" {
     assert cc_click(v,CC_BATTERY,60,130)==CcAction{field:CC_PROFILE,value:0}
     assert cc_click(v,CC_BATTERY,240,130)==CcAction{field:-1,value:-1}
     assert cc_click(v,CC_BATTERY,140,130)==CcAction{field:CC_PROFILE,value:1}
+    assert cc_click(v,CC_BATTERY,104,130)==CcAction{field:-1,value:-1}
+    assert cc_click(v,CC_BATTERY,60,148)==CcAction{field:-1,value:-1}
+    assert cc_click(v,CC_WIFI,100,92)==CcAction{field:-1,value:-1}
+    assert cc_click(v,CC_AUDIO,100,142)==CcAction{field:-1,value:-1}
 }
 test "OSD displays only actual observed level or mute changes and expires" {
     let a=cc_empty()

@@ -34,9 +34,15 @@ priv fn ah_icon(h:u64,t:str,x:i32,y:i32,col:u32) needs {ShmHost} {
     else {let i=0i32;while i<5 {let dx=if t=="‹" {i} else {-i};ShmHost.rect(h,x+dx,y-1-i,2,2,col);ShmHost.rect(h,x+dx,y-1+i,2,2,col);i=i+1}}
 }
 priv fn ah_button(h:u64,t:str,x:i32,y:i32,w:i32,enabled:bool,accent:bool) needs {ShmHost} {
-    ShmHost.editor_button(h,x,y,w,30,if enabled&&accent {ShmHost.color(3)} else {ShmHost.color(2)})
-    let col=if !enabled {ShmHost.color(5)} else if accent {ShmHost.color(0)} else {ShmHost.color(4)}
-    if t=="×"||t=="+"||t=="‹"||t=="›" {ah_icon(h,t,x+w/2,y+15,col)}
+    let base=if enabled&&accent {ShmHost.color(3)} else {ShmHost.color(2)}
+    let hot=if accent {motion_color(base,ShmHost.color(4),10)} else {ShmHost.color(7)}
+    let down=if accent {motion_color(base,ShmHost.color(0),16)} else {ShmHost.color(8)}
+    ShmHost.editor_button(h,x,y,w,30,if enabled {ShmHost.control_color(h,x,y,w,30,base,hot,down)} else {base})
+    let col=if !enabled {ShmHost.color(5)} else if accent {ShmHost.color(9)} else {ShmHost.color(4)}
+    let role=if t=="Settings" {"settings"} else if t=="Back" {"back"} else if t=="Sessions" {"list"} else if t=="Send" {"forward"} else if t=="Cancel" {"close"} else {""}
+    let tip=if t=="×" {"Close"} else if t=="+" {"New session"} else if t=="‹" {"Previous page"} else if t=="›" {"Next page"} else {t.clone()}
+    if role!=""&&ShmHost.semantic_icon(h,std.bytes.of_str(role),x+(w-18)/2,y+6,18,col)!=0 {if enabled {ShmHost.control_tip(h,x,y,w,30,std.bytes.of_str(tip))}}
+    else if t=="×"||t=="+"||t=="‹"||t=="›" {ah_icon(h,t,x+w/2,y+15,col);if enabled {ShmHost.control_tip(h,x,y,w,30,std.bytes.of_str(tip))}}
     else {let tw=ShmHost.text_width(h,std.bytes.of_str(t),12,1);let bookmark=t=="Saved ID"&&w>tw+28&&ShmHost.semantic_icon(h,std.bytes.of_str("bookmark"),x+8,y+7,16,col)!=0;ah_text(h,t,x+(w-tw)/2+if bookmark {8} else {0},y+4,12,1,col)}
     if enabled {ShmHost.cursor_region(h,x,y,w,30,CURSOR_HAND)}
 }
@@ -75,7 +81,7 @@ priv fn ah_model_label(s:AgentState)->str {
     if s.model_current!="" {s.model_current.clone()} else {"Provider / model · agent default"}
 }
 priv fn ah_dropdown(h:u64,t:str,x:i32,y:i32,w:i32,enabled:bool) needs {ShmHost} {
-    ShmHost.editor_button(h,x,y,w,34,ShmHost.color(2));ah_text(h,ah_fit(h,t,w-42,13),x+12,y+6,13,1,if enabled {ShmHost.color(4)} else {ShmHost.color(5)})
+    ShmHost.editor_button(h,x,y,w,34,if enabled {ShmHost.control_color(h,x,y,w,34,ShmHost.color(2),ShmHost.color(7),ShmHost.color(8))} else {ShmHost.color(2)});ah_text(h,ah_fit(h,t,w-42,13),x+12,y+6,13,1,if enabled {ShmHost.color(4)} else {ShmHost.color(5)})
     ah_icon(h,"down",x+w-21,y+15,ShmHost.color(5));if enabled {ShmHost.cursor_region(h,x,y,w,34,CURSOR_HAND)}
 }
 priv fn ah_rows(h:u64,view:i32)->i32 needs {ShmHost} {std.num.max(3,std.num.min(18,(ShmHost.height(h)-(if view==3 {386} else {310}))/39))}
@@ -98,7 +104,7 @@ priv fn draw_agent_hub(h:u64,s:AgentState,mut f:AgentForm,shift:i32)->i32 needs 
     ShmHost.agent_fill(h,shift,ShmHost.color(0),s.revision)
     ShmHost.rect(h,0,0,1,height,ShmHost.color(2))
     ah_text(h,"Agent Hub",16,16,21,1,ShmHost.color(4))
-    ah_button(h,if f.view==1 {"Back"} else {"Settings"},w-126,13,70,true,false)
+    ah_button(h,if f.view==1 {"Back"} else {"Settings"},w-84,13,31,s.phase!=ACP_PROMPT&&s.phase!=ACP_CANCEL&&s.permission_id=="",false)
     ah_button(h,"×",w-47,13,31,true,false)
     let presets=agent_presets();let p=presets[f.preset.to_u64()]
     let connected=s.phase!=ACP_IDLE&&s.phase!=ACP_ERROR
@@ -127,7 +133,7 @@ priv fn draw_agent_hub(h:u64,s:AgentState,mut f:AgentForm,shift:i32)->i32 needs 
     } else if f.view==2||f.view==3||f.view==4 {
         let matches=ah_model_matches(s,f.filter);let total=if f.view==2 {presets.len().to_i32()} else if f.view==3 {matches.len().to_i32()} else {s.sessions.len().to_i32()}
         ah_text(h,if f.view==2 {"Choose agent"} else if f.view==3 {"Provider / model"} else {"Sessions"},16,165,16,1,ShmHost.color(4))
-        ah_button(h,"Back",w-76,161,60,true,false)
+        ah_button(h,"Back",w-48,161,32,true,false)
         let rows=ah_rows(h,f.view);let start=f.page*rows;let i=0i32
         let list_y=if f.view==3 {270} else {200}
         if f.view==3 {ah_field(h,f.filter.clone(),"Search",196,true,0)}
@@ -153,7 +159,7 @@ priv fn draw_agent_hub(h:u64,s:AgentState,mut f:AgentForm,shift:i32)->i32 needs 
         ah_button(h,if f.cwd==""||f.argv=="" {"Configure profile"} else {"Connect"},16,height-57,content,true,true)
     } else {
         let title=if s.session_title!="" {s.session_title.clone()} else if s.session!="" {"Conversation"} else {"Choose a session"}
-        ah_text(h,ah_fit(h,title,w-146,13),16,168,13,1,ShmHost.color(4));ah_button(h,"Sessions",w-116,161,76,s.phase==ACP_READY&&(s.can_list||s.can_load||s.can_resume),false);ah_button(h,"+",w-34,161,18,s.phase==ACP_READY,false)
+        ah_text(h,ah_fit(h,title,w-120,13),16,168,13,1,ShmHost.color(4));ah_button(h,"Sessions",w-84,161,32,s.phase==ACP_READY&&(s.can_list||s.can_load||s.can_resume),false);ah_button(h,"+",w-46,161,30,s.phase==ACP_READY,false)
         let status_lines=ah_wrap(h,s.status.clone(),content);let si=0i32;while si<3&&si.to_u64()<status_lines.len(){ah_text(h,status_lines[si.to_u64()].clone(),16,200+si*18,12,0,ShmHost.color(5));si=si+1}
         let chat_y=260;if s.tool!="" {ah_text(h,ah_fit(h,s.tool.clone(),content,12),16,243,12,0,ShmHost.color(5))}
         if f.wrapped_text!=s.reply||f.wrapped_width!=content {f.wrapped=ah_wrap(h,s.reply,content);f.wrapped_width=content;f.wrapped_text=s.reply.clone()}
@@ -163,9 +169,9 @@ priv fn draw_agent_hub(h:u64,s:AgentState,mut f:AgentForm,shift:i32)->i32 needs 
         if start>0||f.page>0 {ah_button(h,"‹",16,height-140,34,start>0,false);ah_button(h,"›",58,height-140,34,f.page>0,false)}
         ah_button(h,"Disconnect",w-104,height-140,88,true,false)
         ShmHost.rect(h,16,height-99,content,1,ShmHost.color(2));ah_text(h,"Message",16,height-93,12,1,ShmHost.color(5))
-        let input_w=content-86;ShmHost.editor_button(h,16,height-69,input_w,38,ShmHost.color(2))
+        let input_w=content-44;ShmHost.editor_button(h,16,height-69,input_w,38,ShmHost.color(2))
         if s.phase==ACP_READY&&s.session!="" {ShmHost.agent_entry(h,std.bytes.of_str(f.input),24,height-69,input_w-16,38);ShmHost.cursor_region(h,16,height-69,input_w,38,CURSOR_TEXT)}
-        ah_button(h,if s.phase==ACP_PROMPT {"Cancel"} else {"Send"},w-94,height-65,78,s.phase==ACP_PROMPT||s.phase==ACP_READY&&s.session!=""&&f.input!="",true)
+        ah_button(h,if s.phase==ACP_PROMPT {"Cancel"} else {"Send"},w-52,height-65,36,s.phase==ACP_PROMPT||s.phase==ACP_READY&&s.session!=""&&f.input!="",true)
     }
     ShmHost.agent_choose_draw(h)
     if ShmHost.present(h)<0 {return -1};1
@@ -207,7 +213,7 @@ priv fn run_agent_hub(origin:i32)->u8 needs {ShmHost,AcpPipe} {
                 if s.permission_id!="" {
                     if click&&ah_inside(x,y,16,height-57,half,30) {s=agent_permission(proc,move s,false)}
                     else if click&&ah_inside(x,y,24+half,height-57,half,30)&&agent_permission_rendered(f,s) {s=agent_permission(proc,move s,true)}
-                } else if click&&ah_inside(x,y,w-126,13,70,30)&&s.phase!=ACP_PROMPT&&s.phase!=ACP_CANCEL {
+                } else if click&&ah_inside(x,y,w-84,13,31,30)&&s.phase!=ACP_PROMPT&&s.phase!=ACP_CANCEL {
                     if f.view==1 {agent_profile_read(mut f,f.preset);f.view=0;ah_write_input(h,"")}
                     else {f.view=1;f.field=0;ah_write_input(h,f.cwd.clone())}
                 } else if click&&ah_inside(x,y,16,61,content,34)&&(proc==0||s.phase==ACP_READY) {f.view=2;f.page=0}
@@ -225,7 +231,7 @@ priv fn run_agent_hub(origin:i32)->u8 needs {ShmHost,AcpPipe} {
                     }
                 } else if f.view==2||f.view==3||f.view==4 {
                     let rows=ah_rows(h,f.view);let matches=ah_model_matches(s,f.filter);let list_y=if f.view==3 {270} else {200};let total=if f.view==2 {12} else if f.view==3 {matches.len().to_i32()} else {s.sessions.len().to_i32()}
-                    if click&&ah_inside(x,y,w-76,161,60,30) {f.view=0;f.page=0;ah_write_input(h,f.input.clone())}
+                    if click&&ah_inside(x,y,w-48,161,32,30) {f.view=0;f.page=0;ah_write_input(h,f.input.clone())}
                     else if click&&ah_inside(x,y,16,height-57,42,30) {f.page=std.num.max(0,f.page-1)}
                     else if click&&ah_inside(x,y,w-58,height-57,42,30) {if (f.page+1)*rows<total {f.page=f.page+1} else if f.view==4&&s.next_cursor!="" {s=agent_list_more(proc,move s,agent_canonical(f.cwd.clone()),now);f.page=0}}
                     else if click&&f.view==4&&ah_inside(x,y,16,height-99,132,30)&&s.phase==ACP_READY&&s.session!=""&&f.preset<7 {s.status=if AcpPipe.bookmark_save(f.preset,std.bytes.of_str(s.session))==0 {"Saved local resume ID"} else {"Could not save private bookmark"};f.view=0}
@@ -250,12 +256,12 @@ priv fn run_agent_hub(origin:i32)->u8 needs {ShmHost,AcpPipe} {
                     }
                 } else {
                     if click&&ah_inside(x,y,w-104,height-140,88,30) {AcpPipe.close(proc);proc=0;s=agent_state();f.input="";f.page=0;ah_write_input(h,"")}
-                    else if click&&ah_inside(x,y,w-116,161,76,30)&&s.phase==ACP_READY {f.page=0;if s.can_list {s=agent_list(proc,move s,agent_canonical(f.cwd.clone()),now);f.view=4} else if s.can_load||s.can_resume {f.view=5;f.input="";ah_write_input(h,"")}}
-                    else if click&&ah_inside(x,y,w-34,161,18,30)&&s.phase==ACP_READY {s=agent_open_session(proc,move s,agent_canonical(f.cwd.clone()),"",now);f.page=0}
+                    else if click&&ah_inside(x,y,w-84,161,32,30)&&s.phase==ACP_READY {f.page=0;if s.can_list {s=agent_list(proc,move s,agent_canonical(f.cwd.clone()),now);f.view=4} else if s.can_load||s.can_resume {f.view=5;f.input="";ah_write_input(h,"")}}
+                    else if click&&ah_inside(x,y,w-46,161,30,30)&&s.phase==ACP_READY {s=agent_open_session(proc,move s,agent_canonical(f.cwd.clone()),"",now);f.page=0}
                     else if click&&ah_inside(x,y,16,height-140,34,30) {let rows=std.num.max(1,(height-413)/22);if f.wrapped.len().to_i32()>(f.page+1)*rows {f.page=f.page+1}}
                     else if click&&ah_inside(x,y,58,height-140,34,30) {f.page=std.num.max(0,f.page-1)}
 
-                    else if kind==4||click&&ah_inside(x,y,w-94,height-65,78,30) {if s.phase==ACP_PROMPT&&click {s=agent_cancel(proc,move s,now)} else if s.phase==ACP_READY&&s.session!=""&&f.input!="" {s=agent_submit(proc,move s,f.input.clone(),now);f.input="";f.page=0;ah_write_input(h,"")}}
+                    else if kind==4||click&&ah_inside(x,y,w-52,height-65,36,30) {if s.phase==ACP_PROMPT&&click {s=agent_cancel(proc,move s,now)} else if s.phase==ACP_READY&&s.session!=""&&f.input!="" {s=agent_submit(proc,move s,f.input.clone(),now);f.input="";f.page=0;ah_write_input(h,"")}}
                 }
                 dirty=true
             }

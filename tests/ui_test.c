@@ -28,6 +28,8 @@ int main(int argc,char**argv){
  assert(cfg_lang_mode()==1&&!cfg_labels()&&cfg_motion());
  ipc_preview();cfg_set_lang(0);assert(language_width()>44&&language_width()<142&&mod_width(M_LANGUAGE)==language_width());cfg_set_lang(1);assert(mod_width(M_LANGUAGE)==44);ipc_close();
  uint64_t h=sangui_shm_preview(620,620);assert(h);struct host*s=host(h);s->mode=1;s->result_count=12;s->inside=true;
+ sangui_shm_cursor_region(h,12,12,200,38,POINTER_HAND);s->px=24;s->py=24;hover_update(s);assert(s->hover_zone==12000&&(s->pending&REDRAW));
+ s->pending=0;s->px+=3;hover_update(s);assert(s->pending==0);s->home_view=-1;
  s->px=16+147*2+10;s->py=146+104+10;hover_update(s);assert(s->selected==6 && (s->pending&REDRAW));
  s->pending=0;s->px+=3;hover_update(s);assert(s->pending==0);
  s->click_button=0x110;s->click_x=520;s->click_y=31;assert(sangui_shm_menu_event(h,CLICK)==2);
@@ -113,7 +115,7 @@ int main(int argc,char**argv){
  cfg_set_theme(0);sangui_shm_close(controls);
  s->widget_zone=-1;s->inside=true;s->settings_tab=0;
  assert(sangui_shm_begin(h)==1);sangui_shm_fill(h,cfg_color(C_BG));sangui_shm_designer_begin(h);sangui_shm_designer_zone(h,1,208,140,184,124);
- sangui_shm_designer_module(h,M_START,1,212,164,55,42);
+ int start_instance=cfg_instance(module_pos(M_START));sangui_shm_designer_module(h,start_instance,1,212,164,55,42);
  sangui_shm_designer_module(h,M_SETTINGS,-1,472,362,109,52);sangui_shm_designer_end(h);assert(sangui_shm_present(h)==0);
  s->px=740;s->py=380;pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_PRESSED);assert(s->pressed_widget==M_SETTINGS);
  pointer_motion(s,NULL,0,wl_fixed_from_int(480),wl_fixed_from_int(185));assert(s->widget_dragged);
@@ -123,7 +125,7 @@ int main(int argc,char**argv){
  pointer_motion(s,NULL,0,wl_fixed_from_int(459),wl_fixed_from_int(148));assert(s->widget_dragged);
  pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_RELEASED);assert(sangui_shm_settings_event(h,CLICK)==1&&cfg_zone(M_WORKSPACES)==1);assert(cfg_panel_undo()==0&&cfg_zone(M_WORKSPACES)==0);
  pointer_motion(s,NULL,0,wl_fixed_from_int(500),wl_fixed_from_int(230));assert(!s->widget_dragged&&s->widget_zone==-1);
- s->px=480;s->py=185;pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_PRESSED);assert(s->pressed_widget==M_START);
+ s->px=480;s->py=185;pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_PRESSED);assert(s->pressed_widget==start_instance);
  pointer_motion(s,NULL,0,wl_fixed_from_int(920),wl_fixed_from_int(560));pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_RELEASED);assert(sangui_shm_settings_event(h,CLICK)==0&&module_pos(M_START)>=0&&cfg_zone(M_START)==1);
 
  s->next_width=900;s->next_height=680;top_configure(s,NULL,1000,700,NULL);assert(s->next_width==1000&&s->next_height==700);top_configure(s,NULL,0,0,NULL);assert(s->next_width==1000);
@@ -147,11 +149,11 @@ int main(int argc,char**argv){
  sangui_shm_close(drag);taskbar_clear();ipc_close();
  s->mode=0;s->inside=true;s->pointer_pressed=false;ipc_preview_count(2);taskbar_preview_separate();
  s->task_hit_count=1;s->task_hits[0].x=100;s->task_hits[0].w=40;snprintf(s->task_hits[0].key,sizeof s->task_hits[0].key,"%s",taskbar_key(0));s->px=110;
- uint64_t token=sangui_shm_hover_identity(h);assert(token&&sangui_shm_hover_identity(h)==token);
- g_unsetenv("HYPRLAND_INSTANCE_SIGNATURE");assert(sangui_shm_hover_step(h,token)==1&&sangui_shm_hover_height()==72);
- s->pointer_pressed=true;snprintf(s->hover_block,sizeof s->hover_block,"%s",s->task_hits[0].key);assert(!sangui_shm_hover_identity(h));s->pointer_pressed=false;
- assert(!sangui_shm_hover_identity(h));s->inside=false;assert(!sangui_shm_hover_identity(h));s->inside=true;
- assert(sangui_shm_hover_identity(h)!=token);sangui_shm_hover_cancel();taskbar_clear();ipc_close();
+ uint64_t token=sangui_shm_group_probe(h);assert(token&&sangui_shm_group_probe(h)==token&&!sangui_shm_hover_identity(h));
+ g_unsetenv("HYPRLAND_INSTANCE_SIGNATURE");assert(sangui_shm_group_epoch(h,token)&&sangui_shm_group_begin(h,token)==1&&!sangui_shm_group_cards()&&sangui_shm_group_valid(h));
+ s->pointer_pressed=true;sangui_shm_group_block(h);assert(!sangui_shm_group_probe(h));s->pointer_pressed=false;
+ assert(!sangui_shm_group_probe(h));s->inside=false;assert(!sangui_shm_group_probe(h));s->inside=true;
+ assert(sangui_shm_group_probe(h)==token);sangui_shm_group_stop();taskbar_clear();ipc_close();
  cfg_toggle_motion();s->mode=1;s->width=620;s->height=620;s->entry_focus=true;s->app_context=0;
  sangui_shm_query(h,(const uint8_t*)"абв",6);s->cursor[0]=s->anchor[0]=2;s->focused=true;caret_reset(s);
  assert(caret_eligible(s)&&s->caret_on&&caret_timeout(s,-1)<=500);

@@ -30,19 +30,8 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
-
-      - name: Confirm exact upstream source
-        run: |
-          set -euo pipefail
-          base=b4dcd99d89285a9d324d18a45f010c69373e4658
-          test "$(git rev-parse HEAD^)" = "$base"
-          # The fork experiment changes only this workflow.
-          git diff --exit-code "$base" HEAD -- . ':(exclude).github/workflows/fedora-installer-smoke.yml'
-          git rev-parse HEAD
-          cat /etc/os-release
-          clang --version
 
       - name: Install and smoke-test as an unprivileged user
         run: |
@@ -56,6 +45,14 @@ jobs:
             PATH=/usr/local/bin:/usr/bin WORKSPACE="$GITHUB_WORKSPACE" bash -s <<'SCRIPT'
           set -euo pipefail
           test "$(id -u)" -ne 0
+          cd "$WORKSPACE"
+          base=b4dcd99d89285a9d324d18a45f010c69373e4658
+          git merge-base --is-ancestor "$base" HEAD
+          # The fork experiment changes only this workflow.
+          git diff --exit-code "$base" HEAD -- . ':(exclude).github/workflows/fedora-installer-smoke.yml'
+          git rev-parse HEAD
+          cat /etc/os-release
+          clang --version
           export TMPDIR="$HOME/tmp"
           export XDG_DATA_HOME="$HOME/custom data"
           export XDG_CONFIG_HOME="$HOME/config"

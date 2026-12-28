@@ -39,9 +39,14 @@ with tempfile.TemporaryDirectory() as work:
     white=render('idle',640,480)
     assert max(white.getpixel((0,0))[:3])<=108, 'wallpaper dim clamps for clock contrast'
     if '--bundled-assets' in sys.argv[2:]:
-        # Isolate all XDG fallbacks: only resources beside the built executable
-        # can satisfy this check, as on a source-tree development build.
+        # Isolate Sangui's XDG wallpaper fallbacks, but keep the shared MIME
+        # database: GdkPixbuf needs it to identify JPEG files even by signature.
         empty=root/'empty-data'; empty.mkdir()
+        system_dirs=(env.get('XDG_DATA_DIRS') or '/usr/local/share:/usr/share').split(os.pathsep)
+        mime=next((pathlib.Path(d)/'mime' for d in system_dirs if d and
+                   (pathlib.Path(d)/'mime/mime.cache').is_file()),None)
+        assert mime is not None, 'shared-mime-info database is required for JPEG rendering'
+        (empty/'mime').symlink_to(mime,target_is_directory=True)
         env.update(XDG_DATA_HOME=str(empty), XDG_DATA_DIRS=str(empty))
         assert (exe.parent/'assets/pulse.jpg').is_file()
         assert (exe.parent/'assets/pulse-angular.jpg').is_file()
@@ -49,7 +54,13 @@ with tempfile.TemporaryDirectory() as work:
             ini.write_text(f'[wallpaper]\nselected={name}\nauto_palette=false\n[lockscreen]\nbackground=wallpaper\ndim=58\nblur=0\n')
             return render('idle',640,480)
         pulse=builtin('Pulse'); angular=builtin('Pulse Angular')
-        assert ImageChops.difference(pulse.convert('RGB'), angular.convert('RGB')).getbbox(), 'bundled wallpapers must not both fall back to the same solid color'
+        ini.write_text('[lockscreen]\nbackground=solid\n')
+        solid=render('idle',640,480)
+        # Compare a corner of the background, not the clock or text palette.
+        def corner(image): return image.convert('RGB').crop((0,0,96,96))
+        assert ImageChops.difference(corner(pulse),corner(solid)).getbbox(), 'Pulse must render its bundled JPEG'
+        assert ImageChops.difference(corner(angular),corner(solid)).getbbox(), 'Pulse Angular must render its bundled JPEG'
+        assert ImageChops.difference(corner(pulse),corner(angular)).getbbox(), 'bundled wallpaper choices must visibly differ'
     for arg in ('bad','-1','90000'):
         result=subprocess.run([exe,'--preview',arg,'320','1','idle',root/'invalid.png'],env=env)
         assert result.returncode!=0 and not (root/'invalid.png').exists()

@@ -6,9 +6,82 @@ sangui_os_id() {
     awk -F= '$1=="ID" { gsub(/^"|"$/, "", $2); print $2; exit }' /etc/os-release
 }
 
+# Refuse non-file destinations (including dangling symlinks) and unusable parents.
+sangui_preflight() {
+    local dest dir
+    for dest in "$@"; do
+        if [[ -L $dest || ( -e $dest && ! -f $dest ) ]]; then
+            printf 'Destination is not a regular file: %s\n' "$dest" >&2
+            return 1
+        fi
+        dir=${dest%/*}
+        while [[ -n $dir && ! -e $dir && ! -L $dir ]]; do dir=${dir%/*}; done
+        if [[ ! -d ${dir:-/} || ! -w ${dir:-/} || ! -x ${dir:-/} ]]; then
+            printf 'Destination parent is not a writable directory: %s\n' "${dir:-/}" >&2
+            return 1
+        fi
+    done
+}
+
+# Stage files alongside their destinations for atomic renames on each filesystem.
+# Publish the executable last. Roll back earlier renames if publication fails.
+sangui_publish() (
+    local binary=$1 i dest stage_dir mode
+    shift
+    local -a destinations=("$@") stages=()
+    local -a sources=(assets/sangui.settings.desktop assets/sangui.agent-hub.desktop
+        assets/sangui-settings.svg assets/sangui-agent-hub.svg
+        assets/pulse.jpg assets/pulse-angular.jpg "$binary")
+    local committing=0
+    cleanup() {
+        local status=$? i stage
+        trap - EXIT
+        for ((i=${#stages[@]}-1; i>=0; i--)); do
+            stage=${stages[i]}
+            if ((committing)) && [[ ! -e $stage/new ]]; then
+                if [[ -e $stage/old ]]; then
+                    if ! mv -fT -- "$stage/old" "${destinations[i]}"; then
+                        echo "Could not restore ${destinations[i]}; backup retained in $stage" >&2
+                        status=1
+                        continue
+                    fi
+                elif ! rm -f -- "${destinations[i]}"; then
+                    echo "Could not remove newly installed ${destinations[i]}" >&2
+                    status=1
+                fi
+            fi
+            rm -rf -- "$stage"
+        done
+        exit "$status"
+    }
+    trap cleanup EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' HUP TERM
+    for dest in "${destinations[@]}"; do
+        mkdir -p -- "${dest%/*}" || return $?
+    done
+    sangui_preflight "${destinations[@]}" || return $?
+    for i in "${!destinations[@]}"; do
+        dest=${destinations[i]}
+        stage_dir=$(mktemp -d -- "${dest%/*}/.sangui-install.XXXXXX") || return $?
+        stages[i]=$stage_dir
+        mode=644
+        if ((i == ${#destinations[@]}-1)); then mode=755; fi
+        install -T -m "$mode" -- "${sources[i]}" "$stage_dir/new" || return $?
+        if [[ -e $dest ]]; then
+            cp -aT -- "$dest" "$stage_dir/old" || return $?
+        fi
+    done
+    committing=1
+    for i in "${!destinations[@]}"; do
+        mv -fT -- "${stages[i]}/new" "${destinations[i]}" || return $?
+    done
+    committing=0
+)
+
 sangui_install() (
-    local dry=0 skip=0 distro root work answer
-    local -a deps
+    local dry=0 skip=0 distro root work answer data_home
+    local -a deps destinations
     while (($#)); do
         case $1 in
             --help|-h)
@@ -26,6 +99,19 @@ sangui_install() (
     if [[ $(id -u) == 0 ]]; then
         echo 'Do not run this installer as root.' >&2; return 2
     fi
+    data_home=${XDG_DATA_HOME:-$HOME/.local/share}
+    if [[ $data_home != /* ]]; then
+        echo 'XDG_DATA_HOME must be absolute.' >&2; return 2
+    fi
+    destinations=(
+        "$data_home/applications/sangui.settings.desktop"
+        "$data_home/applications/sangui.agent-hub.desktop"
+        "$data_home/icons/hicolor/scalable/apps/sangui-settings.svg"
+        "$data_home/icons/hicolor/scalable/apps/sangui-agent-hub.svg"
+        "$data_home/sangui/wallpapers/pulse.jpg"
+        "$data_home/sangui/wallpapers/pulse-angular.jpg"
+        "$HOME/.local/bin/sangui")
+    sangui_preflight "${destinations[@]}" || return $?
     root=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
     distro=$(sangui_os_id)
     case "$distro" in
@@ -43,7 +129,7 @@ sangui_install() (
     fi
     if ((!skip)); then printf 'Dependencies:'; printf ' %q' sudo "${deps[@]}"; printf '\n'; fi
     echo 'Build: Blood 0.0.25 (Clang 16+), configure includes from pkg-config on non-Arch systems.'
-    printf 'Install: %s/.local/bin/sangui, resources in %s/.local/share\n' "$HOME" "$HOME"
+    printf 'Install: %s/.local/bin/sangui, resources in %s\n' "$HOME" "$data_home"
     if ((dry)); then return; fi
 
     export PATH="$HOME/.blood/bin:$PATH"
@@ -84,13 +170,7 @@ WRAPPER
     blood toolchain install 0.0.25 || return $?
     BLOOD_TOOLCHAIN=0.0.25 blood build --release -o "$work/sangui" || return $?
 
-    install -Dm755 "$work/sangui" "$HOME/.local/bin/sangui"
-    install -Dm644 assets/sangui.settings.desktop "$HOME/.local/share/applications/sangui.settings.desktop"
-    install -Dm644 assets/sangui.agent-hub.desktop "$HOME/.local/share/applications/sangui.agent-hub.desktop"
-    install -Dm644 assets/sangui-settings.svg "$HOME/.local/share/icons/hicolor/scalable/apps/sangui-settings.svg"
-    install -Dm644 assets/sangui-agent-hub.svg "$HOME/.local/share/icons/hicolor/scalable/apps/sangui-agent-hub.svg"
-    install -Dm644 assets/pulse.jpg "$HOME/.local/share/sangui/wallpapers/pulse.jpg"
-    install -Dm644 assets/pulse-angular.jpg "$HOME/.local/share/sangui/wallpapers/pulse-angular.jpg"
+    sangui_publish "$work/sangui" "${destinations[@]}" || return $?
     echo 'Installed. Add ~/.local/bin to PATH if needed and follow README Quick start.'
 )
 

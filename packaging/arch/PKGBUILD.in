@@ -25,6 +25,10 @@ source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
 sha256sums=('@SOURCE_SHA256@')
 
 build() {
+  [[ $pkgver =~ ^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$ ]] || {
+    echo 'Expected a numeric release version' >&2
+    return 1
+  }
   cd "$pkgname-$pkgver"
   # The local AUR compiler already supplies the matching standard-library store.
   # Never invoke the toolchain installer or download anything during compilation.
@@ -36,7 +40,22 @@ build() {
   }
   export BLOOD_TOOLCHAIN=0.0.25 BLOOD_CPU=generic
   export XDG_CACHE_HOME="$srcdir/.cache"
-  blood build --release --frozen -o sangui
+  # The source checksum and pkgver identify this package's release version.
+  # A package-managed installation is never an official user-local archive.
+  local _clang _wrapper _status=0
+  _clang=$(type -P clang) || return 1
+  _wrapper=$(mktemp "$srcdir/.sangui-package-clang.XXXXXX") || return 1
+  cat > "$_wrapper" <<'WRAPPER'
+#!/usr/bin/env bash
+set -euo pipefail
+exec "$SANGUI_AUR_CLANG" "-DSANGUI_BUILD_VERSION=\"$SANGUI_AUR_VERSION\"" \
+  "-DSANGUI_BUILD_OFFICIAL_RELEASE=0" '-DSANGUI_UPDATE_HELPER_SHA256=""' "$@"
+WRAPPER
+  chmod 755 "$_wrapper"
+  SANGUI_AUR_CLANG="$_clang" SANGUI_AUR_VERSION="v$pkgver" BLOOD_CC="$_wrapper" \
+    blood build --release --frozen -o sangui || _status=$?
+  rm -f -- "$_wrapper"
+  return "$_status"
 }
 
 check() {

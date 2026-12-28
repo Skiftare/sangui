@@ -3,7 +3,10 @@
 Package name: `sangui`, version `0.0.1` with `pkgrel=1`. The recipe builds from
 source at GitHub tag `v0.0.1` (a prerelease). `sangui-git` would be a separate
 rolling development package; it is not needed for this release. The compiled
-release tarball is not the source of this package.
+release tarball is not the source of this package. The package embeds its
+validated tag version for Settings, but always identifies itself as
+nonofficial/package-managed: updates remain the package manager’s responsibility,
+and the user-local update helper is neither installed nor trusted by this build.
 
 The AUR has `blood-lang` **0.0.25-1** (anomalyco Blood) as of 2026-12-28. Install
 that build dependency first if makepkg cannot resolve it automatically. The

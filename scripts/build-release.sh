@@ -76,6 +76,7 @@ env -u WAYLAND_DISPLAY "$python" lockscreen/tests/preview.py "$work/sangui-lock"
 "$python" tests/release_identity.py
 "$python" tests/local_release_install.py
 "$python" tests/release_package.py
+"$python" tests/aur_package.py
 "$python" lockscreen/tests/packaging.py
 bash tests/install_test.sh
 # Confirm dynamic runtime libraries were resolved on the build runner.

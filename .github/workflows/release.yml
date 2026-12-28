@@ -14,6 +14,7 @@ on:
       - 'scripts/release-identity.sh'
       - 'scripts/local-release-install.py'
       - 'tests/**'
+      - 'packaging/arch/**'
       - 'lockscreen/tests/**'
       - 'docs/releases/**'
       - 'THIRD_PARTY_NOTICES.md'

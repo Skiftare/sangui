@@ -1,0 +1,93 @@
+name: Fedora 44 installer smoke (fork)
+
+'on':
+  push:
+    branches: ['verify/fedora-installer']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    if: github.repository == 'Skiftare/sangui' && github.ref == 'refs/heads/verify/fedora-installer'
+    runs-on: ubuntu-24.04
+    container: fedora:44
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install build dependencies (disposable container)
+        run: |
+          set -euo pipefail
+          # Exactly the install.sh Fedora package list, plus CI bootstrap tools.
+          dnf -y install gcc clang lld git pkgconf-pkg-config wayland-devel cairo-devel \
+            libxkbcommon-devel glib2-devel json-c-devel gdk-pixbuf2-devel librsvg2 \
+            dejavu-sans-fonts dejavu-sans-mono-fonts hicolor-icon-theme \
+            tar gzip util-linux shadow-utils diffutils python3
+          command -v curl >/dev/null || dnf -y install curl-minimal
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Confirm exact upstream source
+        run: |
+          set -euo pipefail
+          base=b4dcd99d89285a9d324d18a45f010c69373e4658
+          test "$(git rev-parse HEAD^)" = "$base"
+          # The fork experiment changes only this workflow.
+          git diff --exit-code "$base" HEAD -- . ':(exclude).github/workflows/fedora-installer-smoke.yml'
+          git rev-parse HEAD
+          cat /etc/os-release
+          clang --version
+
+      - name: Install and smoke-test as an unprivileged user
+        run: |
+          set -euo pipefail
+          useradd --create-home --shell /bin/bash sangui-ci
+          chown -R sangui-ci "$GITHUB_WORKSPACE"
+          # No token, desktop session, or privileged package manager is passed
+          # to the installer. Its HOME and XDG paths exist only in the container.
+          setpriv --reuid="$(id -u sangui-ci)" --regid="$(id -g sangui-ci)" \
+            --init-groups --no-new-privs env -i HOME=/home/sangui-ci USER=sangui-ci \
+            PATH=/usr/local/bin:/usr/bin WORKSPACE="$GITHUB_WORKSPACE" bash -s <<'SCRIPT'
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          export TMPDIR="$HOME/tmp"
+          export XDG_DATA_HOME="$HOME/custom data"
+          export XDG_CONFIG_HOME="$HOME/config"
+          mkdir -m 700 "$TMPDIR"
+          work=$(mktemp -d)
+          archive=blood-0.0.25-linux-x86_64.tar.gz
+          cd "$work"
+          curl -fsSL --retry 3 "https://github.com/anomalyco/blood/releases/download/v0.0.25/$archive" -o "$archive"
+          printf '%s  %s\n' 0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84 "$archive" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/anomalyco/blood/427981f4d5a53da52eaa1f70b75170bd23c2de46/tools/install/install.sh -o install.sh
+          printf '%s  %s\n' 274a4dcb8b763c0f565110f77aa764f26b1d46dd071cbed569ecf195ede8adb3 install.sh | sha256sum -c -
+          sh install.sh --version 0.0.25 --root "$HOME/.blood" --archive "$work/$archive" --checksums "$work/SHA256SUMS.txt"
+          "$HOME/.blood/bin/blood" --version
+          pkg-config --cflags gio-unix-2.0 gdk-pixbuf-2.0
+
+          cd "$WORKSPACE"
+          ./install.sh --dry-run --skip-deps
+          ./install.sh --skip-deps
+          test -x "$HOME/.local/bin/sangui"
+          for entry in sangui.settings.desktop sangui.agent-hub.desktop; do
+            cmp "assets/$entry" "$XDG_DATA_HOME/applications/$entry"
+          done
+          for icon in sangui-settings.svg sangui-agent-hub.svg; do
+            cmp "assets/$icon" "$XDG_DATA_HOME/icons/hicolor/scalable/apps/$icon"
+          done
+          for wallpaper in pulse.jpg pulse-angular.jpg; do
+            cmp "assets/$wallpaper" "$XDG_DATA_HOME/sangui/wallpapers/$wallpaper"
+          done
+          test ! -e "$HOME/.local/share/applications/sangui.settings.desktop"
+          "$HOME/.local/bin/sangui" --preview "$work/preview.png"
+          python3 -c 'import struct,sys; p=open(sys.argv[1],"rb").read(24); assert p[:8]==b"\x89PNG\r\n\x1a\n" and p[12:16]==b"IHDR" and struct.unpack(">II",p[16:24])==(1920,40)' "$work/preview.png"
+          bash tests/install_test.sh
+          echo "PASS: Fedora 44 source installer, XDG resources and headless preview"
+          SCRIPT

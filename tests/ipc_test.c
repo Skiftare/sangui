@@ -1,6 +1,15 @@
 #include "../native/ipc.c"
 #include <assert.h>
+static void check_niri_focus(void){
+ const char*replies[]={"{\"Ok\":\"Handled\"}","{\"Err\":\"workspace not found\"}",
+  "{\"Ok\":\"Workspaces\"}","{\"Ok\":null}","{\"Ok\":\"Handled\\u0000extra\"}","{\"Ok\":\"Handled\",\"Err\":\"failed\"}","[]","null","not json",""};
+ for(size_t i=0;i<sizeof replies/sizeof *replies;i++){
+  struct json_object*r=json_tokener_parse(replies[i]);assert(niri_action_handled(r)==(i==0));
+  if(r)json_object_put(r);
+ }
+}
 int main(void){
+ check_niri_focus();
  niri_event("{\"WorkspacesChanged\":{\"workspaces\":[{\"id\":42,\"idx\":1,\"is_focused\":true},{\"id\":43,\"idx\":2,\"is_focused\":false}]}}");
  assert(ipc_count()==2 && ipc_active(0) && !strcmp(ipc_label(1),"2"));
  niri_event("{\"WorkspaceActivated\":{\"id\":43,\"focused\":true}}");

@@ -20,6 +20,29 @@ Sangui combines *sanguis* (Latin for “blood”) and GUI. Built around Blood, W
 - **Extensions** — optional Blood plugin SDK and guarded panel/action integration, local ACP Agent Hub
 - **Wallpaper & lock** — optional static/video wallpaper management and separate experimental PAM/session-lock client
 
+## Gallery
+
+| Clipboard history | Clipboard search |
+| :---: | :---: |
+| <img src="docs/screenshots/clipboard.png" alt="Clipboard with a pinned link, code, text and wallpaper thumbnail" width="360" /> | <img src="docs/screenshots/clipboard-search.png" alt="Clipboard filtered to matching design-related text and a pinned link" width="360" /> |
+
+| Start | App folders |
+| :---: | :---: |
+| <img src="docs/screenshots/start.png" alt="Start app grid, recent apps and Places" width="420" /> | <img src="docs/screenshots/start-folder.png" alt="Start with the Work folder expanded" width="420" /> |
+
+<details>
+<summary>Quick Run, screenshot editor and panel designer</summary>
+
+<img src="docs/screenshots/quick-run.png" alt="Quick Run with matching app results" width="580" />
+
+| Screenshot editor | Panel designer |
+| :---: | :---: |
+| <img src="docs/screenshots/editor.png" alt="Native screenshot editor with arrows, shapes and redaction" width="450" /> | <img src="docs/screenshots/settings.png" alt="Settings with drag-and-drop panel designer and widget library" width="450" /> |
+
+</details>
+
+<sub>Native headless renders with synthetic demo inputs, not live desktop captures. [Reproduce the gallery](docs/screenshots/README.md).</sub>
+
 ## Installation
 
 ### Installer

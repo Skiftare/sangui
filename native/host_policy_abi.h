@@ -27,4 +27,8 @@ int32_t sangui_shm_host_nav_key(int32_t,uint32_t);
 int32_t sangui_shm_host_text_action(uint32_t,int32_t);
 int32_t sangui_shm_host_paste_key(uint32_t,int32_t,int32_t,int32_t);
 int32_t sangui_shm_host_picker_key(uint32_t,int32_t,int32_t);
+int32_t sangui_shm_host_paint_settings(uint64_t,int32_t,const int32_t*,uint64_t);
+void sangui_shm_host_paint_nav(uint64_t,const int32_t*,uint64_t,const int32_t*,uint64_t,const int32_t*,uint64_t);
+int32_t sangui_shm_host_context_button(int32_t,int32_t,int32_t,int32_t,int32_t,int32_t);
+void sangui_shm_host_paint_context(uint64_t,const int32_t*,uint64_t);
 #endif

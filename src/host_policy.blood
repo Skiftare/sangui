@@ -233,3 +233,10 @@ priv fn host_picker_key(sym:u32,text:bool,ctrl:bool)->i32 {
 }
 @c_fn("sangui_shm_host_picker_key")
 priv fn host_picker_key_abi(sym:u32,text:i32,ctrl:i32)->i32 {host_picker_key(sym,text!=0,ctrl!=0)}
+
+priv fn host_context_button(r:HostRect,x:i32,y:i32)->i32 {
+    if !host_hit(x,y,r.x,r.y+r.h-36,r.w,28) {return -1}
+    if x-r.x<r.w/2 {1} else {2}
+}
+@c_fn("sangui_shm_host_context_button")
+priv fn host_context_button_abi(rx:i32,ry:i32,w:i32,h:i32,x:i32,y:i32)->i32 {host_context_button(HostRect{x:rx,y:ry,w:w,h:h},x,y)}

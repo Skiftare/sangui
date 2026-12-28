@@ -1,0 +1,277 @@
+namespace sangui
+
+// The host lends its logical Cairo canvas and read-only state for this frame.
+// Page composition, text and role choices live in Blood; native only draws primitives.
+priv extern service HostPagePaint {
+    fn color(role:i32)->u32 = "sangui_shm_color"
+    fn fill(h:u64,x:i32,y:i32,w:i32,ht:i32,r2:i32,color:u32) = "sangui_shm_paint_round"
+    fn outline(h:u64,x:i32,y:i32,w:i32,ht:i32,r2:i32,line10:i32,color:u32) = "sangui_shm_paint_outline"
+    fn text(h:u64,t:[u8],x:i32,y:i32,ht:i32,size:i32,bold:i32,col:u32) = "sangui_shm_text"
+    fn fit(h:u64,t:[u8],x:i32,y:i32,w:i32,ht:i32,size:i32,bold:i32,col:u32) = "sangui_shm_paint_fit"
+    fn center(h:u64,t:[u8],x:i32,y:i32,w:i32,ht:i32,size:i32,bold:i32,col:u32) = "sangui_shm_paint_center"
+    fn hover(h:u64,x:i32,y:i32,w:i32,ht:i32)->i32 = "sangui_shm_start_pointer_over"
+    fn row(h:u64,title:[u8],sub:[u8],y:i32,ht:i32,row:i32) = "sangui_shm_host_page_row"
+    fn advanced(h:u64,y:i32) = "sangui_shm_host_page_advanced"
+    fn nav_meta(kind:i32,i:i32,mut out:[u8])->i32 = "sangui_shm_host_nav_meta"
+    fn nav_icon(h:u64,kind:i32,index:i32,x:i32,y:i32,col:u32) = "sangui_shm_host_nav_icon"
+    fn nav_input(h:u64,x:i32,y:i32,w:i32,ht:i32,focused:i32) = "sangui_shm_host_nav_input"
+    fn nav_blend(h:u64,base:u32,hot:u32)->u32 = "sangui_shm_panel_hover_color"
+
+    fn context_meta(h:u64,kind:i32,index:i32,mut out:[u8])->i32 = "sangui_shm_host_context_meta"
+    fn context_mask(h:u64,x:i32,y:i32,w:i32,ht:i32) = "sangui_shm_host_context_mask"
+    fn context_entry(h:u64,field:i32,x:i32,y:i32,w:i32,ht:i32) = "sangui_shm_host_context_entry"
+    fn context_aliases(h:u64,x:i32,y:i32,w:i32,ht:i32) = "sangui_shm_host_context_aliases"
+    fn clip(h:u64,x:i32,y:i32,w:i32,ht:i32) = "sangui_shm_start_clip"
+    fn unclip(h:u64) = "sangui_shm_start_unclip"
+
+}
+priv fn hp_fill(h:u64,x:i32,y:i32,w:i32,ht:i32,r:i32,role:i32) needs {HostPagePaint} {HostPagePaint.fill(h,x,y,w,ht,r*2,HostPagePaint.color(role))}
+priv fn hp_outline(h:u64,x:i32,y:i32,w:i32,ht:i32,r:i32,l10:i32,role:i32) needs {HostPagePaint} {HostPagePaint.outline(h,x,y,w,ht,r*2,l10,HostPagePaint.color(role))}
+priv fn hp_text(h:u64,t:str,x:i32,y:i32,ht:i32,size:i32,bold:i32,role:i32) needs {HostPagePaint} {HostPagePaint.text(h,std.bytes.of_str(t),x,y,ht,size,bold,HostPagePaint.color(role))}
+priv fn hp_fit(h:u64,t:str,x:i32,y:i32,w:i32,ht:i32,size:i32,bold:i32,role:i32) needs {HostPagePaint} {HostPagePaint.fit(h,std.bytes.of_str(t),x,y,w,ht,size,bold,HostPagePaint.color(role))}
+priv fn hp_center(h:u64,t:str,x:i32,y:i32,w:i32,ht:i32,size:i32,bold:i32,role:i32) needs {HostPagePaint} {HostPagePaint.center(h,std.bytes.of_str(t),x,y,w,ht,size,bold,HostPagePaint.color(role))}
+priv fn hp_row(h:u64,title:str,sub:str,y:i32,ht:i32,i:i32) needs {HostPagePaint} {HostPagePaint.row(h,std.bytes.of_str(title),std.bytes.of_str(sub),y,ht,i)}
+priv fn host_notice_label(enabled:bool,status:i32)->str {
+    if !enabled {"Off · opt in to receive notifications"}
+    else if status == -2 {"Another notification daemon owns the service"}
+    else if status == 1 {"Active · history stays in RAM"}
+    else {"Unavailable · toggle off/on to retry"}
+}
+priv fn host_page_painted(page:i32)->bool {page==2||page==3||page==4||page==6||page==8||page==9||page==11||page==12||page==13||page==14||page==15||page==17}
+@derive(Copy)
+priv struct HostPageState {
+    selected:i32,advanced:bool,height:i32,notifications:bool,notice_status:i32,language:i32,
+    tray_visible:i32,tray_hidden:i32,display_unavailable:bool,lock_solid:bool,lock_motion:bool,
+    video_phase:i32,video_outputs:i32,wallpaper_managed:bool
+}
+priv fn hp_body(h:u64,page:i32,s:HostPageState) needs {HostPagePaint} {
+    if page==12 {
+        hp_row(h,"Menu background","Start and launcher appearance",128,48,0)
+        hp_row(h,"Animations","Off makes transitions immediate",184,48,1)
+        let names=["Start opening","Quick Run opening","Quick Run results","Popup opening","Hover feedback","Drag settle","Start folders","Notifications","Agent drawer"]
+        for i in 0..names.len() {hp_row(h,names[i],"",240+i.to_i32()*38,34,2+2*i.to_i32())}
+    } else if page==13 {
+        hp_row(h,"Panel labels","Display names next to icons",128,48,0)
+        hp_row(h,"App dock alignment","Place Start, Quick Run and open apps",184,48,1)
+        HostPagePaint.advanced(h,248)
+        if s.advanced {hp_row(h,"Panel padding","",288,48,2);hp_row(h,"Widget gap","",344,48,3);hp_row(h,"Window preview delay","",400,48,4)}
+    } else if page==14 {
+        hp_row(h,"Quick Run position","Where the quick launcher opens",128,48,0)
+        hp_row(h,"Start grid rows","Apps and folders on the Home page",184,48,2)
+        hp_text(h,"Optional search actions",20,238,28,13,1,5)
+        hp_row(h,"Google search","Runs only when you choose a web result",260,48,1)
+    } else if page==15 {
+        hp_row(h,"Device OSD","Volume and brightness feedback",128,48,0)
+        hp_row(h,"File chooser","System portal by default · browse files and folders",184,48,1)
+        hp_text(h,"Optional services",20,241,28,13,1,5)
+        hp_row(h,"Notification daemon",host_notice_label(s.notifications,s.notice_status),268,56,2)
+        hp_row(h,"Clipboard history","RAM only · unmarked secrets possible",336,56,3)
+        hp_fit(h,"Disabling clipboard history clears stored entries. No remote collection.",20,406,560,26,12,0,5)
+    } else if page==11 {
+        hp_fill(h,20,128,560,48,8,2);hp_text(h,"Primary display",36,128,48,14,1,4)
+        hp_fill(h,20,184,560,48,8,2);hp_text(h,"Panel on all displays",36,184,48,14,1,4)
+        hp_fit(h,if s.display_unavailable {"Saved display unavailable; using an available output."} else {"Each display keeps its own workspace and task view."},20,250,560,30,12,0,5)
+    } else if page==2 {
+        let titles=["Menu background","Panel labels","Animations","App dock alignment","Quick run position","Panel padding","Widget gap","Window preview delay","Clipboard history","Notification daemon"]
+        for j in 0..titles.len() {
+            let i=j.to_i32();let y=128+i*46
+            let bg=if i==s.selected {8} else if HostPagePaint.hover(h,20,y,560,44)!=0 {7} else {2}
+            hp_fill(h,20,y,560,44,8,bg);hp_text(h,titles[j],36,y,if i>=8 {22} else {44},14,1,4)
+            if i==8 {hp_fit(h,"RAM only · recent expire · unmarked secrets possible",36,y+21,266,20,10,0,5)}
+            if i==9 {hp_fit(h,host_notice_label(s.notifications,s.notice_status),36,y+21,266,20,10,0,5)}
+        }
+    } else if page==3 {
+        hp_text(h,"Keyboard layout display",24,126,30,18,1,4)
+        let formats=["Full layout name","Two letters (EN / RU)","Layout flag"]
+        let examples=["English (US)","EN","Flag when known"]
+        for j in 0..formats.len() {
+            let i=j.to_i32();let y=168+i*68;let active=s.language==i
+            hp_fill(h,20,y,560,56,12,if active {8} else {2})
+            if active||s.selected==i {hp_outline(h,20,y,560,56,12,15,10)}
+            hp_text(h,formats[j],36,y+4,24,15,1,4);hp_text(h,examples[j],36,y+28,23,12,0,5)
+            hp_outline(h,540,y+17,22,22,11,15,3);if active {hp_fill(h,546,y+23,10,10,5,3)}
+        }
+        hp_text(h,"Changes apply once and persist. The panel indicator is passive.",20,398,32,13,0,5)
+    } else if page==4 {
+        hp_fill(h,20,134,272,74,14,2);hp_fill(h,308,134,272,74,14,2)
+        hp_text(h,"${s.tray_visible} visible icons",36,134,74,18,1,4);hp_text(h,"${s.tray_hidden} hidden icons",324,134,74,18,1,4)
+        hp_fill(h,20,232,560,48,12,3);hp_center(h,"Manage tray icons",20,232,560,48,15,1,9)
+        hp_text(h,"Drag icons between visible and hidden groups or reorder.",20,296,30,13,0,5)
+    } else if page==6 {
+        hp_text(h,"Surface transparency",20,116,32,18,1,4)
+        hp_fill(h,20,156,560,44,8,2);hp_text(h,"Preset",36,156,44,14,1,4)
+        let names=["Panel","Start","Quick run","Settings","Tray & menus"]
+        for j in 0..names.len() {let i=j.to_i32();let y=212+i*56;hp_fill(h,20,y,560,48,8,2);if s.selected==i+1 {hp_outline(h,20,y,560,48,8,10,10)};hp_text(h,names[j],36,y,48,14,1,4)}
+        hp_text(h,"Text and icons keep their own opacity.",20,s.height-62,22,12,0,5)
+    } else if page==8 {
+        hp_row(h,"Start lock action","Requires reviewed PAM policy",116,38,8)
+        hp_row(h,"Keyboard on lock","",156,38,9);hp_text(h,"Display",20,197,22,13,1,5)
+        let names=["Clock","Date","Alignment","Background"]
+        for i in 0..names.len() {hp_row(h,names[i],"",216+i.to_i32()*40,36,i.to_i32())}
+        HostPagePaint.advanced(h,382)
+        if s.advanced {
+            let wallpaper_hint=if s.lock_solid {"Select wallpaper background first"} else {""}
+            hp_row(h,"Wallpaper dim",wallpaper_hint,416,36,4);hp_row(h,"Wallpaper blur",wallpaper_hint,456,36,5)
+            hp_row(h,"Motion","",496,36,6);hp_row(h,"Motion duration",if !s.lock_motion {"Enable motion first"} else {""},536,36,7)
+        } else {hp_fit(h,"Review PAM policy and recovery before enabling the locker.",20,434,560,30,12,0,5)}
+    } else if page==9 {
+        let labels=["Include pointer cursor","After capture","Copy direct captures","Save directory","File format"]
+        for j in 0..labels.len() {let i=j.to_i32();let y=128+i*56;hp_fill(h,20,y,560,48,8,if s.selected==i {8} else {2});hp_text(h,labels[j],36,y,48,14,1,4)}
+        hp_text(h,"PNG (lossless)",314,352,48,13,0,5)
+        hp_fit(h,"The editor saves or copies only when requested. Default capture excludes the cursor.",20,424,560,28,12,0,5)
+        hp_text(h,"Hotkeys: sangui capture region / sangui capture screen",20,454,28,12,0,5)
+    } else if page==17 {
+        hp_text(h,"Video wallpaper · per output",20,112,30,15,1,4)
+        hp_fill(h,440,112,140,30,7,if s.selected==6 {8} else {2});hp_center(h,"Back to wallpaper",440,112,140,30,12,1,4)
+        hp_row(h,"Connected output","",146,40,0);hp_row(h,"Video file","Existing local video",190,40,2)
+        hp_row(h,"Enable local video","Static fallback if unavailable",234,40,1);HostPagePaint.advanced(h,282)
+        if s.advanced {hp_row(h,"Poster / palette","",322,40,3);hp_row(h,"Hardware decode","",366,40,4);hp_row(h,"Player","",410,40,5)}
+        let status_y=if s.advanced {454} else {326}
+        let statuses=["Static wallpaper","mpvpaper not installed · static fallback","Player running (unverified)","Could not play · static fallback","Invalid local video/output · static fallback"]
+        if s.video_outputs==0 {hp_text(h,"No named output; video is unavailable.",20,status_y,24,12,1,5)}
+        else if !s.wallpaper_managed {hp_text(h,"Enable Manage desktop wallpaper to start.",20,status_y,24,12,1,5)}
+        else {hp_text(h,statuses[host_clamp(s.video_phase,0,4).to_u64()],20,status_y,24,12,1,if s.video_phase==2 {3} else {5})}
+        hp_text(h,"Muted loop · local files only",20,status_y+24,24,12,0,5)
+        hp_text(h,"Video uses more CPU/GPU and memory than static.",20,status_y+48,24,12,0,5)
+        hp_text(h,"Enter an absolute local path; Enter saves, Esc cancels.",20,status_y+72,24,11,0,5)
+    }
+}
+@c_fn("sangui_shm_host_paint_settings")
+priv fn host_paint_settings_abi(h:u64,page:i32,raw:[i32])->i32 needs {HostPagePaint} {
+    if raw.len()<14||!host_page_painted(page) {return 0}
+    let s=HostPageState{selected:raw[0],advanced:raw[1]!=0,height:raw[2],notifications:raw[3]!=0,notice_status:raw[4],language:raw[5],tray_visible:raw[6],tray_hidden:raw[7],display_unavailable:raw[8]!=0,lock_solid:raw[9]!=0,lock_motion:raw[10]!=0,video_phase:raw[11],video_outputs:raw[12],wallpaper_managed:raw[13]!=0}
+    hp_body(h,page,s);1
+}
+
+@derive(Copy)
+priv struct HostNavScroll {pos:i32,size:i32}
+priv fn host_nav_scrollbar(visible:i32,n:i32,scroll:i32)->HostNavScroll {
+    if n<=visible||visible<=0 {return HostNavScroll{pos:0,size:0}}
+    let track=visible*50-6;let knob=std.num.max(10,track*visible/n)
+    HostNavScroll{pos:(track-knob)*scroll/std.num.max(1,n-visible),size:knob}
+}
+priv fn host_nav_page_selected(candidate:i32,page:i32)->bool {candidate==page||(candidate==7&&page==17)}
+priv fn host_nav_button_role(id:i32,pressed:i32,press:bool,hot:bool,selected:bool)->i32 {
+    if press&&pressed==id&&hot {8} else if selected {7} else if hot {-1} else {1}
+}
+@derive(Copy)
+priv struct HostNavState {
+    width:i32,height:i32,page:i32,group:i32,search:bool,menu:bool,hidden:bool,focused:bool,query:bool,
+    selected:i32,scroll:i32,pressed:i32,press:bool,group_count:i32
+}
+priv fn hp_meta(kind:i32,i:i32)->str needs {HostPagePaint} {
+    let b:[u8;512]=[0;512];let n=HostPagePaint.nav_meta(kind,i,mut b)
+    if n<=0||n>512 {return ""};std.text.from_utf8_lossy(b[0..n.to_u64()])
+}
+priv fn hp_nav_button(h:u64,s:HostNavState,id:i32,x:i32,y:i32,w:i32,ht:i32,r:i32,selected:bool) needs {HostPagePaint} {
+    let role=host_nav_button_role(id,s.pressed,s.press,HostPagePaint.hover(h,x,y,w,ht)!=0,selected)
+    let color=if role<0 {HostPagePaint.nav_blend(h,HostPagePaint.color(1),HostPagePaint.color(7))} else {HostPagePaint.color(role)}
+    HostPagePaint.fill(h,x,y,w,ht,r*2,color)
+}
+priv fn hp_nav_icon(h:u64,kind:i32,index:i32,x:i32,y:i32,role:i32) needs {HostPagePaint} {HostPagePaint.nav_icon(h,kind,index,x,y,HostPagePaint.color(role))}
+@c_fn("sangui_shm_host_paint_nav")
+priv fn host_paint_nav_abi(h:u64,a:[i32],pages:[i32],hits:[i32]) needs {HostPagePaint} {
+    if a.len()<14||pages.len()>6||hits.len()>256 {return}
+    let s=HostNavState{width:a[0],height:a[1],page:a[2],group:a[3],search:a[4]!=0,menu:a[5]!=0,hidden:a[6]!=0,focused:a[7]!=0,query:a[8]!=0,selected:a[9],scroll:a[10],pressed:a[11],press:a[12]!=0,group_count:a[13]}
+    let ox=host_settings_origin(s.width);let sr=host_settings_search_rect(s.width)
+    let title=if s.search {"Search settings"} else {hp_meta(1,s.page)}
+    if s.width>=780 {
+        hp_fill(h,0,0,180,s.height,0,1);hp_fill(h,179,0,1,s.height,0,6)
+        hp_nav_icon(h,0,0,21,24,3);hp_text(h,"Settings",48,15,38,19,1,4)
+        for i in 0..s.group_count {
+            let y=84+i*48;let selected=i==s.group&&!s.search
+            hp_nav_button(h,s,20100+i,10,y,160,42,7,selected)
+            if selected {hp_fill(h,10,y+8,2,26,1,3)}
+            hp_nav_icon(h,1,i,19,y+12,if selected {4} else {5});hp_fit(h,hp_meta(0,i),42,y,126,42,12,if selected {1} else {0},4)
+        }
+        hp_fit(h,title,ox+20,12,std.num.max(80,sr.x-ox-32),31,22,1,4)
+        hp_fit(h,if s.search {"Search every section and its advanced options"} else {hp_meta(2,s.page)},ox+20,43,560,22,12,0,5)
+    } else {
+        hp_nav_button(h,s,20000,ox+20,12,250,34,7,s.menu);hp_nav_icon(h,1,s.group,ox+29,20,5)
+        hp_fit(h,if s.search {"All sections"} else {hp_meta(0,s.group)},ox+55,12,183,34,14,1,4)
+        hp_nav_icon(h,3,if !s.menu {1} else {0},ox+252,29,5)
+        hp_fit(h,title,ox+20,47,560,20,14,1,4)
+    }
+    hp_fill(h,sr.x,sr.y,sr.w,sr.h,7,2);if s.search {hp_outline(h,sr.x,sr.y,sr.w,sr.h,7,10,10)}
+    hp_nav_icon(h,2,0,sr.x+8,sr.y+8,5)
+    if s.search {HostPagePaint.nav_input(h,sr.x+30,sr.y,std.num.max(1,sr.w-38),sr.h,if s.focused {1} else {0})}
+    else {hp_fit(h,"Search settings",sr.x+30,sr.y,sr.w-38,sr.h,13,0,5)}
+    if !s.hidden {
+        let n=pages.len().to_i32()
+        if n==1 {hp_text(h,"Local profile",ox+20,72,30,13,1,5)}
+        if n>1 {
+            let step=560/n
+            for i in 0..n {
+                let p=pages[i.to_u64()];let x=ox+20+i*step;let w=step-5;let selected=host_nav_page_selected(p,s.page)
+                hp_nav_button(h,s,20200+p,x,70,w,34,6,selected);if selected {hp_fill(h,x+8,100,w-16,2,1,3)}
+                hp_center(h,hp_meta(3,p),x,70,w,34,12,if selected {1} else {0},4)
+            }
+        }
+    } else if s.menu {
+        hp_text(h,"Settings sections",ox+20,76,28,15,1,4)
+        for i in 0..s.group_count {
+            let y=116+i*46;hp_nav_button(h,s,20100+i,ox+20,y,560,40,7,i==s.group)
+            hp_nav_icon(h,1,i,ox+32,y+11,5);hp_text(h,hp_meta(0,i),ox+60,y,40,14,if i==s.group {1} else {0},4)
+        }
+    } else {
+        let n=hits.len().to_i32();let visible=host_search_visible(s.height)
+        hp_text(h,if s.query {"${n} matching settings"} else {"Type a setting name or keyword"},ox+20,76,28,15,1,4)
+        let end=std.num.min(visible,std.num.max(0,n-s.scroll))
+        for j in 0..end {
+            let index=j+s.scroll;let y=116+j*50;let id=hits[index.to_u64()]
+            hp_nav_button(h,s,20400+index,ox+20,y,560,44,7,index==s.selected)
+            hp_fit(h,hp_meta(4,id),ox+32,y+2,480,22,14,1,4);hp_fit(h,hp_meta(5,id),ox+32,y+23,496,18,11,0,5)
+            hp_nav_icon(h,4,0,ox+550,y+15,5)
+        }
+        if n>visible {
+            hp_fit(h,"${s.scroll+1}–${std.num.min(n,s.scroll+visible)} / ${n}",ox+452,76,128,28,12,0,5)
+            let knob=host_nav_scrollbar(visible,n,s.scroll);hp_fill(h,ox+584,116+knob.pos,3,knob.size,1,5)
+        }
+        if s.query&&n==0 {hp_text(h,"No matching settings. Try a different keyword.",ox+20,128,34,13,0,5)}
+    }
+}
+
+priv fn host_context_action_label(row:i32,pinned:bool,folder:bool,hidden:bool)->str {
+    match row {0=>"Open",1=>if pinned {"Unpin from panel"} else {"Pin to panel"},2=>if folder {"Remove from folder"} else if hidden {"Restore to Start"} else {"Hide from Start"},3=>"Edit shortcut",_=>""}
+}
+priv fn hp_context_meta(h:u64,kind:i32,index:i32)->str needs {HostPagePaint} {
+    let b:[u8;4096]=[0;4096];let n=HostPagePaint.context_meta(h,kind,index,mut b)
+    if n<=0||n>4096 {return ""};std.text.from_utf8_lossy(b[0..n.to_u64()])
+}
+@c_fn("sangui_shm_host_paint_context")
+priv fn host_paint_context_abi(handle:u64,a:[i32]) needs {HostPagePaint} {
+    if a.len()<10||a[0]<1||a[0]>2 {return}
+    let mode=a[0];let r=HostRect{x:a[1],y:a[2],w:a[3],h:a[4]};let selection=a[5];let edit=a[6]
+    let h=handle;let x=r.x;let y=r.y;let w=r.w;let ht=r.h
+    hp_fill(h,x,y,w,ht,10,1);hp_outline(h,x,y,w,ht,10,13,6);HostPagePaint.context_mask(h,x,y,w,ht)
+    if mode==1 {
+        hp_fit(h,hp_context_meta(h,0,0),x+12,y+4,w-24,28,13,1,4)
+        let row=host_context_row(ht,1)
+        for j in 0..4i32 {
+            let yy=y+32+j*row
+            if HostPagePaint.hover(h,x+4,yy,w-8,row)!=0||selection==j {hp_fill(h,x+4,yy,w-8,row,6,7)}
+            hp_fit(h,host_context_action_label(j,a[7]!=0,a[8]!=0,a[9]!=0),x+14,yy,w-28,row,13,0,4)
+        }
+        return
+    }
+    hp_fit(h,"Edit local shortcut",x+14,y+3,w-28,30,16,1,4)
+    let fields=["Name","Icon","Command","Aliases"]
+    let row=host_context_row(ht,2);let by=y+ht-36
+    for k in 0..fields.len() {
+        let j=k.to_i32();let yy=y+36+j*row;let active=j==edit;let f=host_context_field(r,j);let compact=row<40
+        let browse=j==1&&w>=180;let iw=if browse {std.num.max(20,f.w-34)} else {f.w}
+        hp_fit(h,fields[k],x+14,yy,if compact {58} else {w-28},if compact {row} else {19},12,1,5)
+        hp_fill(h,f.x,f.y,iw,f.h,5,if active {8} else {2});if active {hp_outline(h,f.x,f.y,iw,f.h,5,10,10)}
+        HostPagePaint.clip(h,f.x+6,f.y,std.num.max(1,iw-12),f.h)
+        if active {HostPagePaint.context_entry(h,j,f.x+6,f.y,iw-12,f.h)}
+        else if j==3 {HostPagePaint.context_aliases(h,f.x+6,f.y,iw-12,f.h)}
+        else {let value=hp_context_meta(h,1,j);hp_fit(h,if value=="" {"Desktop default"} else {value.clone()},f.x+6,f.y,iw-12,f.h,12,0,if value=="" {5} else {4})}
+        HostPagePaint.unclip(h)
+        if browse {let bx=x+w-42;hp_fill(h,bx,f.y,30,f.h,5,if HostPagePaint.hover(h,bx,f.y,30,f.h)!=0 {7} else {2});hp_center(h,"…",bx,f.y,30,f.h,14,1,4)}
+    }
+    let message=hp_context_meta(h,2,0)
+    hp_fit(h,if message!="" {message} else if edit==3 {"Separate search aliases with commas"} else {"Empty value restores the desktop default"},x+14,by-22,w-28,22,10,0,5)
+    let bw=(w-36)/2
+    hp_fill(h,x+12,by,bw,28,7,2);hp_center(h,"Back",x+12,by,bw,28,12,1,4)
+    hp_fill(h,x+24+bw,by,bw,28,7,3);hp_center(h,"Save field",x+24+bw,by,bw,28,12,1,9)
+}

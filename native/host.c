@@ -799,7 +799,7 @@ static void home_view_set(struct host*s,int view){
 static int zone(struct host*s,int x,int y){
  if(!s->inside)return -1;
  if(s->app_context==1){int i=context_pick(s,x,y);return i>=0?900+i:-1;}
- if(s->app_context==2){if(context_icon_browse(s,x,y))return 925;int i=context_edit_pick(s,x,y);if(i>=0)return 920+i;if(x>=s->context_x&&x<s->context_x+s->context_w&&y>=s->context_y+s->context_h-36&&y<s->context_y+s->context_h-8)return 924;return -1;}
+ if(s->app_context==2){if(context_icon_browse(s,x,y))return 925;int i=context_edit_pick(s,x,y);if(i>=0)return 920+i;if(sangui_shm_host_context_button(s->context_x,s->context_y,s->context_w,s->context_h,x,y)>0)return 924;return -1;}
  if(start_home_active(s)){for(int i=s->cursor_hit_count-1;i>=0;i--)if(x>=s->cursor_hits[i].x&&x<s->cursor_hits[i].x+s->cursor_hits[i].w&&y>=s->cursor_hits[i].y&&y<s->cursor_hits[i].y+s->cursor_hits[i].h)return 12000+i;return -1;}
  if(s->mode==1){
    if(x>=s->width-52&&x<s->width-12&&y>=12&&y<50)return 90;
@@ -2171,38 +2171,20 @@ static void alias_chips(struct host*s,int x,int y,int w,int h){
  }
  g_strfreev(aliases);
 }
+int32_t sangui_shm_host_context_meta(uint64_t h,int32_t kind,int32_t field,uint8_t*out,uint64_t cap){
+ struct host*s=host(h);GDesktopAppInfo*a=NULL;char*custom=NULL;const char*t="";
+ if(kind==0){a=g_desktop_app_info_new(s->context_id);custom=cfg_shortcut_field(s->context_id,0);t=custom?custom:a?g_app_info_get_display_name(G_APP_INFO(a)):s->context_id;}
+ else if(kind==1&&field>=0&&field<4){custom=cfg_shortcut_field(s->context_id,field);t=custom?custom:"";}
+ else if(kind==2)t=s->notice;
+ size_t n=t?strlen(t):0;if(n>cap)n=0;if(n)memcpy(out,t,n);g_free(custom);if(a)g_object_unref(a);return (int32_t)n;
+}
+void sangui_shm_host_context_mask(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t ht){struct host*s=host(h);material_shape(s->cr,x,y,w,ht,10);cairo_clip(s->cr);}
+void sangui_shm_host_context_entry(uint64_t h,int32_t field,int32_t x,int32_t y,int32_t w,int32_t ht){draw_input(host(h),1,0,x,y,w,ht,12,false,field==3?"e.g. телега, тг":"Desktop default",true);}
+void sangui_shm_host_context_aliases(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t ht){alias_chips(host(h),x,y,w,ht);}
 static void draw_app_context(struct host*s){
- if(!s->app_context)return;
- uint32_t fg=cfg_color(C_TEXT),muted=cfg_color(C_MUTED),accent=cfg_color(C_ACCENT);
- context_place(s);s->alias_hit_count=0;s->cursor_hit_count=0;int x=s->context_x,y=s->context_y,w=s->context_w,h=s->context_h;
- cairo_save(s->cr);cairo_reset_clip(s->cr);
- ui_fill(s->cr,x,y,w,h,10,cfg_color(C_PANEL));ui_outline(s->cr,x,y,w,h,10,1.3,cfg_color(C_LINE));
- material_shape(s->cr,x,y,w,h,10);cairo_clip(s->cr);
- if(s->app_context==1){
-   GDesktopAppInfo*a=g_desktop_app_info_new(s->context_id);char*custom=cfg_shortcut_field(s->context_id,0);
-   ui_text_fit(s->cr,custom?custom:a?g_app_info_get_display_name(G_APP_INFO(a)):s->context_id,x+12,y+4,w-24,28,13,1,fg);g_free(custom);if(a)g_object_unref(a);
-   const char*actions[]={"Open",cfg_is_pin(s->context_id)?"Unpin from panel":"Pin to panel",s->folder[0]?"Remove from folder":cfg_shortcut_hidden(s->context_id)?"Restore to Start":"Hide from Start","Edit shortcut"};
-   int row=context_menu_row(s);
-   for(int j=0;j<4;j++){int yy=y+32+j*row;if(hover(s,x+4,yy,w-8,row)||s->context_selection==j)ui_fill(s->cr,x+4,yy,w-8,row,6,cfg_color(C_HOVER));ui_text_fit(s->cr,actions[j],x+14,yy,w-28,row,13,0,fg);}
- }else{
-   ui_text_fit(s->cr,"Edit local shortcut",x+14,y+3,w-28,30,16,1,fg);
-   const char*fields[]={"Name","Icon","Command","Aliases"};
-   int row=context_field_row(s),button_y=y+h-36;
-   for(int j=0;j<4;j++){int yy=y+36+j*row;bool active=j==s->edit_field;char*v=active?NULL:cfg_shortcut_field(s->context_id,j);
-     bool compact=row<40;int32_t r[4];sangui_shm_host_context_field(x,y,w,h,j,r,4);int ix=r[0],iy=r[1],iw=r[2],ih=r[3];
-     ui_text_fit(s->cr,fields[j],x+14,yy,compact?58:w-28,compact?row:19,12,1,muted);
-     bool browse=j==1&&w>=180;if(browse)iw=MAX(20,iw-34);
-     ui_fill(s->cr,ix,iy,iw,ih,5,active?cfg_color(C_SELECTED):cfg_color(C_CARD));
-     if(active)ui_outline(s->cr,ix,iy,iw,ih,5,1,cfg_color(C_FOCUS));
-     cairo_save(s->cr);cairo_rectangle(s->cr,ix+6,iy,MAX(1,iw-12),ih);cairo_clip(s->cr);
-     const char*value=active?s->edit_value:v?v:"";if(active)draw_input(s,1,0,ix+6,iy,iw-12,ih,12,false,j==3?"e.g. телега, тг":"Desktop default",true);else if(j==3)alias_chips(s,ix+6,iy,iw-12,ih);else ui_text_fit(s->cr,*value?value:"Desktop default",ix+6,iy,iw-12,ih,12,0,*value?fg:muted);cairo_restore(s->cr);g_free(v);
-     if(browse){int bx=x+w-42;ui_fill(s->cr,bx,iy,30,ih,5,hover(s,bx,iy,30,ih)?cfg_color(C_HOVER):cfg_color(C_CARD));ui_center(s->cr,"…",bx,iy,30,ih,14,1,fg);}
-   }
-   ui_text_fit(s->cr,s->notice[0]?s->notice:s->edit_field==3?"Separate search aliases with commas":"Empty value restores the desktop default",x+14,button_y-22,w-28,22,10,0,muted);
-   int bw=(w-36)/2;ui_fill(s->cr,x+12,button_y,bw,28,7,cfg_color(C_CARD));ui_center(s->cr,"Back",x+12,button_y,bw,28,12,1,fg);
-   ui_fill(s->cr,x+24+bw,button_y,bw,28,7,accent);ui_center(s->cr,"Save field",x+24+bw,button_y,bw,28,12,1,cfg_color(C_ON_ACCENT));
- }
- cairo_restore(s->cr);
+ if(!s->app_context)return;context_place(s);s->alias_hit_count=0;s->cursor_hit_count=0;
+ int32_t state[]={s->app_context,s->context_x,s->context_y,s->context_w,s->context_h,s->context_selection,s->edit_field,cfg_is_pin(s->context_id),s->folder[0]!=0,cfg_shortcut_hidden(s->context_id)};
+ cairo_save(s->cr);cairo_reset_clip(s->cr);sangui_shm_host_paint_context((uintptr_t)s,state,G_N_ELEMENTS(state));cairo_restore(s->cr);
  if(s->settings_chooser)sangui_shm_agent_choose_draw((uintptr_t)s);
 }
 static int app_context_event(struct host*s,int event){
@@ -2224,7 +2206,7 @@ static int app_context_event(struct host*s,int event){
      if(remove>=0){if(!cfg_shortcut_remove_alias(s->context_id,remove)){s->filter_valid=false;config_revision++;snprintf(s->notice,sizeof s->notice,"Alias removed");return 3;}return 0;}
      int field=context_edit_pick(s,s->click_x,s->click_y);
      if(field>=0&&field!=s->edit_field){edit_shortcut_field(s,field);s->notice[0]=0;}
-     else if(y>=s->context_h-36&&y<s->context_h-8){if(x<s->context_w/2){s->app_context=1;context_place(s);s->notice[0]=0;return 0;}save=true;}
+     else {int button=sangui_shm_host_context_button(s->context_x,s->context_y,s->context_w,s->context_h,s->click_x,s->click_y);if(button==1){s->app_context=1;context_place(s);s->notice[0]=0;return 0;}if(button==2)save=true;}
    }
    if(save){if(cfg_shortcut_set(s->context_id,s->edit_field,s->edit_value)){snprintf(s->notice,sizeof s->notice,"Invalid value");return 0;}
      s->anchor[1]=s->cursor[1];caret_reset(s);s->filter_valid=false;config_revision++;taskbar_invalidate();snprintf(s->notice,sizeof s->notice,"Saved");return 3;}
@@ -2984,11 +2966,6 @@ static void sg_group_icon(struct host*s,int group,int x,int y,uint32_t fg){
  else{cairo_rectangle(cr,3,8,12,9);cairo_stroke(cr);cairo_arc(cr,9,7,4,3.141592654,6.283185307);cairo_stroke(cr);cairo_move_to(cr,9,11);cairo_line_to(cr,9,14);cairo_stroke(cr);}
  cairo_restore(cr);
 }
-static uint32_t sg_button_bg(struct host*s,int id,int x,int y,int w,int h,bool selected){
- if(s->settings_press_active&&s->settings_pressed==id&&hover(s,x,y,w,h))return cfg_color(C_SELECTED);
- if(selected)return cfg_color(C_HOVER);
- return hover(s,x,y,w,h)?blend(cfg_color(C_PANEL),cfg_color(C_HOVER),motion_progress(s)):cfg_color(C_PANEL);
-}
 static void sg_row(struct host*s,const char*title,const char*sub,int y,int h,int row){
  bool enabled=!(s->settings_tab==SG_LOCK&&(((row==4||row==5)&&cfg_lock_setting(3))||(row==7&&!cfg_lock_setting(6))))&&!(settings_page(s)==SG_VIDEO&&!cfg_video_output_count());
  bool hot=enabled&&hover(s,20,y,560,h),down=hot&&s->settings_press_active&&(s->settings_pressed==23000+row||(s->settings_pressed>=22000&&s->settings_pressed<23000));
@@ -3002,57 +2979,32 @@ static void sg_advanced(struct host*s,int y){
  uint32_t fg=cfg_color(C_TEXT);ui_fill(s->cr,20,y,560,32,7,hover(s,20,y,560,32)?cfg_color(C_HOVER):cfg_color(C_PANEL));
  ui_text(s->cr,"Advanced",34,y,32,13,1,fg);ui_text(s->cr,"Space",480,y,32,11,0,cfg_color(C_MUTED));sg_chevron(s->cr,559,y+16,!s->settings_advanced,fg);
 }
+void sangui_shm_host_page_row(uint64_t handle,const uint8_t*t,uint64_t tn,const uint8_t*sub,uint64_t sn,int32_t y,int32_t ht,int32_t row){
+ char title[256],subtitle[512];if(!tn||tn>=sizeof title||sn>=sizeof subtitle||memchr(t,0,tn)||(sn&&memchr(sub,0,sn)))return;
+ memcpy(title,t,tn);title[tn]=0;if(sn)memcpy(subtitle,sub,sn);subtitle[sn]=0;
+ sg_row(host(handle),title,sn?subtitle:NULL,y,ht,row);
+}
+void sangui_shm_host_page_advanced(uint64_t handle,int32_t y){sg_advanced(host(handle),y);}
+int32_t sangui_shm_host_nav_meta(int32_t kind,int32_t i,uint8_t*out,uint64_t cap){
+ char ctx[160];const char*t="";
+ if(kind==0&&i>=0&&i<settings_group_count())t=sg_groups[i].name;
+ else if(kind>=1&&kind<=3&&i>=0&&i<(int)G_N_ELEMENTS(sg_pages))t=kind==1?sg_pages[i].title:kind==2?sg_pages[i].description:sg_pages[i].short_title;
+ else if((kind==4||kind==5)&&i>=0&&i<(int)G_N_ELEMENTS(sg_items)){
+   const struct sg_item*e=&sg_items[i];if(kind==4)t=e->label;else{snprintf(ctx,sizeof ctx,"%s / %s",sg_groups[settings_group_for_page(e->page)].name,sg_pages[e->page].title);t=ctx;}
+ }
+ size_t n=strlen(t);if(n>cap)return 0;if(n)memcpy(out,t,n);return (int32_t)n;
+}
+void sangui_shm_host_nav_icon(uint64_t h,int32_t kind,int32_t i,int32_t x,int32_t y,uint32_t col){
+ struct host*s=host(h);cairo_t*c=s->cr;
+ if(kind==0)ui_sliders(c,x,y,col);else if(kind==1)sg_group_icon(s,i,x,y,col);else if(kind==2)ui_search(c,x,y,col);else if(kind==3)sg_chevron(c,x,y,i!=0,col);
+ else if(kind==4&&!semantic_live_draw(c,"chevron-right",x,y,14,col)){color(c,col);cairo_set_line_width(c,1.5);cairo_move_to(c,x+5,y+3);cairo_line_to(c,x+9,y+7);cairo_line_to(c,x+5,y+11);cairo_stroke(c);}
+}
+void sangui_shm_host_nav_input(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t ht,int32_t focused){draw_input(host(h),0,0,x,y,w,ht,13,false,"Search settings…",focused!=0);}
 static void draw_settings_nav(struct host*s){
- const uint32_t fg=cfg_color(C_TEXT),muted=cfg_color(C_MUTED),accent=cfg_color(C_ACCENT);
- int ox=settings_origin(s),page=settings_page(s),group=settings_group(s),sx,sy,sw,sh;settings_search_rect(s,&sx,&sy,&sw,&sh);
- if(s->width>=780){
-   ui_fill(s->cr,0,0,180,s->height,0,cfg_color(C_PANEL));ui_fill(s->cr,179,0,1,s->height,0,cfg_color(C_LINE));
-   ui_sliders(s->cr,21,24,accent);ui_text(s->cr,"Settings",48,15,38,19,1,fg);
-   for(int i=0;i<settings_group_count();i++){
-     int yy=84+i*48;bool selected=i==group&&!settings_searching(s);ui_fill(s->cr,10,yy,160,42,7,sg_button_bg(s,20100+i,10,yy,160,42,selected));
-     if(selected)ui_fill(s->cr,10,yy+8,2,26,1,accent);
-     sg_group_icon(s,i,19,yy+12,selected?fg:muted);ui_text_fit(s->cr,sg_groups[i].name,42,yy,126,42,12,selected,fg);
-   }
-   ui_text_fit(s->cr,settings_searching(s)?"Search settings":sg_pages[page].title,ox+20,12,MAX(80,sx-ox-32),31,22,1,fg);
-   ui_text_fit(s->cr,settings_searching(s)?"Search every section and its advanced options":sg_pages[page].description,ox+20,43,560,22,12,0,muted);
- }else{
-   ui_fill(s->cr,ox+20,12,250,34,7,sg_button_bg(s,20000,ox+20,12,250,34,s->settings_group_menu));
-   sg_group_icon(s,group,ox+29,20,muted);ui_text_fit(s->cr,settings_searching(s)?"All sections":sg_groups[group].name,ox+55,12,183,34,14,1,fg);
-   sg_chevron(s->cr,ox+252,29,!s->settings_group_menu,muted);
-   ui_text_fit(s->cr,settings_searching(s)?"Search settings":sg_pages[page].title,ox+20,47,560,20,14,1,fg);
- }
- ui_fill(s->cr,sx,sy,sw,sh,7,cfg_color(C_CARD));if(settings_searching(s))ui_outline(s->cr,sx,sy,sw,sh,7,1,cfg_color(C_FOCUS));
- ui_search(s->cr,sx+8,sy+8,muted);
- if(settings_searching(s))draw_input(s,0,0,sx+30,sy,MAX(1,sw-38),sh,13,false,"Search settings…",s->settings_search_focus);
- else ui_text_fit(s->cr,"Search settings",sx+30,sy,sw-38,sh,13,0,muted);
- if(!settings_content_hidden(s)){
-   int n=settings_group_page_count(group),step=n?560/n:0;
-   if(n==1){ui_text(s->cr,"Local profile",ox+20,72,30,13,1,muted);}
-   for(int i=0;i<(n>1?n:0);i++){int p=settings_group_page(group,i),x=ox+20+i*step,w=step-5;bool selected=p==page||(p==SG_WALLPAPER&&page==SG_VIDEO);
-     ui_fill(s->cr,x,70,w,34,6,sg_button_bg(s,20200+p,x,70,w,34,selected));if(selected)ui_fill(s->cr,x+8,100,w-16,2,1,accent);
-     ui_center(s->cr,sg_pages[p].short_title,x,70,w,34,12,selected,fg);
-   }
- }else if(s->settings_group_menu){
-   ui_text(s->cr,"Settings sections",ox+20,76,28,15,1,fg);
-   for(int i=0;i<settings_group_count();i++){
-     int yy=116+i*46;ui_fill(s->cr,ox+20,yy,560,40,7,sg_button_bg(s,20100+i,ox+20,yy,560,40,i==group));sg_group_icon(s,i,ox+32,yy+11,muted);
-     ui_text(s->cr,sg_groups[i].name,ox+60,yy,40,14,i==group,fg);
-   }
- }else{
-   int *hits=s->settings_matches,n=settings_search_refresh(s),visible=settings_search_visible(s);s->settings_search_index=CLAMP(s->settings_search_index,0,MAX(0,n-1));s->settings_search_scroll=CLAMP(s->settings_search_scroll,0,MAX(0,n-visible));
-   char result[96];snprintf(result,sizeof result,"%d matching settings",n);ui_text(s->cr,s->query[0]?result:"Type a setting name or keyword",ox+20,76,28,15,1,fg);
-   for(int j=0;j<visible&&j+s->settings_search_scroll<n;j++){
-     int index=j+s->settings_search_scroll,y=116+j*50;const struct sg_item*e=&sg_items[hits[index]];
-     ui_fill(s->cr,ox+20,y,560,44,7,sg_button_bg(s,20400+index,ox+20,y,560,44,index==s->settings_search_index));
-     ui_text_fit(s->cr,e->label,ox+32,y+2,480,22,14,1,fg);
-     char ctx[160];snprintf(ctx,sizeof ctx,"%s / %s",sg_groups[settings_group_for_page(e->page)].name,sg_pages[e->page].title);
-     ui_text_fit(s->cr,ctx,ox+32,y+23,496,18,11,0,muted);
-     if(!semantic_live_draw(s->cr,"chevron-right",ox+550,y+15,14,muted)){color(s->cr,muted);cairo_set_line_width(s->cr,1.5);cairo_move_to(s->cr,ox+555,y+18);cairo_line_to(s->cr,ox+559,y+22);cairo_line_to(s->cr,ox+555,y+26);cairo_stroke(s->cr);}
-   }
-   if(n>visible){char range[80];snprintf(range,sizeof range,"%d–%d / %d",s->settings_search_scroll+1,MIN(n,s->settings_search_scroll+visible),n);ui_text_fit(s->cr,range,ox+452,76,128,28,12,0,muted);
-      int track=visible*50-6,knob=MAX(10,track*visible/n),pos=(track-knob)*s->settings_search_scroll/MAX(1,n-visible);ui_fill(s->cr,ox+584,116+pos,3,knob,1,muted);}
-   if(s->query[0]&&!n)ui_text(s->cr,"No matching settings. Try a different keyword.",ox+20,128,34,13,0,muted);
- }
+ int page=settings_page(s),group=settings_group(s),n=settings_search_refresh(s),visible=settings_search_visible(s);
+ if(settings_content_hidden(s)&&!s->settings_group_menu){s->settings_search_index=CLAMP(s->settings_search_index,0,MAX(0,n-1));s->settings_search_scroll=CLAMP(s->settings_search_scroll,0,MAX(0,n-visible));}
+ const int32_t state[]={s->width,s->height,page,group,settings_searching(s),s->settings_group_menu,settings_content_hidden(s),s->settings_search_focus,s->query[0]!=0,s->settings_search_index,s->settings_search_scroll,s->settings_pressed,s->settings_press_active,settings_group_count()};
+ sangui_shm_host_paint_nav((uintptr_t)s,state,G_N_ELEMENTS(state),sg_groups[group].pages,settings_group_page_count(group),s->settings_matches,n);
 }
 static void sg_place_action(struct host*s,int id,int x,int y,const char*role,bool enabled){
  uint32_t col=cfg_color(enabled?C_TEXT:C_MUTED);if(enabled&&hover(s,x,y,32,32))ui_fill(s->cr,x,y,32,32,6,s->settings_press_active&&s->settings_pressed==id?cfg_color(C_SELECTED):cfg_color(C_HOVER));
@@ -3143,7 +3095,16 @@ void sangui_shm_settings(uint64_t h){
  draw_settings_nav(s);
  cairo_save(s->cr);cairo_translate(s->cr,origin,0);s->width=600;s->px-=origin;
  if(settings_content_hidden(s)){footer(s,"Enter to open · Esc clears search");goto settings_done;}
- if(s->settings_tab==0){
+ int page=settings_page(s);int32_t state[14]={s->selected,s->settings_advanced,s->height};
+ if(page==SG_SERVICES||page==SG_LEGACY){state[3]=cfg_notifications_enabled();state[4]=notice_panel_status;}
+ if(page==SG_LANGUAGE)state[5]=cfg_lang_mode();
+ if(page==SG_TRAY){state[6]=tray_group_count(0);state[7]=tray_group_count(1);}
+ if(page==SG_DISPLAYS){char*preferred=cfg_panel_primary();state[8]=*preferred&&cfg_panel_primary_index()==0;g_free(preferred);}
+ if(page==SG_LOCK){state[9]=cfg_lock_setting(3);state[10]=cfg_lock_setting(6);}
+ if(page==SG_VIDEO){state[11]=cfg_video_phase(cfg_video_selected());state[12]=cfg_video_output_count();state[13]=cfg_wallpaper_managed();}
+ if(sangui_shm_host_paint_settings(h,page,state,G_N_ELEMENTS(state))){
+   /* Blood owns fixed Settings page composition. */
+ }else if(s->settings_tab==0){
    /* The Blood layout emits the constructor after the shared window chrome. */
  }else if(s->settings_tab==SG_PROFILE){
    char*name=cfg_profile_name();ui_fill(s->cr,20,116,560,96,10,card);ui_fill(s->cr,34,128,72,72,36,cfg_color(C_PANEL));
@@ -3156,34 +3117,7 @@ void sangui_shm_settings(uint64_t h){
  }else if(s->settings_tab==SG_ICONS){
    const uint32_t roles[8]={cfg_color(C_PANEL),cfg_color(C_CARD),cfg_color(C_LINE),fg,muted,accent,cfg_color(C_ON_ACCENT),cfg_color(C_HOVER)};
    semantic_settings_draw(&s->settings_icons,s->cr,s->height,s->scale,s->px,s->py,roles);
- }else if(s->settings_tab==SG_STYLE){
-   sg_row(s,"Menu background","Start and launcher appearance",128,48,0);
-   sg_row(s,"Animations","Off makes transitions immediate",184,48,1);
-   const char*names[]={"Start opening","Quick Run opening","Quick Run results","Popup opening","Hover feedback","Drag settle","Start folders","Notifications","Agent drawer"};
-   for(int i=0;i<MOTION_COUNT;i++){int y=240+i*38;sg_row(s,names[i],NULL,y,34,2+2*i);}
- }else if(s->settings_tab==SG_PANEL_BEHAVIOR){
-   sg_row(s,"Panel labels","Display names next to icons",128,48,0);
-   sg_row(s,"App dock alignment","Place Start, Quick Run and open apps",184,48,1);
-   sg_advanced(s,248);
-   if(s->settings_advanced){sg_row(s,"Panel padding",NULL,288,48,2);sg_row(s,"Widget gap",NULL,344,48,3);sg_row(s,"Window preview delay",NULL,400,48,4);}
- }else if(s->settings_tab==SG_LAUNCHER){
-   sg_row(s,"Quick Run position","Where the quick launcher opens",128,48,0);
-   sg_row(s,"Start grid rows","Apps and folders on the Home page",184,48,2);
-   ui_text(s->cr,"Optional search actions",20,238,28,13,1,muted);sg_row(s,"Google search","Runs only when you choose a web result",260,48,1);
- }else if(s->settings_tab==SG_SERVICES){
-   sg_row(s,"Device OSD","Volume and brightness feedback",128,48,0);
-   sg_row(s,"File chooser","System portal by default · browse files and folders",184,48,1);
-   ui_text(s->cr,"Optional services",20,241,28,13,1,muted);
-   sg_row(s,"Notification daemon",!cfg_notifications_enabled()?"Off · opt in to receive notifications":notice_panel_status==-2?"Another notification daemon owns the service":notice_panel_status==1?"Active · history stays in RAM":"Unavailable · toggle off/on to retry",268,56,2);
-   sg_row(s,"Clipboard history","RAM only · unmarked secrets possible",336,56,3);
-   ui_text_fit(s->cr,"Disabling clipboard history clears stored entries. No remote collection.",20,406,560,26,12,0,muted);
  }else if(s->settings_tab==SG_PLACES){sg_places_draw(s);
- }else if(s->settings_tab==SG_DISPLAYS){
-   ui_fill(s->cr,20,128,560,48,8,card);ui_text(s->cr,"Primary display",36,128,48,14,1,fg);
-   ui_fill(s->cr,20,184,560,48,8,card);ui_text(s->cr,"Panel on all displays",36,184,48,14,1,fg);
-   char*preferred=cfg_panel_primary();
-   ui_text_fit(s->cr,*preferred&&cfg_panel_primary_index()==0?"Saved display unavailable; using an available output.":"Each display keeps its own workspace and task view.",20,250,560,30,12,0,muted);
-   g_free(preferred);
  }else if(s->settings_tab==1){
    ui_fill(s->cr,20,116,560,40,9,card);ui_text(s->cr,"Color source",36,116,40,14,1,fg);
    ui_text(s->cr,cfg_auto_palette()?"Wallpaper-derived colors":"Active theme colors",20,160,30,12,0,muted);
@@ -3197,63 +3131,10 @@ void sangui_shm_settings(uint64_t h){
      for(int k=0;k<4;k++)ui_fill(s->cr,430+k*24,y+8,20,20,5,cfg_theme_swatch(i,k));
      if(active&&!semantic_live_draw(s->cr,"check",548,y+8,22,accent)){color(s->cr,accent);cairo_set_line_width(s->cr,1.8);cairo_move_to(s->cr,550,y+17);cairo_line_to(s->cr,555,y+22);cairo_line_to(s->cr,565,y+12);cairo_stroke(s->cr);}
    }
- }else if(s->settings_tab==2){
-   const char*titles[]={"Menu background","Panel labels","Animations","App dock alignment","Quick run position","Panel padding","Widget gap","Window preview delay","Clipboard history","Notification daemon"};
-   for(int i=0;i<10;i++){int y=128+i*46;ui_fill(s->cr,20,y,560,44,8,i==s->selected?cfg_color(C_SELECTED):hover(s,20,y,560,44)?cfg_color(C_HOVER):card);ui_text(s->cr,titles[i],36,y,i>=8?22:44,14,1,fg);if(i==8)ui_text_fit(s->cr,"RAM only · recent expire · unmarked secrets possible",36,y+21,266,20,10,0,muted);if(i==9)ui_text_fit(s->cr,!cfg_notifications_enabled()?"Off · opt in to receive notifications":notice_panel_status==-2?"Another notification daemon owns the service":notice_panel_status==1?"Active · history stays in RAM":"Unavailable · toggle off/on to retry",36,y+21,266,20,10,0,muted);}
- }else if(s->settings_tab==3){
-   ui_text(s->cr,"Keyboard layout display",24,126,30,18,1,fg);
-   const char*formats[]={"Full layout name","Two letters (EN / RU)","Layout flag"};
-   const char*examples[]={"English (US)","EN","Flag when known"};
-   for(int i=0;i<3;i++){int y=168+i*68;bool active=cfg_lang_mode()==i;
-     ui_fill(s->cr,20,y,560,56,12,active?cfg_color(C_SELECTED):card);if(active||s->selected==i)ui_outline(s->cr,20,y,560,56,12,1.5,cfg_color(C_FOCUS));
-     ui_text(s->cr,formats[i],36,y+4,24,15,1,fg);ui_text(s->cr,examples[i],36,y+28,23,12,0,muted);
-     ui_outline(s->cr,540,y+17,22,22,11,1.5,accent);if(active)ui_fill(s->cr,546,y+23,10,10,5,accent);
-   }ui_text(s->cr,"Changes apply once and persist. The panel indicator is passive.",20,398,32,13,0,muted);
- }else if(s->settings_tab==4){
-   char a[80],b[80];snprintf(a,sizeof a,"%d visible icons",tray_group_count(0));snprintf(b,sizeof b,"%d hidden icons",tray_group_count(1));
-   ui_fill(s->cr,20,134,272,74,14,card);ui_fill(s->cr,308,134,272,74,14,card);ui_text(s->cr,a,36,134,74,18,1,fg);ui_text(s->cr,b,324,134,74,18,1,fg);
-   ui_fill(s->cr,20,232,560,48,12,accent);ui_center(s->cr,"Manage tray icons",20,232,560,48,15,1,cfg_color(C_ON_ACCENT));ui_text(s->cr,"Drag icons between visible and hidden groups or reorder.",20,296,30,13,0,muted);
  }else if(s->settings_tab==SG_PLUGINS){
    if(!s->plugin_settings)s->plugin_settings=plugin_settings_new(!s->display);
    plugin_settings_pointer(s->plugin_settings,s->px,s->py,s->inside,s->settings_press_active?s->settings_pressed:-1,motion_progress(s));plugin_settings_draw(s->plugin_settings,s->cr,s->height);
- }else if(s->settings_tab==6){
-   ui_text(s->cr,"Surface transparency",20,116,32,18,1,fg);
-   ui_fill(s->cr,20,156,560,44,8,card);ui_text(s->cr,"Preset",36,156,44,14,1,fg);
-   const char*names[]={"Panel","Start","Quick run","Settings","Tray & menus"};
-   for(int i=0;i<5;i++){int y=212+i*56;ui_fill(s->cr,20,y,560,48,8,card);if(s->selected==i+1)ui_outline(s->cr,20,y,560,48,8,1,cfg_color(C_FOCUS));ui_text(s->cr,names[i],36,y,48,14,1,fg);}
-   ui_text(s->cr,"Text and icons keep their own opacity.",20,s->height-62,22,12,0,muted);
- }else if(s->settings_tab==SG_LOCK){
-   sg_row(s,"Start lock action","Requires reviewed PAM policy",116,38,8);
-   sg_row(s,"Keyboard on lock",NULL,156,38,9);
-   ui_text(s->cr,"Display",20,197,22,13,1,muted);
-   sg_row(s,"Clock",NULL,216,36,0);sg_row(s,"Date",NULL,256,36,1);sg_row(s,"Alignment",NULL,296,36,2);sg_row(s,"Background",NULL,336,36,3);
-   sg_advanced(s,382);
-   if(s->settings_advanced){
-     sg_row(s,"Wallpaper dim",cfg_lock_setting(3)?"Select wallpaper background first":NULL,416,36,4);sg_row(s,"Wallpaper blur",cfg_lock_setting(3)?"Select wallpaper background first":NULL,456,36,5);sg_row(s,"Motion",NULL,496,36,6);sg_row(s,"Motion duration",!cfg_lock_setting(6)?"Enable motion first":NULL,536,36,7);
-   }else ui_text_fit(s->cr,"Review PAM policy and recovery before enabling the locker.",20,434,560,30,12,0,muted);
- }else if(s->settings_tab==9){
-   const char*labels[]={"Include pointer cursor","After capture","Copy direct captures","Save directory","File format"};
-   for(int i=0;i<5;i++){int y=128+i*56;ui_fill(s->cr,20,y,560,48,8,s->selected==i?cfg_color(C_SELECTED):card);ui_text(s->cr,labels[i],36,y,48,14,1,fg);}
-   ui_text(s->cr,"PNG (lossless)",314,352,48,13,0,muted);
-   ui_text_fit(s->cr,"The editor saves or copies only when requested. Default capture excludes the cursor.",20,424,560,28,12,0,muted);
-   ui_text(s->cr,"Hotkeys: sangui capture region / sangui capture screen",20,454,28,12,0,muted);
  }else{
-   if(s->video_settings){
-     ui_text(s->cr,"Video wallpaper · per output",20,112,30,15,1,fg);
-     ui_fill(s->cr,440,112,140,30,7,s->selected==6?cfg_color(C_SELECTED):card);ui_center(s->cr,"Back to wallpaper",440,112,140,30,12,1,fg);
-     sg_row(s,"Connected output",NULL,146,40,0);
-     sg_row(s,"Video file","Existing local video",190,40,2);
-     sg_row(s,"Enable local video","Static fallback if unavailable",234,40,1);
-     sg_advanced(s,282);
-     if(s->settings_advanced){sg_row(s,"Poster / palette",NULL,322,40,3);sg_row(s,"Hardware decode",NULL,366,40,4);sg_row(s,"Player",NULL,410,40,5);}
-     int phase=cfg_video_phase(cfg_video_selected());const char*statuses[]={"Static wallpaper","mpvpaper not installed · static fallback","Player running (unverified)","Could not play · static fallback","Invalid local video/output · static fallback"};
-     if(!cfg_video_output_count())ui_text(s->cr,"No named output; video is unavailable.",20,s->settings_advanced?454:326,24,12,1,muted);
-     else if(!cfg_wallpaper_managed())ui_text(s->cr,"Enable Manage desktop wallpaper to start.",20,s->settings_advanced?454:326,24,12,1,muted);
-     else ui_text(s->cr,statuses[CLAMP(phase,0,4)],20,s->settings_advanced?454:326,24,12,1,phase==2?accent:muted);
-     ui_text(s->cr,"Muted loop · local files only",20,s->settings_advanced?478:350,24,12,0,muted);
-     ui_text(s->cr,"Video uses more CPU/GPU and memory than static.",20,s->settings_advanced?502:374,24,12,0,muted);
-     ui_text(s->cr,"Enter an absolute local path; Enter saves, Esc cancels.",20,s->settings_advanced?526:398,24,11,0,muted);
-   }else{
    int preview_height=wallpaper_preview_height(s),delta=preview_height-224;
    char*path=cfg_wallpaper_path();ui_text(s->cr,"Selected image",20,112,30,15,1,fg);ui_fill(s->cr,440,112,140,30,7,s->selected==5?cfg_color(C_SELECTED):card);ui_center(s->cr,"Video wallpapers",440,112,140,30,12,1,fg);
    ui_fill(s->cr,20,146,560,preview_height,10,card);if(path){cairo_save(s->cr);cairo_rectangle(s->cr,24,150,552,preview_height-8);cairo_clip(s->cr);wallpaper_draw(s->cr,path,24,150,552,preview_height-8,1);cairo_restore(s->cr);}else ui_center(s->cr,"Wallpaper file unavailable",20,146,560,preview_height,14,0,muted);g_free(path);
@@ -3265,7 +3146,6 @@ void sangui_shm_settings(uint64_t h){
      toggle_pill(s,26,537+delta,cfg_theme_export_enabled());ui_text(s->cr,"Auto-export compositor theme",78,532+delta,34,13,0,fg);
      ui_fill(s->cr,20,572+delta,280,32,8,card);ui_center(s->cr,"Export compositor theme now",20,572+delta,280,32,12,1,fg);
      ui_text_fit(s->cr,export_status>0?"Exported to sangui/generated/":export_status<0?"Theme export failed":"Generated files are separate from compositor config.",310,572+delta,270,32,11,0,muted);
-   }
    }
  }
  const char*hint=s->hover_zone>=22500&&s->hover_zone<22600?"Browse local files or folders · Ctrl+O":s->hover_zone==24086||s->hover_zone==24087?"Browse local files or folders · Ctrl+O":"Ctrl+F: Search  ·  Tab: Section  ·  Enter: Select";

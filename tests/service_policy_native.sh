@@ -23,6 +23,8 @@ run() {
 run system-widgets tests/system_widgets_test.c native/system_widgets.c
 "$CC" $flags tests/app_theme_writer_test.c native/app_theme_writer.c -o "$work/app-theme-writer"
 "$work/app-theme-writer"
+run clock-locale tests/clock_locale_test.c native/clock_locale.c $gio
+run clock-config tests/clock_config_test.c native/config.c native/icons.c $img
 run idle-engine tests/idle_engine_test.c native/idle_engine.c
 "$CC" $flags tests/idle_notifier_test.c native/idle_engine.c native/ext-idle-notify-v1-protocol.c $(pkg-config --cflags --libs gio-unix-2.0 wayland-client) "$lib" $libs -o "$work/idle-notifier"
 python3 tests/mock_idle_notifier.py "$work/idle-notifier"
@@ -64,6 +66,10 @@ sh tests/build_blood_test_abi.sh "$lib" --semantic
 run semantic-settings tests/semantic_icons_settings_test.c native/semantic_icons.c native/semantic_icons_live.c native/semantic_icons_settings.c native/ui.c $(pkg-config --cflags --libs glib-2.0 cairo)
 lib="$work/policy.a"
 run agent-profile tests/agent_profiles_test.c native/agent_hub.c $(pkg-config --cflags --libs glib-2.0 json-c)
+lib="$work/clock-host.a"
+sh tests/build_blood_test_abi.sh "$lib" --host
+run clock-settings -Wno-unused-function tests/clock_settings_ui_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) $clip_sources clipboard/native/panel.c $img $json $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon)
+lib="$work/policy.a"
 if [ "${1:-}" = --session ]; then
     # These three tests require a disposable private named bus, never the
     # person's desktop session. Restricted sandboxes may deny bind().
@@ -89,6 +95,8 @@ if [ "${WORKSPACE:-}" = "$root" ]; then
         SANGUI_TEST_SOCKET=1 python3 tests/local_runner.py "$daemon"
         python3 tests/mock_palette_wallpaper.py "$daemon"
         python3 tests/mock_desktop_widgets.py "$daemon"
+        python3 tests/clock_format_native.py "$daemon"
+        python3 tests/mock_clock_seconds.py "$daemon"
         sh tests/motion_native.sh
     fi
 fi

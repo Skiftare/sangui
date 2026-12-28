@@ -15,6 +15,11 @@ priv fn group_preview_state()->GroupPreviewState {
 priv fn group_preview_cancel(mut s:GroupPreviewState) {
     s.phase=0;s.deadline=0;s.token=0;s.epoch=0;s.serial=s.serial+1;s.pressed=group_preview_none()
 }
+priv fn group_preview_yield_to_panel(mut s:GroupPreviewState,h:u64)->bool needs {ShmHost} {
+    if ShmHost.group_panel_busy(h)==0 {return false}
+    if s.phase!=0 {group_preview_cancel(mut s)}
+    true
+}
 priv fn group_preview_enter(mut s:GroupPreviewState,token:u64,epoch:u64,now:u64,dwell:u64) {
     if token==0 {group_preview_cancel(mut s);return}
     if s.token==token&&s.epoch==epoch&&s.phase!=0 {

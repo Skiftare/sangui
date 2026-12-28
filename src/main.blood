@@ -401,7 +401,7 @@ priv fn run() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Stdio, ShmHost, 
         let tick_ms=ShmHost.now_ms()
         let candidate=if menu==0&&settings==0&&notifications.center==0&&toggle==0&&control==0 {ShmHost.group_probe(h)} else {0u64}
         let group_rearm=group_surface&&candidate!=0&&candidate!=group.token
-        if menu!=0||settings!=0||notifications.center!=0||toggle!=0||control!=0 {
+        if group_preview_yield_to_panel(mut group,h)||menu!=0||settings!=0||notifications.center!=0||toggle!=0||control!=0 {
             if group.phase!=0 {group_preview_cancel(mut group)}
         } else if group_surface&&ShmHost.group_valid(h)==0 {
             group_preview_cancel(mut group)

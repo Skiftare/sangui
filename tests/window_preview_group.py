@@ -13,4 +13,4 @@ with tempfile.TemporaryDirectory() as d:
         im = Image.open(out).convert("RGB")
         assert im.width == 332*scale and im.height == 132*scale, im.size
         assert len(im.getcolors(100000)) > 8
-print("PASS: grouped native pointer callbacks, dwell/gap, fallback cards, focus/close, stale snapshot, 1×/2×")
+print("PASS: grouped native pointer callbacks, dwell/gap, fallback cards, focus/close, stale snapshot, press/drag priority, 1×/2×")

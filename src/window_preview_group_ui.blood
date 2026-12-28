@@ -164,5 +164,25 @@ priv fn group_live_fixture(path:str,scale:i32)->u8 needs {ShmHost} {
     if closed.kind!=2||closed.index!=2||ShmHost.group_action(panel,closed.kind,closed.index)!=2002 {return 2u8}
     ShmHost.group_stop()
     if ShmHost.group_action(panel,1,1)!=0 {return 2u8}
+    // An icon press wins even when the preview dwell expires before drag threshold.
+    ShmHost.group_fixture_pointer(panel,0,0,0)
+    let icon_x=ShmHost.group_center(panel)
+    let icon_y=BAR_HEIGHT/2
+    let epoch=ShmHost.group_epoch(panel,token)
+    group_preview_enter(mut s,token,epoch,1000u64,350u64)
+    ShmHost.group_fixture_pointer(panel,1,icon_x,icon_y)
+    if ShmHost.group_probe(panel)!=0||!group_preview_yield_to_panel(mut s,panel)||group_preview_tick(mut s,1350u64)||s.phase!=0 {return 2u8}
+    ShmHost.group_fixture_pointer(panel,2,icon_x,icon_y)
+    let _click=ShmHost.panel_click(panel)
+    if group_preview_yield_to_panel(mut s,panel) {return 2u8}
+    // A mapped preview is also cancelled when returning to the panel to reorder.
+    group_preview_enter(mut s,token,epoch,1500u64,350u64)
+    if !group_preview_tick(mut s,1850u64) {return 2u8}
+    ShmHost.group_fixture_pointer(panel,1,icon_x,icon_y)
+    ShmHost.group_fixture_pointer(panel,4,icon_x+20,icon_y)
+    if !group_preview_yield_to_panel(mut s,panel)||s.phase!=0 {return 2u8}
+    ShmHost.group_fixture_pointer(panel,2,-1,-1)
+    let _drop=ShmHost.panel_click(panel)
+    if group_preview_yield_to_panel(mut s,panel) {return 2u8}
     0u8
 }

@@ -1092,7 +1092,7 @@ static void pointer_button(void *d, struct wl_pointer *p, uint32_t serial, uint3
       if(s->mode==3&&s->settings_tab==0){int pick=widget_hit_at(s,s->px,s->py);if(pick>=0){s->pressed_widget=s->widget_hits[pick].id;s->widget_zone=s->widget_hits[pick].z;}else if(s->py>=140&&s->py<164)s->widget_zone=widget_zone_at(s,s->px,s->py);}
       if(s->mode==0){s->pressed_tray=tray_token(0,tray_panel_slot(s,s->px,s->py));s->hover_tray_block=s->pressed_tray;}
       else if(s->mode==6)s->pressed_tray=tray_token(1,overflow_slot(s,s->px,s->py));
-      int i=task_hit_at(s,s->px);if(!s->menu&&i>=0){snprintf(s->pressed_task,sizeof s->pressed_task,"%s",s->task_hits[i].key);s->task_press_offset=s->px-s->task_hits[i].x;}
+      int i=task_hit_at(s,s->px);if(!s->menu&&i>=0){snprintf(s->pressed_task,sizeof s->pressed_task,"%s",s->task_hits[i].key);s->task_press_offset=s->px-s->task_hits[i].x;s->pending|=REDRAW;}
     }
     if(!s->inside&&button==0x110&&state==WL_POINTER_BUTTON_STATE_RELEASED){if(s->pressed_task[0])s->pending|=REDRAW;s->pressed_task[0]=0;s->task_dragged=false;}
     if(s->inside&&button==0x110&&state==WL_POINTER_BUTTON_STATE_RELEASED&&input_click(s,s->px,s->py))return;
@@ -1336,7 +1336,7 @@ static void global(void *d, struct wl_registry *reg, uint32_t name, const char *
         s->layer_shell = wl_registry_bind(reg, name, &zwlr_layer_shell_v1_interface, version<4?version:4);
     } else if(!strcmp(iface,xdg_wm_base_interface.name)&&(s->mode==3||s->mode==70)&&!s->wm){
         s->wm=wl_registry_bind(reg,name,&xdg_wm_base_interface,version<3?version:3);if(s->wm)xdg_wm_base_add_listener(s->wm,&wm_listener,s);
-    } else if(!strcmp(iface,sangui_focus_manager_interface.name)&&s->menu&&s->mode!=3&&s->mode!=7&&s->mode!=10&&s->mode!=70&&s->mode!=71&&s->mode!=84&&s->mode!=81&&!s->focus_manager){
+    } else if(!strcmp(iface,sangui_focus_manager_interface.name)&&s->menu&&s->mode!=3&&s->mode!=7&&s->mode!=10&&s->mode!=70&&s->mode!=71&&s->mode!=84&&s->mode!=81&&s->mode!=82&&!s->focus_manager){
         s->focus_manager=wl_registry_bind(reg,name,&sangui_focus_manager_interface,1);
     } else if (!strcmp(iface,"wp_cursor_shape_manager_v1")){
         pointer_cursor_bind(&s->pointer_cursor,reg,name,version);
@@ -3705,6 +3705,7 @@ uint64_t sangui_shm_group_probe(uint64_t handle){
 }
 uint64_t sangui_shm_group_epoch(uint64_t handle,uint64_t token){return group_epoch(host(handle),group_index(token));}
 int32_t sangui_shm_group_inside(uint64_t h){struct host*s=host(h);return s&&s->inside;}
+int32_t sangui_shm_group_panel_busy(uint64_t h){struct host*s=host(h);return s&&(s->pointer_pressed||s->pressed_task[0]||s->task_dragged);}
 int32_t sangui_shm_group_output_height(uint64_t h){return group_height(host(h));}
 int32_t sangui_shm_group_center(uint64_t h){return host(h)->hover_task_x;}
 void sangui_shm_group_block(uint64_t h){struct host*s=host(h);if(group_preview.key[0])g_strlcpy(s->hover_block,group_preview.key,sizeof s->hover_block);}

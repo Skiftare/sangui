@@ -158,6 +158,7 @@ priv extern service ShmHost {
     fn group_probe(h:u64)->u64 = "sangui_shm_group_probe"
     fn group_epoch(h:u64,token:u64)->u64 = "sangui_shm_group_epoch"
     fn group_inside(h:u64)->i32 = "sangui_shm_group_inside"
+    fn group_panel_busy(h:u64)->i32 = "sangui_shm_group_panel_busy"
     fn group_output_height(h:u64)->i32 = "sangui_shm_group_output_height"
     fn group_center(h:u64)->i32 = "sangui_shm_group_center"
     fn group_block(h:u64) = "sangui_shm_group_block"

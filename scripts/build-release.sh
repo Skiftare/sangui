@@ -51,8 +51,11 @@ summary=$(grep -E '^ok listed=0 picked=[0-9]+ executed=[0-9]+ passed=[0-9]+ fail
 "$blood" lint
 "$blood" build --release -o "$work/sangui"
 (cd lockscreen && "$blood" build --release -o "$work/sangui-lock")
+# Both binaries resolve bundled wallpapers relative to /proc/self/exe. Match
+# a source checkout during headless tests instead of silently using fallback colors.
+ln -s -- "$repo/assets" "$work/assets"
 env -u WAYLAND_DISPLAY "$python" tests/preview.py "$work/sangui"
-env -u WAYLAND_DISPLAY "$python" lockscreen/tests/preview.py "$work/sangui-lock"
+env -u WAYLAND_DISPLAY "$python" lockscreen/tests/preview.py "$work/sangui-lock" --bundled-assets
 "$python" tests/release_package.py
 "$python" lockscreen/tests/packaging.py
 bash tests/install_test.sh

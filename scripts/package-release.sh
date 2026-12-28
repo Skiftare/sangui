@@ -36,7 +36,7 @@ done
 for asset in sangui.settings.desktop sangui.agent-hub.desktop; do
     install -Dm644 "$repo/assets/$asset" "$tree/usr/share/applications/$asset"
 done
-for asset in sangui-settings.svg sangui-agent-hub.svg; do
+for asset in sangui.svg sangui-settings.svg sangui-agent-hub.svg; do
     install -Dm644 "$repo/assets/$asset" "$tree/usr/share/icons/hicolor/scalable/apps/$asset"
 done
 for asset in pulse.jpg pulse-angular.jpg; do

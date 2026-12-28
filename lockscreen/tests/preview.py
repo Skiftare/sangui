@@ -38,6 +38,18 @@ with tempfile.TemporaryDirectory() as work:
     ini.write_text(f'[wallpaper]\nselected={bright}\nauto_palette=true\n[lockscreen]\nbackground=wallpaper\ndim=0\nblur=5\n')
     white=render('idle',640,480)
     assert max(white.getpixel((0,0))[:3])<=108, 'wallpaper dim clamps for clock contrast'
+    if '--bundled-assets' in sys.argv[2:]:
+        # Isolate all XDG fallbacks: only resources beside the built executable
+        # can satisfy this check, as on a source-tree development build.
+        empty=root/'empty-data'; empty.mkdir()
+        env.update(XDG_DATA_HOME=str(empty), XDG_DATA_DIRS=str(empty))
+        assert (exe.parent/'assets/pulse.jpg').is_file()
+        assert (exe.parent/'assets/pulse-angular.jpg').is_file()
+        def builtin(name):
+            ini.write_text(f'[wallpaper]\nselected={name}\nauto_palette=false\n[lockscreen]\nbackground=wallpaper\ndim=58\nblur=0\n')
+            return render('idle',640,480)
+        pulse=builtin('Pulse'); angular=builtin('Pulse Angular')
+        assert ImageChops.difference(pulse.convert('RGB'), angular.convert('RGB')).getbbox(), 'bundled wallpapers must not both fall back to the same solid color'
     for arg in ('bad','-1','90000'):
         result=subprocess.run([exe,'--preview',arg,'320','1','idle',root/'invalid.png'],env=env)
         assert result.returncode!=0 and not (root/'invalid.png').exists()

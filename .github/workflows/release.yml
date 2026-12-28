@@ -4,6 +4,17 @@ on:
   push:
     tags:
       - 'v*'
+    branches:
+      - main
+    # Path filters apply to main branch pushes, never tag pushes.
+    paths:
+      - '.github/workflows/release.yml'
+      - 'scripts/build-release.sh'
+      - 'scripts/package-release.sh'
+      - 'tests/**'
+      - 'lockscreen/tests/**'
+      - 'docs/releases/**'
+      - 'THIRD_PARTY_NOTICES.md'
   workflow_dispatch:
     inputs:
       version:
@@ -42,6 +53,9 @@ jobs:
             version=$GITHUB_REF_NAME
             # A release tag must point to a commit already in main.
             git merge-base --is-ancestor HEAD origin/main
+          elif [[ $GITHUB_EVENT_NAME == push && $GITHUB_REF == refs/heads/main ]]; then
+            # Verify release tooling changes before a maintainer pushes a tag.
+            version=v0.0.1
           elif [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then
             version=$REQUESTED_VERSION
           else

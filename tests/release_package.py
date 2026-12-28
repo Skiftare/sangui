@@ -34,6 +34,7 @@ with tempfile.TemporaryDirectory() as temp:
     required = {
         'usr/bin/sangui', 'usr/bin/sangui-lock',
         'usr/share/applications/sangui.settings.desktop', 'usr/share/applications/sangui.agent-hub.desktop',
+        'usr/share/icons/hicolor/scalable/apps/sangui.svg',
         'usr/share/icons/hicolor/scalable/apps/sangui-settings.svg', 'usr/share/icons/hicolor/scalable/apps/sangui-agent-hub.svg',
         'usr/share/sangui/wallpapers/pulse.jpg', 'usr/share/sangui/wallpapers/pulse-angular.jpg',
         'usr/share/licenses/sangui/LICENSE', 'usr/share/licenses/sangui/THIRD_PARTY_NOTICES.md',
@@ -50,6 +51,7 @@ with tempfile.TemporaryDirectory() as temp:
         assert all(m.name == stem or m.name.startswith(stem + '/') for m in tar.getmembers())
         assert all(m.isdir() or m.isfile() for m in tar.getmembers())
         assert b'alpha' in tar.extractfile(paths['RELEASE-NOTES.md']).read().lower()
+        assert tar.extractfile(paths['usr/share/icons/hicolor/scalable/apps/sangui.svg']).read() == (repo / 'assets/sangui.svg').read_bytes()
     assert package('v0.0.1').returncode != 0, 'must not overwrite existing archive'
     (bins / 'sangui-lock').unlink()
     assert package('v0.0.2').returncode != 0, 'missing companion must fail packaging'

@@ -20,7 +20,7 @@
 struct owner { long long id; bool has_id; char name[CONNECTOR_LENGTH]; };
 static struct ws { long long id,idx; char label[32]; bool active; struct owner owner; } workspaces[MAX_WS];
 static struct monitor {long long id,active;bool has_active,focused;char name[CONNECTOR_LENGTH];} monitors[MAX_MONITORS];
-static int monitor_count;
+static int monitor_count,monitor_kind;
 static char view_name[CONNECTOR_LENGTH];
 static unsigned view_revision;
 static int count, kind, eventfd=-1;
@@ -64,9 +64,9 @@ static int owner_monitor(const struct owner*owner){
  if(owner->name[0])return by_name;
  return by_id;
 }
-static int selected_monitor(void){return kind==2?monitor_named(view_name):-1;}
+static int selected_monitor(void){return kind&&kind==monitor_kind?monitor_named(view_name):-1;}
 static void read_monitors(struct json_object*a){
- monitor_count=0;view_revision++;
+ monitor_count=0;monitor_kind=2;view_revision++;
  if(!a||!json_object_is_type(a,json_type_array))return;
  for(size_t i=0;i<json_object_array_length(a)&&monitor_count<MAX_MONITORS;i++){
    struct json_object*m=json_object_array_get_idx(a,i);long long id;
@@ -105,8 +105,20 @@ static int cmp_niri(const void*a,const void*b){
  if(x->idx!=y->idx)return (x->idx>y->idx)-(x->idx<y->idx);
  return cmp(a,b);
 }
+static void read_niri_monitor(struct ws*s,struct json_object*w){
+    int mon=monitor_named(s->owner.name);
+    if(mon<0&&s->owner.name[0]&&monitor_count<MAX_MONITORS){
+        mon=monitor_count++;struct monitor*m=&monitors[mon];memset(m,0,sizeof *m);
+        m->id=-1;snprintf(m->name,sizeof m->name,"%s",s->owner.name);
+    }
+    if(mon<0)return;
+    if(yes(w,"is_active")){monitors[mon].has_active=true;monitors[mon].active=s->id;}
+    if(s->active)monitors[mon].focused=true;
+}
 static void read_ws(struct json_object*a,long long active,bool is_niri){
-    count=0;view_revision++;if(!a||!json_object_is_type(a,json_type_array))return;
+    count=0;view_revision++;
+    if(is_niri){monitor_count=0;monitor_kind=1;}
+    if(!a||!json_object_is_type(a,json_type_array))return;
     size_t n=json_object_array_length(a);
     for(size_t i=0;i<n && count<MAX_WS;i++){
         struct json_object*w=json_object_array_get_idx(a,i);long long id=num(w,"id");
@@ -117,6 +129,7 @@ static void read_ws(struct json_object*a,long long active,bool is_niri){
             if(strlen(output)<sizeof s->owner.name)snprintf(s->owner.name,sizeof s->owner.name,"%s",output);
         }
         snprintf(s->label,sizeof s->label,"%lld",s->idx);s->active=is_niri?yes(w,"is_focused"):id==active;
+        if(is_niri)read_niri_monitor(s,w);
     }qsort(workspaces,count,sizeof workspaces[0],is_niri?cmp_niri:cmp);
 }
 static void read_tasks(struct json_object*a,const char*active){
@@ -193,14 +206,25 @@ static void read_window(struct json_object*w){
     windows[i].id=id;snprintf(windows[i].title,sizeof windows[i].title,"%s",str(w,"title"));
     if(yes(w,"is_focused"))focused=id;
 }
+static bool niri_activate_workspace(struct json_object*v){
+    long long id=num(v,"id");int mon=-1;
+    for(int i=0;i<count;i++)if(workspaces[i].id==id){mon=owner_monitor(&workspaces[i].owner);break;}
+    if(mon>=0){monitors[mon].has_active=true;monitors[mon].active=id;}
+    bool focus=yes(v,"focused");
+    if(focus){
+        for(int i=0;i<count;i++)workspaces[i].active=workspaces[i].id==id;
+        for(int i=0;i<monitor_count;i++)monitors[i].focused=i==mon;
+    }
+    if(mon>=0||focus){view_revision++;return true;}
+    return false;
+}
 static bool niri_event(const char*line){
     struct json_object*o=json_tokener_parse(line),*v;
     if(!o)return false;
     bool changed=true;
     if((v=field(o,"WorkspacesChanged")))read_ws(field(v,"workspaces"),0,true);
-    else if((v=field(o,"WorkspaceActivated")) && yes(v,"focused")){
-        long long id=num(v,"id");for(int i=0;i<count;i++)workspaces[i].active=workspaces[i].id==id;
-    }else if((v=field(o,"KeyboardLayoutsChanged"))){
+    else if((v=field(o,"WorkspaceActivated")))changed=niri_activate_workspace(v);
+    else if((v=field(o,"KeyboardLayoutsChanged"))){
         struct json_object*k=field(v,"keyboard_layouts");if(layouts)json_object_put(layouts);layouts=field(k,"names");if(layouts)json_object_get(layouts);niri_layout(num(k,"current_idx"));
     }else if((v=field(o,"KeyboardLayoutSwitched")))niri_layout(num(v,"idx"));
     else if((v=field(o,"WindowsChanged"))){
@@ -244,7 +268,7 @@ int ipc_events(void){
     }
     if(refresh)changed|=hypr_refresh(refresh);for(int i=0;i<nu;i++)changed|=mark_urgent(urgent[i]);return changed;
 }
-void ipc_close(void){if(eventfd>=0)close(eventfd);eventfd=-1;count=0;monitor_count=0;view_name[0]=0;view_revision++;used=0;nw=0;focused=0;nt=0;task_revision++;wm_layout[0]=0;layout_checked=0;layout_event_seen=false;title[0]=0;strcpy(layout,"—");if(layouts)json_object_put(layouts);layouts=NULL;}
+void ipc_close(void){if(eventfd>=0)close(eventfd);eventfd=-1;count=0;monitor_count=0;monitor_kind=0;view_name[0]=0;view_revision++;used=0;nw=0;focused=0;nt=0;task_revision++;wm_layout[0]=0;layout_checked=0;layout_event_seen=false;title[0]=0;strcpy(layout,"—");if(layouts)json_object_put(layouts);layouts=NULL;}
 int ipc_layout_tick(void){
     if(kind!=2||eventfd<0||!layout_poll_due(monotonic_ms(),layout_checked,layout_event_seen))return 0;
     return refresh_layout(false);

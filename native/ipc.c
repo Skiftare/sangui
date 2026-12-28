@@ -274,9 +274,20 @@ static bool hypr_dispatch(const char*q){
  int fd=dial(hyprpath);if(fd<0)return false;ssize_t n=send(fd,q,strlen(q),MSG_NOSIGNAL);shutdown(fd,SHUT_WR);
  char b[128];ssize_t got=read(fd,b,sizeof b);close(fd);return n>0&&got>=2&&!memcmp(b,"ok",2);
 }
+static bool niri_action_handled(struct json_object*r){
+    struct json_object*ok=field(r,"Ok");
+    return json_object_is_type(r,json_type_object)&&json_object_object_length(r)==1&&
+        json_object_is_type(ok,json_type_string)&&json_object_get_string_len(ok)==sizeof("Handled")-1&&
+        !strcmp(json_object_get_string(ok),"Handled");
+}
 int ipc_focus(int i){
     i=ws_view_index(i);if(i<0)return -1;char q[180];
-    if(kind==1){snprintf(q,sizeof q,"{\"Action\":{\"FocusWorkspace\":{\"reference\":{\"Id\":%lld}}}}\n",workspaces[i].id);struct json_object*r=request(niri,q,true);if(r)json_object_put(r);return r?0:-1;}
+    if(kind==1){
+        snprintf(q,sizeof q,"{\"Action\":{\"FocusWorkspace\":{\"reference\":{\"Id\":%lld}}}}\n",workspaces[i].id);
+        struct json_object*r=request(niri,q,true);bool handled=niri_action_handled(r);
+        if(r)json_object_put(r);
+        return handled?0:-1;
+    }
     if(kind==2){snprintf(q,sizeof q,"/dispatch hl.dsp.focus({ workspace = \"%lld\" })",workspaces[i].id);if(hypr_dispatch(q))return 0;
       snprintf(q,sizeof q,"/dispatch workspace %lld",workspaces[i].id);return hypr_dispatch(q)?0:-1;}
     return -1;

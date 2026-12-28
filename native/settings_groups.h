@@ -145,6 +145,7 @@ static const struct sg_item sg_items[]={
  {SG_LAUNCHER,7,"Local files","runner scoped file search"},
  {SG_LAUNCHER,8,"File search folder","runner local directory scope"},
  {SG_SERVICES,5,"Connection picker","wifi wireless bluetooth scan networks paired battery device"},
+ {SG_DISPLAYS,2,"Desktop widgets","clock media resource graphs drag edit layout desktop widgets"},
 };
 static inline int settings_search_page(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].page:-1;}
 static inline int settings_search_row(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].row:-1;}

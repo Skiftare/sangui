@@ -132,7 +132,7 @@ sangui_install() {
             echo "Unsupported distribution: $distro. See docs/guide.md for manual dependencies." >&2; return 2 ;;
     esac
     if [[ $distro != arch && $distro != cachyos ]]; then
-        echo 'Experimental distro: native dependencies are mapped, but Sangui has not been validated here.'
+        echo 'Experimental distro: dependency mappings are version-specific; see README for tested releases.'
     fi
     if ((!skip)); then printf 'Dependencies:'; printf ' %q' sudo "${deps[@]}"; printf '\n'; fi
     echo 'Build: Blood 0.0.25 (Clang 16+), configure includes from pkg-config on non-Arch systems.'

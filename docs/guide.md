@@ -43,6 +43,20 @@ install -Dm644 assets/pulse-angular.jpg "$HOME/.local/share/sangui/wallpapers/pu
 
 These files are not installed automatically; remove those user-local files to uninstall. Settings uses the XDG app ID `sangui.settings`, matching the shipped desktop entry.
 
+### Ubuntu 24.04 / Fedora 44 source installation
+
+Headless x86-64 tests on these releases used Blood 0.0.25 and preinstalled native dependencies. Both built and installed the main shell with a custom absolute `XDG_DATA_HOME`, and the six installed desktop, icon and wallpaper files matched the sources. Ubuntu passed the Blood/native tests and Fedora successfully rendered an installed-binary headless preview. The [Linux CI workflow](../.github/workflows/arch-headless.yml) repeats source and installer checks on Arch, Ubuntu 24.04 and Fedora 44.
+
+After installing Blood and reviewing the distro-specific dependency plan, run the source installer as your normal user:
+
+```sh
+./install.sh --dry-run
+# After installing the listed dependencies:
+./install.sh --skip-deps
+```
+
+The installer supplies a temporary Clang wrapper for the distro's GLib/GdkPixbuf headers; direct Blood commands may need the equivalent `pkg-config --cflags gio-unix-2.0 gdk-pixbuf-2.0` flags. The CI workspace tests install PAM development headers separately for the optional locker; these are not a main-shell installer dependency. No automatic dependency installation or live compositor/lockscreen/PAM integration was tested. Debian and other Ubuntu/Fedora releases remain unverified.
+
 Stop any old panel first. Sangui uses a private, per-display control socket under XDG_RUNTIME_DIR (single daemon per Wayland display).
 
 ```sh

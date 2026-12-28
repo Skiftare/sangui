@@ -22,6 +22,19 @@ Sangui combines *sanguis* (Latin for “blood”) and GUI. Built around Blood, W
 
 ## Installation
 
+### Installer
+
+From a source checkout, install [Blood](https://github.com/anomalyco/blood#readme) first, then run:
+
+```sh
+./install.sh --dry-run
+./install.sh
+```
+
+The installer builds with Blood 0.0.25 as your normal user. It asks before using `sudo` for system dependencies; pass `--skip-deps` if they are already installed. No compositor configuration, PAM or global installation is changed. It installs the main shell, desktop entries, icons and wallpapers under `~/.local`.
+
+Arch/CachyOS is the existing documented build target. Debian/Ubuntu and Fedora package mappings and multiarch include handling are experimental and have not been tested end-to-end. Use a distribution with Clang 16+ and the Blood-supported CPU/glibc requirements. Other distributions need manual dependencies and may require compiler flags; see [the guide](docs/guide.md).
+
 ### Arch Linux / CachyOS
 
 Install [Blood](https://github.com/anomalyco/blood#readme), then build from source:

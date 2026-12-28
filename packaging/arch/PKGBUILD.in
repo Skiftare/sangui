@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: WTFPL
+# Maintainer: sw1ftin
+pkgname=sangui
+pkgver=0.0.1
+pkgrel=1
+pkgdesc='Lightweight native Wayland desktop shell written in Blood'
+arch=('x86_64')
+url='https://github.com/sw1ftin/sangui'
+license=('WTFPL AND MIT AND BSD-3-Clause AND HPND-sell-variant AND Unicode-3.0')
+depends=('glibc' 'cairo' 'wayland' 'libxkbcommon' 'glib2' 'json-c' 'gdk-pixbuf2'
+         'librsvg' 'ttf-dejavu' 'hicolor-icon-theme')
+# The project pins this compiler ABI. Upgrade the pin with Sangui, not independently.
+makedepends=('blood-lang=0.0.25' 'clang' 'lld')
+checkdepends=('python' 'desktop-file-utils')
+optdepends=('grim: screenshot capture'
+            'slurp: select screenshot regions'
+            'wl-clipboard: copy screenshots to the clipboard'
+            'wireplumber: PipeWire volume control (wpctl)'
+            'libpulse: audio change notifications (pactl)'
+            'brightnessctl: monitor brightness control'
+            'xdg-utils: open web links and files'
+            'xdg-desktop-portal: system file chooser with an appropriate portal backend'
+            'mpvpaper: optional video wallpapers')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('@SOURCE_SHA256@')
+
+build() {
+  cd "$pkgname-$pkgver"
+  # The local AUR compiler already supplies the matching standard-library store.
+  # Never invoke the toolchain installer or download anything during compilation.
+  local _version
+  _version=$(blood --version)
+  [[ $_version == 'blood 0.0.25' || $_version == 'blood 0.0.25 '* ]] || {
+    echo 'Sangui requires Blood 0.0.25' >&2
+    return 1
+  }
+  export BLOOD_TOOLCHAIN=0.0.25 BLOOD_CPU=generic
+  export XDG_CACHE_HOME="$srcdir/.cache"
+  blood build --release --frozen -o sangui
+}
+
+check() {
+  cd "$pkgname-$pkgver"
+  export XDG_CACHE_HOME="$srcdir/.cache"
+  # The headless renderer exercises the main executable without a compositor or PAM.
+  python tests/preview.py ./sangui
+  desktop-file-validate assets/sangui.settings.desktop assets/sangui.agent-hub.desktop
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm755 sangui "$pkgdir/usr/bin/sangui"
+  install -Dm644 -t "$pkgdir/usr/share/applications" assets/*.desktop
+  install -Dm644 -t "$pkgdir/usr/share/icons/hicolor/scalable/apps" \
+    assets/sangui.svg assets/sangui-settings.svg assets/sangui-agent-hub.svg
+  install -Dm644 -t "$pkgdir/usr/share/sangui/wallpapers" \
+    assets/pulse.jpg assets/pulse-angular.jpg
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" LICENSE THIRD_PARTY_NOTICES.md
+  # Blood's runtime is linked into the executable; preserve its distributed notices.
+  local _license_dir="/usr/share/licenses/blood-lang"
+  for _file in LICENSE UNICODE-LICENSE.txt THIRD-PARTY-NOTICES.md; do
+    install -Dm644 "$_license_dir/$_file" "$pkgdir/usr/share/licenses/$pkgname/Blood-$_file"
+  done
+}

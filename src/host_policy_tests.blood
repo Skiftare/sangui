@@ -135,3 +135,21 @@ test "settings click policy preserves disabled advanced actions and row geometry
     assert host_settings_enter(17,false,6).kind==10
     assert host_settings_enter(7,false,4).kind==0
 }
+
+test "panel designer computes insertion and displaced tiles from the same hit snapshot" {
+    let hits=[10001i32,0,264,164,55,42,10002,0,323,164,55,42,10003,0,382,164,55,42,10004,1,452,164,55,42]
+    let r=host_designer_target(hits,0,10001,10002,430,185)
+    assert r.x==264&&r.y==164&&r.valid
+    let r=host_designer_target(hits,0,10003,10001,265,185)
+    assert r.x==323&&r.y==164&&r.valid
+    assert !host_designer_target(hits,0,10001,10002,451,185).valid
+    let d=host_designer_drop(hits,240,10001,0,true,430,185,10001)
+    assert d.kind==2&&d.id==10001&&d.zone==0&&d.before==0
+    let d=host_designer_drop(hits,240,19,-1,true,324,185,0)
+    assert d.kind==1&&d.id==19&&d.before==10002
+    assert host_designer_drop(hits,240,10001,0,true,20,590,0).kind==0
+    let d=host_designer_drop(hits,240,0,0,true,460,185,0)
+    assert d.kind==3&&d.id==0&&d.zone==1
+    assert host_designer_drop(hits,240,0,-1,false,760,120,0).kind==5
+    assert host_designer_drop(hits,240,0,-1,false,710,450,10001).kind==6
+}

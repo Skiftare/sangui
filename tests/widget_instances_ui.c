@@ -11,7 +11,10 @@ static void render(uint64_t h,int first,int second){
  assert(sangui_shm_present(h)==0);
 }
 static int drag(uint64_t h,int x,int y,int dx,int dy){struct host*s=host(h);s->inside=true;s->px=x;s->py=y;pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_PRESSED);pointer_motion(s,NULL,0,wl_fixed_from_int(dx),wl_fixed_from_int(dy));pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_RELEASED);return sangui_shm_settings_event(h,CLICK);}
-int main(void){
+static void save_frame(uint64_t h,const char*dir,int scale,const char*tag){
+ char*path=g_strdup_printf("%s/%s-%dx.png",dir,tag,scale);assert(sangui_shm_save(h,(const uint8_t*)path,strlen(path))==0);g_free(path);
+}
+int main(int argc,char**argv){
  char*root=g_dir_make_tmp("sangui-repeat-ui-XXXXXX",NULL);assert(root);g_setenv("XDG_CONFIG_HOME",root,TRUE);cfg_load();
  while(cfg_nmodules())assert(cfg_remove_widget(cfg_instance(0))==0);
  for(int scale=1;scale<=2;scale++){
@@ -24,6 +27,15 @@ int main(void){
  assert(drag(h,ox+100,370+4+28+12,ox+100,370+4+28+12)==1&&cfg_instance_option(a)==1&&cfg_instance_option(b)!=1);
  render(h,a,b);assert(drag(h,ox+40,185,ox+410,230)==1&&cfg_zone(a)==2);assert(cfg_panel_undo()==0&&cfg_zone(a)==0);
  render(h,a,b);assert(drag(h,ox+40,185,ox+590,590)==0&&cfg_zone(a)==0);
+ if(argc==2){
+   assert(cfg_place_widget(b,0,0)==0);render(h,a,b);s->widget_selected=a;render(h,a,b);save_frame(h,argv[1],scale,"selected");
+   s->inside=true;s->px=ox+40;s->py=185;pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_PRESSED);
+   pointer_motion(s,NULL,0,wl_fixed_from_int(ox+130),wl_fixed_from_int(185));assert(s->widget_dragged);
+   render(h,a,b);save_frame(h,argv[1],scale,"drag");
+   pointer_leave(s,NULL,0,NULL);pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_RELEASED);
+   assert(cfg_place_widget(b,2,0)==0);s->pressed_widget=0;s->widget_dragged=false;s->widget_zone=-1;
+ }
+
  sangui_shm_close(h);assert(cfg_remove_widget(a)==0&&cfg_remove_widget(b)==0);
  }
  cfg_close();g_print("PASS: native 1x/2x pointer add, select, options, drag, cancel, undo\n");return 0;

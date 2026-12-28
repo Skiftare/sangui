@@ -348,3 +348,82 @@ priv fn host_settings_click_abi(page:i32,h:i32,advanced:i32,x:i32,y:i32,scroll:i
 priv fn host_settings_enter_abi(page:i32,advanced:i32,selected:i32,mut out:[i32])->i32 {
     if out.len()<1 {return 0};let r=host_settings_enter(page,advanced!=0,selected);out[0]=r.index;r.kind
 }
+
+@derive(Copy)
+priv struct HostDesignerTarget {x:i32,y:i32,valid:bool}
+priv fn host_designer_zone(ox:i32,x:i32,y:i32)->i32 {
+    if y>=140&&y<264&&x>=ox+20&&x<ox+584 {(x-ox-20)/188} else {-1}
+}
+priv fn host_designer_rect(hits:[i32],i:i32)->HostRect {
+    let j=(i*6).to_u64();HostRect{x:hits[j+2],y:hits[j+3],w:hits[j+4],h:hits[j+5]}
+}
+priv fn host_designer_hit(hits:[i32],x:i32,y:i32)->i32 {
+    for i in 0..(hits.len()/6).to_i32() {if host_in(host_designer_rect(hits,i),x,y) {return i}}
+    -1
+}
+priv fn host_designer_reorder(i:i32,source:i32,target:i32)->i32 {
+    if source==target {return i}
+    if i==source {return target}
+    if source<target&&i>source&&i<=target {return i-1}
+    if source>target&&i>=target&&i<source {return i+1}
+    i
+}
+priv fn host_designer_target(hits:[i32],zone:i32,pressed:i32,id:i32,x:i32,y:i32)->HostDesignerTarget {
+    let indices:[i32;6]=[0;6];let count=0i32;let source=-1i32;let target=-1i32;let item=-1i32;let after=false
+    for i in 0..(hits.len()/6).to_i32() {
+        let j=(i*6).to_u64()
+        if hits[j+1]!=zone||count>=6 {continue}
+        indices[count.to_u64()]=i
+        if hits[j]==pressed {source=count};if hits[j]==id {item=count}
+        let r=host_designer_rect(hits,i)
+        if host_in(r,x,y) {target=count;after=x>=r.x+r.w/2}
+        count=count+1
+    }
+    if source<0||target<0||item<0 {return HostDesignerTarget{x:0,y:0,valid:false}}
+    let pos=target+(if after {1} else {0})
+    let final=host_clamp(pos-(if source<pos {1} else {0}),0,count-1)
+    let r=host_designer_rect(hits,indices[host_designer_reorder(item,source,final).to_u64()])
+    HostDesignerTarget{x:r.x,y:r.y,valid:true}
+}
+@c_fn("sangui_shm_host_designer_target")
+priv fn host_designer_target_abi(hits:[i32],zone:i32,pressed:i32,id:i32,x:i32,y:i32,mut out:[i32])->i32 {
+    if out.len()<2||hits.len()>192 {return 0}
+    let r=host_designer_target(hits,zone,pressed,id,x,y)
+    if !r.valid {return 0};out[0]=r.x;out[1]=r.y;1
+}
+@derive(Copy)
+priv struct HostDesignerAction {kind:i32,id:i32,zone:i32,before:i32}
+priv fn host_designer_action(kind:i32,id:i32,zone:i32,before:i32)->HostDesignerAction {
+    HostDesignerAction{kind:kind,id:id,zone:zone,before:before}
+}
+priv fn host_designer_drop(hits:[i32],ox:i32,pressed:i32,from:i32,drag:bool,x:i32,y:i32,selected:i32)->HostDesignerAction {
+    let z=host_designer_zone(ox,x,y);let hit=host_designer_hit(hits,x,y)
+    if drag&&pressed!=0 {
+        if z<0 {return host_designer_action(0,0,0,0)}
+        let before=0i32
+        if hit>=0 {
+            let j=(hit*6).to_u64()
+            if hits[j+1]>=0 {
+                before=hits[j];let r=host_designer_rect(hits,hit)
+                if x>=r.x+r.w/2 {
+                    before=0
+                    for i in hit+1..(hits.len()/6).to_i32() {let k=(i*6).to_u64();if hits[k+1]==z {before=hits[k];break}}
+                }
+            }
+        }
+        if pressed<10000 {return host_designer_action(1,pressed,z,before)}
+        if before!=pressed {return host_designer_action(2,pressed,z,before)}
+        return host_designer_action(0,0,0,0)
+    }
+    if drag&&from>=0&&z>=0&&from!=z {return host_designer_action(3,from,z,0)}
+    if hit>=0 {return host_designer_action(4,hits[(hit*6).to_u64()],0,0)}
+    if host_hit(x-ox,y,510,108,70,26) {return host_designer_action(5,0,0,0)}
+    if selected!=0&&host_hit(x-ox,y,450,442,112,28) {return host_designer_action(6,selected,0,0)}
+    host_designer_action(0,0,0,0)
+}
+@c_fn("sangui_shm_host_designer_drop")
+priv fn host_designer_drop_abi(hits:[i32],ox:i32,pressed:i32,from:i32,drag:i32,x:i32,y:i32,selected:i32,mut out:[i32]) -> i32 {
+    if out.len()<3||hits.len()>192 {return 0}
+    let a=host_designer_drop(hits,ox,pressed,from,drag!=0,x,y,selected)
+    out[0]=a.id;out[1]=a.zone;out[2]=a.before;a.kind
+}

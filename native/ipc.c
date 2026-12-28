@@ -18,7 +18,7 @@
 #define MAX_MONITORS 32
 #define CONNECTOR_LENGTH 128
 struct owner { long long id; bool has_id; char name[CONNECTOR_LENGTH]; };
-static struct ws { long long id; char label[32]; bool active; struct owner owner; } workspaces[MAX_WS];
+static struct ws { long long id,idx; char label[32]; bool active; struct owner owner; } workspaces[MAX_WS];
 static struct monitor {long long id,active;bool has_active,focused;char name[CONNECTOR_LENGTH];} monitors[MAX_MONITORS];
 static int monitor_count;
 static char view_name[CONNECTOR_LENGTH];
@@ -99,15 +99,25 @@ static struct json_object *request(const char*path,const char*req,bool niri_prot
     close(fd);b[n]=0;return json_tokener_parse(b);
 }
 static int cmp(const void*a,const void*b){const struct ws*x=a,*y=b;return (x->id>y->id)-(x->id<y->id);}
+static int cmp_niri(const void*a,const void*b){
+ const struct ws*x=a,*y=b;
+ int output=strcmp(x->owner.name,y->owner.name);if(output)return output;
+ if(x->idx!=y->idx)return (x->idx>y->idx)-(x->idx<y->idx);
+ return cmp(a,b);
+}
 static void read_ws(struct json_object*a,long long active,bool is_niri){
     count=0;view_revision++;if(!a||!json_object_is_type(a,json_type_array))return;
     size_t n=json_object_array_length(a);
     for(size_t i=0;i<n && count<MAX_WS;i++){
         struct json_object*w=json_object_array_get_idx(a,i);long long id=num(w,"id");
         if(id<=0)continue;struct ws*s=&workspaces[count++];s->id=id;read_owner(&s->owner,is_niri?NULL:w);
-        long long idx=is_niri?num(w,"idx"):id;
-        snprintf(s->label,sizeof s->label,"%lld",idx);s->active=is_niri?yes(w,"is_focused"):id==active;
-    }qsort(workspaces,count,sizeof workspaces[0],cmp);
+        s->idx=is_niri?num(w,"idx"):id;
+        if(is_niri){
+            const char*output=str(w,"output");
+            if(strlen(output)<sizeof s->owner.name)snprintf(s->owner.name,sizeof s->owner.name,"%s",output);
+        }
+        snprintf(s->label,sizeof s->label,"%lld",s->idx);s->active=is_niri?yes(w,"is_focused"):id==active;
+    }qsort(workspaces,count,sizeof workspaces[0],is_niri?cmp_niri:cmp);
 }
 static void read_tasks(struct json_object*a,const char*active){
     struct task old[64];int old_count=nt;memcpy(old,tasks,sizeof old);nt=0;task_revision++;view_revision++;

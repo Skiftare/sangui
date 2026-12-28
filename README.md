@@ -56,7 +56,7 @@ From a source checkout, install [Blood](https://github.com/anomalyco/blood#readm
 
 The installer builds with Blood 0.0.25 as your normal user. It asks before using `sudo` for system dependencies; pass `--skip-deps` if they are already installed. No compositor configuration, PAM or global installation is changed. It installs the main shell under `~/.local/bin` and desktop entries, icons and wallpapers under `${XDG_DATA_HOME:-$HOME/.local/share}` (absolute paths only). Conflicting file/directory destinations are refused; files are staged before the executable is replaced.
 
-Arch/CachyOS is the existing documented build target. Debian/Ubuntu and Fedora package mappings and multiarch include handling are experimental and have not been tested end-to-end. Use a distribution with Clang 16+ and the Blood-supported CPU/glibc requirements. Other distributions need manual dependencies and may require compiler flags; see [the guide](docs/guide.md).
+Arch/CachyOS remains the documented desktop target. The x86-64 source installer has passed headless `--skip-deps` checks on Ubuntu 24.04 and Fedora 44 with preinstalled dependencies, including the user-local executable and XDG resources. Ubuntu also passed the Blood and native suites; Fedora rendered a headless preview. Automatic dependency installation, Debian and other distribution releases, and real Wayland sessions on Ubuntu/Fedora have not been validated. Use a distribution with Clang 16+ and the Blood-supported CPU/glibc requirements; see [the guide](docs/guide.md).
 
 ### Arch Linux / CachyOS
 

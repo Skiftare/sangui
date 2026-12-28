@@ -8,6 +8,51 @@ static void check_niri_focus(void){
   if(r)json_object_put(r);
  }
 }
+static void check_niri_output_state(void){
+ kind=1;
+ assert(niri_event("{\"WorkspacesChanged\":{\"workspaces\":["
+  "{\"id\":10,\"idx\":1,\"output\":\"eDP-1\",\"is_active\":true,\"is_focused\":true},"
+  "{\"id\":20,\"idx\":1,\"output\":\"DP-2\",\"is_active\":true,\"is_focused\":false},"
+  "{\"id\":21,\"idx\":2,\"output\":\"DP-2\",\"is_active\":false,\"is_focused\":false}]}}"));
+ assert(niri_event("{\"WindowsChanged\":{\"windows\":[{\"id\":7,\"title\":\"Left\",\"is_focused\":true}]}}"));
+ assert(ipc_view_output("eDP-1")==1&&monitor_count==2);
+ assert(monitors[selected_monitor()].active==10&&monitors[selected_monitor()].focused&&!strcmp(ipc_title(),"Left"));
+ assert(ipc_count()==1&&ipc_active(0)&&workspaces[ws_view_index(0)].id==10);
+ assert(ipc_view_output("DP-2")==1);
+ assert(monitors[selected_monitor()].active==20&&!monitors[selected_monitor()].focused&&!*ipc_title());
+ assert(ipc_count()==2&&ipc_active(0)&&!ipc_active(1));
+ unsigned rev=ipc_view_revision();
+ assert(niri_event("{\"WorkspaceActivated\":{\"id\":21,\"focused\":false}}")&&ipc_view_revision()!=rev);
+ assert(monitors[selected_monitor()].active==21&&!monitors[selected_monitor()].focused&&!*ipc_title());
+ assert(!ipc_active(0)&&ipc_active(1)&&workspaces[ws_view_index(1)].id==21);
+ assert(ipc_view_output("eDP-1")==1&&monitors[selected_monitor()].active==10&&monitors[selected_monitor()].focused);
+ assert(ipc_count()==1&&ipc_active(0));
+ assert(ipc_view_output(NULL)==0);
+ assert(ipc_count()==3&&!ipc_active(0)&&!ipc_active(1)&&ipc_active(2));
+ assert(niri_event("{\"WorkspaceActivated\":{\"id\":21,\"focused\":true}}"));
+ assert(ipc_count()==3&&!ipc_active(0)&&ipc_active(1)&&!ipc_active(2));
+ assert(ipc_view_output("eDP-1")==1&&monitors[selected_monitor()].active==10&&!monitors[selected_monitor()].focused&&!*ipc_title());
+ assert(ipc_active(0));
+ assert(ipc_view_output("DP-2")==1&&monitors[selected_monitor()].active==21&&monitors[selected_monitor()].focused);
+ assert(!ipc_active(0)&&ipc_active(1));
+ assert(niri_event("{\"WorkspacesChanged\":{\"workspaces\":["
+  "{\"id\":10,\"idx\":1,\"output\":\"eDP-1\",\"is_active\":false,\"is_focused\":false},"
+  "{\"id\":21,\"idx\":2,\"output\":\"eDP-1\",\"is_active\":true,\"is_focused\":true}]}}"));
+ assert(monitor_count==1&&ipc_view_output("DP-2")==0);
+ assert(ipc_count()==2&&!ipc_active(0)&&ipc_active(1));
+ assert(ipc_view_output("eDP-1")==1&&monitors[selected_monitor()].active==21);
+ assert(ipc_count()==2&&!ipc_active(0)&&ipc_active(1));
+ assert(niri_event("{\"WorkspacesChanged\":{\"workspaces\":[{\"id\":21,\"idx\":1,\"output\":null,\"is_active\":true,\"is_focused\":true}]}}"));
+ assert(monitor_count==0&&ipc_view_output("eDP-1")==0);
+ assert(ipc_count()==1&&ipc_active(0));
+ ipc_close();
+ kind=2;
+ struct json_object*m=json_tokener_parse("[{\"id\":5,\"name\":\"DP-2\",\"activeWorkspace\":{\"id\":2},\"focused\":true}]");
+ read_monitors(m);json_object_put(m);
+ assert(ipc_view_output("DP-2")==1&&monitors[selected_monitor()].active==2);
+ kind=1;assert(ipc_view_output("DP-2")==0);
+ ipc_close();kind=0;
+}
 int main(void){
  check_niri_focus();
  niri_event("{\"WorkspacesChanged\":{\"workspaces\":[{\"id\":42,\"idx\":1,\"is_focused\":true},{\"id\":43,\"idx\":2,\"is_focused\":false}]}}");
@@ -58,5 +103,6 @@ int main(void){
   read_ws(a,4,false);assert(count==2&&workspaces[0].id==2&&workspaces[1].id==4&&workspaces[1].active);json_object_put(a);
   ipc_close();
  }
+ check_niri_output_state();
  puts("PASS: Niri events and Hyprland workspace/task snapshot parser");
 }

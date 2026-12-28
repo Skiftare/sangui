@@ -4,13 +4,15 @@ The existing single compositor event connection owns canonical client,
 workspace and monitor snapshots. Hyprland's JSON monitor, workspace and
 client responses supply the numeric monitor ID, connector name, per-output
 active workspace and client workspace ID; monitor add/remove and workspace
-events refresh these once through the existing coalesced event path. No
-panel-specific request or polling loop is created.
+events refresh these once through the existing coalesced event path. Niri's
+workspace snapshots supply output names and the workspace active on each
+output; its activation events update that output even when keyboard focus
+remains elsewhere. No panel-specific request or polling loop is created.
 
 Before a panel or panel-owned popup is drawn, sized, hit-tested or handles
 input, select its physical output connector with
 `ipc_view_output(connector)`. It copies the connector name and returns
-1 only for a known Hyprland output. This is a UI-thread scoped selection:
+1 only for a known compositor output. This is a UI-thread scoped selection:
 switch it before the next panel or its popup performs any such work and
 use `ipc_view_output(NULL)` for global operations.
 
@@ -30,8 +32,8 @@ use `ipc_view_output(NULL)` for global operations.
   remain shared, and reordering visible keys applies to the canonical list.
   A pinned app without a window on this monitor launches normally rather
   than focusing a remote group member.
-* Unknown connector, unavailable monitor inventory or Niri uses the old
-  global compatibility view. Missing per-client ownership falls back to
+* Unknown connector or unavailable monitor inventory uses the old global
+  compatibility view. Missing per-client ownership falls back to
   the workspace owner and otherwise remains visible to prevent losing an
   accessible window. Ambiguous active client state is displayed only on the
   monitor reported globally focused. A known monitor lacking its active
@@ -88,4 +90,5 @@ python3 tests/mock_panel_outputs.py ./panel-outputs-test
 
 Physical compositor hotplug and fractional scaling require a live Hyprland
 session. The socketpair fixture exercises protocol requests and buffers, not
-physical outputs. Niri retains a global workspace/task fallback for now.
+physical outputs. Niri workspace projection is covered by the native IPC
+fixture; its live task list is not yet implemented.

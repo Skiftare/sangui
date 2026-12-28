@@ -263,7 +263,26 @@ gdbus call --session --dest SERVICE --object-path OBJECT --method org.freedeskto
 gdbus call --session --dest SERVICE --object-path OBJECT --method org.freedesktop.DBus.Properties.GetAll org.freedesktop.StatusNotifierItem
 ```
 
-A missing list entry means the application has not registered an SNI item, not that its icon was drawn incorrectly. See the [SNI specification](https://specifications.freedesktop.org/status-notifier-item/latest-single/) and [Electron Tray documentation](https://www.electronjs.org/docs/latest/api/tray). Live user-session D-Bus/compositor integration remains unverified.
+An active Telegram SNI object does not prove that the watcher accepted its registration. To diagnose a missing entry, start the monitor **before** changing the startup order. Use a disposable desktop session; do not stop another desktop's watcher on your normal session.
+
+```sh
+k=org.kde.StatusNotifierWatcher
+f=org.freedesktop.StatusNotifierWatcher
+busctl --user monitor "$k" "$f"
+```
+
+With Telegram's tray option enabled, try three cases separately: (1) start Sangui, then Telegram; (2) fully quit both, start Telegram, then Sangui; (3) after a successful registration, restart only Sangui and leave Telegram running. After each case, in a second terminal check who owns each watcher name and which items it lists, without activating a missing service:
+
+```sh
+for w in org.kde.StatusNotifierWatcher org.freedesktop.StatusNotifierWatcher; do
+    busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetNameOwner s "$w"
+    busctl --user --auto-start=no get-property "$w" /StatusNotifierWatcher "$w" RegisteredStatusNotifierItems
+done
+```
+
+Record whether the watcher owner actually changed: if another watcher kept its name, restarting Sangui tested a **host** restart. Match Telegram's `RegisterStatusNotifierItem` call (sender, destination and string argument) to its return or error using the call's `Cookie` and the reply's `ReplyCookie`. A path argument belongs to the calling connection; a bare service name uses `/StatusNotifierItem`. If no call was observed, check the session bus, watcher owner and capture interval before blaming Telegram. A D-Bus error, a call without an observed reply, and success followed by a missing list entry are different results. Check for an item disconnect or watcher change before interpreting that last case. Only investigate visibility or rendering once the item is listed. Share the relevant headers and result, not a raw desktop bus trace.
+
+See the [SNI specification](https://specifications.freedesktop.org/status-notifier-item/latest-single/) and [Electron Tray documentation](https://www.electronjs.org/docs/latest/api/tray). Live user-session D-Bus/compositor integration remains unverified.
 
 
 ## Optional secure lock screen

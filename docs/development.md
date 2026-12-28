@@ -42,6 +42,8 @@ cc tests/settings_policy_test.c native/{settings_controls,config}.c /tmp/libsang
 /tmp/settings-policy-test
 cc tests/config_blood_native_test.c native/config.c /tmp/libsangui-blood-abi.a $(pkg-config --cflags --libs glib-2.0) -lm -pthread -ldl -o /tmp/config-policy-test
 /tmp/config-policy-test
+cc tests/config_lists_test.c native/config.c /tmp/libsangui-blood-abi.a $(pkg-config --cflags --libs glib-2.0) -lm -pthread -ldl -o /tmp/config-lists-test
+/tmp/config-lists-test
 ```
 
 The stable control code-to-label/step mapping lives in
@@ -53,7 +55,12 @@ Unicode normalization, bounded file reads and persistent write/rollback remain
 native. The root workspace includes the two independent applications and this
 shared package; plain `blood test` covers all three. Both applications still
 build with their existing per-directory commands. No file-picker default or
-configuration schema changes accompany these migrations.
+configuration schema changes accompany these migrations. Alias admission and
+case-fold identity deduplication, pin/tray and Places list mutations, Start
+order validation, legacy Places parsing and lock/theme/runner preference
+resolution also run in the shared Blood policy. The bounded tray/Places readers
+stop as soon as accepted capacity is reached; GLib still supplies exact string
+identities, Unicode normalization and GKeyFile persistence.
 
 See [native visual regression](design-review.md), [benchmarks](benchmarks.md) and [architecture](architecture.md) for reproducibility and remaining platform boundaries.
 

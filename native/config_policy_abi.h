@@ -16,4 +16,18 @@ int32_t sangui_shm_cfg_widget_decode(const uint8_t*,uint64_t,int32_t*,uint64_t,i
 int32_t sangui_shm_cfg_widget_encode(const int32_t*,uint64_t,const int32_t*,uint64_t,const uint8_t*,uint64_t,uint8_t*,uint64_t);
 int32_t sangui_shm_cfg_widget_valid(const int32_t*,uint64_t,const uint8_t*,uint64_t);
 int32_t sangui_shm_cfg_widget_apply(int32_t,int32_t,int32_t,int32_t,const uint8_t*,uint64_t,int32_t,int32_t*,uint64_t,int32_t*,uint64_t,uint8_t*,uint64_t);
+enum cfg_list_op {CFG_LIST_TOGGLE,CFG_LIST_PIN_ORDER,CFG_LIST_TRAY,CFG_LIST_FORCED,CFG_LIST_FILTER,CFG_LIST_REMOVE,CFG_LIST_APPEND,CFG_LIST_STRICT};
+int32_t sangui_shm_cfg_list_plan(int32_t,const int32_t*,uint64_t,const int32_t*,uint64_t,int32_t,int32_t,int32_t*,uint64_t);
+int32_t sangui_shm_cfg_alias_step(int32_t,const uint8_t*,uint64_t,int32_t,int32_t,int32_t*,uint64_t);
+int32_t sangui_shm_cfg_places_legacy(const uint8_t*,uint64_t);
+int32_t sangui_shm_cfg_text_kind(const uint8_t*,uint64_t,int32_t);
+int32_t sangui_shm_cfg_list_stream(int32_t,int32_t,int32_t,int32_t,int32_t*,uint64_t);
+int32_t sangui_shm_cfg_lock_numeric(int32_t,int32_t,int32_t);
+int32_t sangui_shm_cfg_lock_write(int32_t,int32_t);
+int32_t sangui_shm_cfg_lock_cycle(int32_t,int32_t);
+int32_t sangui_shm_cfg_lock_text(int32_t,const uint8_t*,uint64_t);
+int32_t sangui_shm_cfg_effect_text(const uint8_t*,uint64_t);
+int32_t sangui_shm_cfg_opacity_group(int32_t);
+int32_t sangui_shm_cfg_opacity_read(int32_t,int32_t,int32_t,int32_t);
+int32_t sangui_shm_cfg_runner_position(const uint8_t*,uint64_t,int32_t);
 #endif

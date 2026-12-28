@@ -85,3 +85,94 @@ test "widget config bulk changes retain order and create one undo snapshot" {
     assert widget_live_change(mut p,10,2,0,0,"",0)==1&&p.items[0].zone==0&&p.items[1].zone==0
     assert widget_live_change(mut p,6,0,0,0,"",0)==1&&p.items[0].zone==2&&p.items[1].zone==2&&p.items[0].gap==8
 }
+
+test "pin toggles preserve inert records and reorder keeps only eligible existing pins" {
+    let out:[i32;16]=[0;16]
+    assert config_list_plan(0,[1,2,1,3],[],1,0,mut out)==2&&out[0]==2&&out[1]==3
+    assert config_list_plan(0,[1,2,1],[],3,0,mut out)==4&&out[0]==1&&out[2]==1&&out[3]==3
+    assert config_list_plan(1,[1,0,2,1,3],[3,4,0,3,1],0,0,mut out)==3&&out[0]==3&&out[1]==1&&out[2]==2
+}
+test "tray plans preserve requested order, stable stale entries and forced visibility semantics" {
+    let out:[i32;16]=[0;16]
+    assert config_list_plan(2,[1,3,3,4],[2,3,2,0],2,128,mut out)==4&&out[0]==2&&out[1]==3&&out[2]==1&&out[3]==4
+    assert config_list_plan(2,[2,5,5],[],2,128,mut out)==1&&out[0]==5
+    assert config_list_plan(3,[2,6,6],[],2,128,mut out)==2&&out[0]==6&&out[1]==6
+    assert config_list_plan(3,[2,6,6],[2],2,128,mut out)==3&&out[0]==2&&out[1]==6&&out[2]==6
+    assert config_list_plan(2,[1,3,4],[2,3],2,3,mut out)==3&&out[2]==1
+}
+test "Places filter and edits preserve order, require unique validated IDs and enforce capacity" {
+    let out:[i32;16]=[0;16]
+    assert config_list_plan(4,[1,1,0,3,4],[],0,2,mut out)==2&&out[0]==1&&out[1]==3
+    assert config_list_plan(5,[2,1,2,3],[],2,0,mut out)==2&&out[0]==1&&out[1]==3
+    assert config_list_plan(6,[1,2],[],2,2,mut out)==2&&out[1]==2
+    assert config_list_plan(6,[1,2],[],3,2,mut out)== -1
+    assert config_list_plan(6,[1,2],[],3,3,mut out)==3&&out[2]==3
+    assert config_list_plan(7,[],[1,2,1],0,12,mut out)== -1
+    assert config_list_plan(7,[],[1,0],0,12,mut out)== -1
+    assert config_list_plan(7,[],[1,2],0,12,mut out)==2&&out[1]==2
+}
+test "normalized aliases enforce first occurrence, strict atomic rejection and byte budget" {
+    let state:[i32;10]=[0;10]
+    assert config_alias_step(1,[97],1,1,mut state)==1&&state[0]==1&&state[1]==3
+    assert config_alias_step(1,[65],1,1,mut state)==0&&state[0]==1
+    assert config_alias_step(2,[59],1,1,mut state)== -1&&state[0]==1
+    assert config_alias_step(2,[],0,0,mut state)==0
+    assert config_alias_step(2,[],0,1,mut state)== -1
+    let big:[u8;64]=[97;64]
+    assert config_alias_step(2,big,1,1,mut state)==1
+    assert config_alias_step(3,big,1,1,mut state)==1
+    assert config_alias_step(4,big,1,1,mut state)==1
+    assert config_alias_step(5,big,1,1,mut state)== -1&&state[0]==4
+    assert config_alias_step(5,big,1,0,mut state)==0&&state[0]==4
+    assert config_alias_step(5,[98],1,0,mut state)==1
+    assert config_alias_step(6,[99],1,0,mut state)==1
+    assert config_alias_step(7,[100],1,0,mut state)==1
+    assert config_alias_step(8,[101],1,0,mut state)==2&&state[0]==8
+    assert config_alias_step(9,[102],1,1,mut state)== -1
+}
+test "legacy Places selection is exact and the last section line takes precedence" {
+    assert config_places_legacy(std.bytes.of_str("history=true\n"))==1
+    assert config_places_legacy(std.bytes.of_str("sections=places,apps\nsections=apps, places\n"))==0
+    assert config_places_legacy(std.bytes.of_str("sections=apps\nsections=places,apps\n"))==1
+    assert config_places_legacy(std.bytes.of_str("sections=places\r\n"))==0
+}
+test "local Place paths and labels reject control separators, URLs and oversized inputs" {
+    assert config_text_kind(std.bytes.of_str("/home/Документы"),0)==1
+    assert config_text_kind(std.bytes.of_str("/a/https://a"),0)==0
+    assert config_text_kind(std.bytes.of_str("/a\tbc"),0)==0
+    assert config_text_kind(std.bytes.of_str("Дом"),1)==1
+    assert config_text_kind(std.bytes.of_str(""),1)==0
+    assert config_text_kind(std.bytes.of_str("/tmp/IMG.PNG"),2)==1
+    assert config_text_kind(std.bytes.of_str("/tmp/IMG.SVG"),2)==0
+    assert config_text_kind(std.bytes.of_str("a.MKV"),3)==1
+}
+
+test "lock configuration read/write/cycle policy preserves legacy defaults and exact boundary steps" {
+    assert config_lock_numeric(0,0,0)==1&&config_lock_numeric(8,0,0)==0&&config_lock_numeric(6,1,1)==1
+    assert config_lock_numeric(4,0,0)==60&&config_lock_numeric(4,1,1)==58&&config_lock_numeric(4,1,99)==90
+    assert config_lock_numeric(5,1,18)==16&&config_lock_numeric(7,0,0)==140
+    assert config_lock_write_value(9,3)==1&&config_lock_write_value(8,1)== -1
+    assert config_lock_write_value(2,-3)==0&&config_lock_write_value(2,7)==2
+    assert config_lock_write_value(4,100)==90&&config_lock_write_value(5,-3)==0&&config_lock_write_value(7,1)==120
+    assert config_lock_cycle_value(2,2)==0&&config_lock_cycle_value(4,90)==58&&config_lock_cycle_value(4,89)==90
+    assert config_lock_cycle_value(5,15)==19&&config_lock_cycle_value(5,16)==0&&config_lock_cycle_value(7,155)==165&&config_lock_cycle_value(7,160)==120
+    assert config_lock_cycle_value(8,1)== -1&&config_lock_cycle_value(9,0)== -1
+    assert config_lock_text(2,std.bytes.of_str("left"))==1&&config_lock_text(2,std.bytes.of_str("Right"))==0
+    assert config_lock_text(3,std.bytes.of_str("solid"))==1&&config_lock_text(9,std.bytes.of_str("last"))==1
+}
+test "effect and runner preference rules retain special opaque surfaces and legacy bottom fallback" {
+    assert config_effect_text(std.bytes.of_str("OPAQUE"))==1&&config_effect_text(std.bytes.of_str("gLaSs"))==2&&config_effect_text([])==0
+    assert config_opacity_group(-1)==4&&config_opacity_group(4)==4&&config_opacity_group(2)==2
+    assert config_opacity_read(7,0,1,65)==100&&config_opacity_read(9,0,1,65)==100
+    assert config_opacity_read(2,0,0,0)==96&&config_opacity_read(4,1,1,64)==100&&config_opacity_read(2,1,1,65)==65
+    assert config_runner_position(std.bytes.of_str("top"),1)==2&&config_runner_position(std.bytes.of_str("center"),1)==0
+    assert config_runner_position(std.bytes.of_str("Bottom"),0)==0&&config_runner_position([],1)==1
+}
+test "bounded list stream stops when visible capacity fills without consuming later raw entries" {
+    let state:[i32;4]=[0;4]
+    assert config_list_stream(2,0,2,2,mut state)==1&&state[0]==1&&state[1]==2
+    assert config_list_stream(2,1,2,2,mut state)==0
+    assert config_list_stream(2,1,1,2,mut state)==1
+    assert config_list_stream(2,1,3,2,mut state)==2&&state[0]==3&&state[3]==3
+    assert config_list_stream(2,1,4,2,mut state)==2&&state[0]==3
+}

@@ -6,7 +6,7 @@
 /* Stable internal page IDs shared with the existing controls and CLI routing. */
 enum { SG_PANEL=0, SG_THEMES, SG_LEGACY, SG_LANGUAGE, SG_TRAY, SG_PLUGINS,
  SG_TRANSPARENCY, SG_WALLPAPER, SG_LOCK, SG_SCREENSHOT, SG_PROFILE, SG_DISPLAYS,
- SG_STYLE, SG_PANEL_BEHAVIOR, SG_LAUNCHER, SG_SERVICES, SG_PLACES, SG_VIDEO, SG_ICONS };
+ SG_STYLE, SG_PANEL_BEHAVIOR, SG_LAUNCHER, SG_SERVICES, SG_PLACES, SG_VIDEO, SG_ICONS, SG_UPDATES };
 enum { SG_PROFILE_GROUP, SG_APPEARANCE_GROUP, SG_PANEL_GROUP, SG_LAUNCHER_GROUP,
  SG_TOOLS_GROUP, SG_SECURITY_GROUP };
 struct sg_group {const char*name;int pages[6];};
@@ -15,7 +15,7 @@ static const struct sg_group sg_groups[]={
  {"Appearance",{SG_THEMES,SG_STYLE,SG_TRANSPARENCY,SG_WALLPAPER,SG_ICONS,-1}},
  {"Panel & Displays",{SG_PANEL,SG_PANEL_BEHAVIOR,SG_LANGUAGE,SG_TRAY,SG_DISPLAYS,-1}},
  {"Launcher",{SG_LAUNCHER,SG_PLACES,-1}},
- {"Tools & Services",{SG_SERVICES,SG_SCREENSHOT,-1}},
+ {"Tools & Services",{SG_SERVICES,SG_SCREENSHOT,SG_UPDATES,-1}},
  {"Security & Plugins",{SG_LOCK,SG_PLUGINS,-1}},
 };
 struct sg_page {int group;const char*title,*description,*short_title;};
@@ -38,6 +38,7 @@ static const struct sg_page sg_pages[]={
  [SG_SERVICES]={SG_TOOLS_GROUP,"System services","Enable local services only when needed","Services"},
  [SG_PLACES]={SG_LAUNCHER_GROUP,"Places","Manage the local shortcuts shown in Start","Places"},
  [SG_VIDEO]={SG_APPEARANCE_GROUP,"Video wallpapers","Optional per-output local video playback","Video"},
+ [SG_UPDATES]={SG_TOOLS_GROUP,"Updates","Check official Sangui releases","Updates"},
  [SG_ICONS]={SG_APPEARANCE_GROUP,"Icons","Choose an icon pack or customize each semantic role","Icons"},
 };
 static inline int settings_group_count(void){return (int)G_N_ELEMENTS(sg_groups);}
@@ -116,6 +117,7 @@ static const struct sg_item sg_items[]={
  {SG_LOCK,8,"Start lock action","PAM secure lock"},
  {SG_LOCK,9,"Keyboard on lock","keyboard language input"},
  {SG_PLUGINS,-1,"Local plugins","manager plugin permission optional actions native SDK"},
+ {SG_UPDATES,-1,"Updates","release version check install package manager"},
 };
 static inline int settings_search_page(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].page:-1;}
 static inline int settings_search_row(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].row:-1;}

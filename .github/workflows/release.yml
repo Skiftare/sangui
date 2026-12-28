@@ -11,6 +11,8 @@ on:
       - '.github/workflows/release.yml'
       - 'scripts/build-release.sh'
       - 'scripts/package-release.sh'
+      - 'scripts/release-identity.sh'
+      - 'scripts/local-release-install.py'
       - 'tests/**'
       - 'lockscreen/tests/**'
       - 'docs/releases/**'
@@ -61,7 +63,7 @@ jobs:
           else
             exit 1
           fi
-          [[ $version =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          [[ $version =~ ^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$ ]]
           printf 'version=%s\ncommit=%s\n' "$version" "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Install native build dependencies
@@ -119,13 +121,17 @@ jobs:
         run: |
           set -euo pipefail
           [[ $VERSION == "$GITHUB_REF_NAME" ]]
-          [[ $VERSION =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          [[ $VERSION =~ ^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$ ]]
           [[ $BUILT_COMMIT =~ ^[0-9a-f]{40}$ ]]
           [[ $(gh api "repos/$GH_REPO/commits/$VERSION" --jq .sha) == "$BUILT_COMMIT" ]]
           cd release-artifacts
           sha256sum --check SHA256SUMS
           archive="sangui-$VERSION-linux-x86_64.tar.gz"
           test -f "$archive"
+          # Fail closed if an artifact is from a build check instead of this tag.
+          tar -xOf "$archive" "sangui-$VERSION-linux-x86_64/RELEASE-METADATA.txt" > "$RUNNER_TEMP/release-metadata"
+          printf 'artifact_tag=%s\nversion=%s\ncommit=%s\norigin=official-release\nofficial=1\n' "$VERSION" "$VERSION" "$BUILT_COMMIT" |
+            cmp - "$RUNNER_TEMP/release-metadata"
           flags=(--title "Sangui $VERSION")
           if [[ $VERSION == v0.* ]]; then
             flags+=(--prerelease --latest=false)

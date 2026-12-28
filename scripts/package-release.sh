@@ -7,7 +7,7 @@ if [[ $# != 4 ]]; then
     exit 2
 fi
 tag=$1
-if [[ ! $tag =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+if [[ ! $tag =~ ^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$ ]]; then
     echo "Expected a release tag in vX.Y.Z format" >&2
     exit 2
 fi
@@ -20,6 +20,12 @@ stem="sangui-$tag-linux-x86_64"
 for binary in sangui sangui-lock; do
     [[ -f $bins/$binary && -x $bins/$binary ]] || { echo "Missing executable: $bins/$binary" >&2; exit 1; }
 done
+helper="$bins/sangui-update-apply"
+[[ -f $helper && -x $helper ]] && cmp -s -- "$helper" "$repo/scripts/local-release-install.py" ||
+    { echo 'Staged update helper is missing or differs from reviewed source' >&2; exit 1; }
+metadata="$bins/RELEASE-METADATA.txt"
+[[ -s $metadata ]] && cmp -s -- "$metadata" <(bash "$repo/scripts/release-identity.sh" "$repo" "$tag") ||
+    { echo 'Build metadata is missing or does not match the checkout' >&2; exit 1; }
 for notice in LICENSE THIRD-PARTY-NOTICES.md UNICODE-LICENSE.txt; do
     [[ -f $blood_dist/$notice ]] || { echo "Missing Blood distribution notice: $notice" >&2; exit 1; }
 done
@@ -33,6 +39,7 @@ tree="$work/$stem"
 for binary in sangui sangui-lock; do
     install -Dm755 "$bins/$binary" "$tree/usr/bin/$binary"
 done
+install -Dm755 "$helper" "$tree/usr/lib/sangui/sangui-update-apply"
 for asset in sangui.settings.desktop sangui.agent-hub.desktop; do
     install -Dm644 "$repo/assets/$asset" "$tree/usr/share/applications/$asset"
 done
@@ -49,6 +56,7 @@ for notice in LICENSE THIRD-PARTY-NOTICES.md UNICODE-LICENSE.txt; do
     install -Dm644 "$blood_dist/$notice" "$tree/usr/share/licenses/sangui/blood/$notice"
 done
 install -m644 "$repo/README.md" "$tree/README.md"
+install -m644 "$metadata" "$tree/RELEASE-METADATA.txt"
 if [[ -f $repo/docs/releases/$tag.md ]]; then
     install -m644 "$repo/docs/releases/$tag.md" "$tree/RELEASE-NOTES.md"
 else
@@ -56,7 +64,7 @@ else
     chmod 644 "$tree/RELEASE-NOTES.md"
 fi
 epoch=${SOURCE_DATE_EPOCH:-$(git -C "$repo" log -1 --format=%ct)}
-tar --sort=name --mtime="@$epoch" --owner=0 --group=0 --numeric-owner \
+tar --format=ustar --sort=name --mtime="@$epoch" --owner=0 --group=0 --numeric-owner \
     -C "$work" -cf - "$stem" | gzip -n > "$work/$stem.tar.gz"
 (cd "$work"; sha256sum "$stem.tar.gz" > SHA256SUMS)
 mkdir -p -- "$out"

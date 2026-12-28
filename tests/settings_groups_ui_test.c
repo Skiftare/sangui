@@ -27,6 +27,18 @@ int main(int argc,char**argv){
  strcpy(s->query,"clipboard");assert(sangui_shm_settings_search_query(handle,folded,sizeof folded)==9);
  assert(sangui_shm_settings_search_commit(handle,hits,2)==1);
  s->keycode=1;assert(sangui_shm_settings_event(handle,KEY)==1&&s->settings_tab==SG_SERVICES&&s->selected==3);
+ // Updates navigation and disabled staging target are handled by the real Settings callback.
+ settings_navigate(s,SG_UPDATES,0);updates_fixture(1);
+ assert(sangui_shm_begin(handle)==1);sangui_shm_settings(handle);assert(sangui_shm_present(handle)==0);
+ int update_origin=settings_origin(s);s->inside=true;
+ assert(zone(s,update_origin+40,300)==26001);
+ assert(zone(s,update_origin+260,300)<0);
+ click(s,update_origin+260,300);assert(updates_status()==UPDATE_READY);
+ updates_fixture(3);assert(zone(s,update_origin+260,300)==26002);
+ updates_fixture(2);assert(zone(s,update_origin+40,300)<0&&zone(s,update_origin+260,300)<0);
+ updates_fixture(8);assert(zone(s,update_origin+260,300)==26003);
+ click(s,update_origin+260,300);assert(updates_status()==UPDATE_STAGED); /* no real staged digest in UI fixture */
+ updates_fixture(10);assert(zone(s,update_origin+40,300)<0&&zone(s,update_origin+260,300)<0);
  settings_navigate(s,SG_PANEL_BEHAVIOR,0);assert(!s->settings_advanced);
  assert(sangui_shm_begin(handle)==1);sangui_shm_settings(handle);sangui_shm_setting_begin(handle);
  sangui_shm_setting_register(handle,SET_DELAY,SETTING_NUMBER,4,658,408,146,32);assert(!s->setting_hit_count);assert(sangui_shm_present(handle)==0);

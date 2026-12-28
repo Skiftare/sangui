@@ -1,0 +1,32 @@
+namespace sangui
+
+priv fn update_version(tag:str)->i64 {
+    let b=std.bytes.of_str(tag);if b.len()<6||b[0]!=118 {return -1}
+    let part=0i32;let n=0i64;let digits=0i32;let result=0i64
+    for i in 1u64..b.len() {
+        let c=b[i]
+        if c==46 {
+            if digits==0||part>=2 {return -1}
+            result=result*1000000+n;part=part+1;n=0;digits=0
+        } else {
+            if c<48||c>57||digits>=6||digits>0&&n==0 {return -1}
+            n=n*10+(c-48).to_i64();digits=digits+1
+        }
+    }
+    if part!=2||digits==0 {return -1}
+    result*1000000+n
+}
+priv fn update_compare(a:str,b:str)->i32 {
+    let x=update_version(a);let y=update_version(b)
+    if x<y {-1} else if x>y {1} else {0}
+}
+priv fn update_action(status:i32,kind:i32,installed:str,latest:str,x:i32,y:i32)->i32 {
+    if status==1||status==5||status==7||status==8 {return 0}
+    if host_hit(x,y,20,280,210,40) {return 1}
+    if status==2&&kind==2&&update_version(installed)>=0&&update_compare(latest,installed)>0&&host_hit(x,y,242,280,218,40) {return 2}
+    0
+}
+
+priv fn update_apply_action(status:i32,kind:i32,ready:bool,x:i32,y:i32)->i32 {
+    if status==6&&kind==2&&ready&&host_hit(x,y,242,280,218,40) {3} else {0}
+}

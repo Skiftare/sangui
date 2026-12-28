@@ -7,7 +7,7 @@ if [[ $# != 3 ]]; then
     exit 2
 fi
 tag=$1
-[[ $tag =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || { echo "Expected vX.Y.Z" >&2; exit 2; }
+[[ $tag =~ ^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$ ]] || { echo "Expected vX.Y.Z" >&2; exit 2; }
 [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || { echo 'Release target is Linux x86_64' >&2; exit 2; }
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 blood_dist=$(realpath -- "$2")
@@ -23,6 +23,20 @@ done
 pkg-config --exists wayland-client wayland-cursor cairo xkbcommon gio-unix-2.0 json-c gdk-pixbuf-2.0
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
+# The requested archive name is not proof of an installed version.
+bash "$repo/scripts/release-identity.sh" "$repo" "$tag" > "$work/RELEASE-METADATA.txt"
+mapfile -t identity < "$work/RELEASE-METADATA.txt"
+export SANGUI_BUILD_VERSION=${identity[1]#version=}
+export SANGUI_BUILD_OFFICIAL_RELEASE=${identity[4]#official=}
+cat "$work/RELEASE-METADATA.txt"
+# Stage the exact optional helper before compilation, and pin its bytes only
+# in official release builds so the app never trusts a receipt alone.
+install -m755 "$repo/scripts/local-release-install.py" "$work/sangui-update-apply"
+export SANGUI_UPDATE_HELPER_SHA256=
+if [[ $SANGUI_BUILD_OFFICIAL_RELEASE == 1 ]]; then
+    helper_hash=$(sha256sum "$work/sangui-update-apply")
+    export SANGUI_UPDATE_HELPER_SHA256=${helper_hash%% *}
+fi
 # Blood manifests use Arch GLib include paths. Add distro-specific paths.
 export SANGUI_CLANG=$(command -v clang)
 cat > "$work/clang" <<'WRAPPER'
@@ -30,7 +44,10 @@ cat > "$work/clang" <<'WRAPPER'
 set -euo pipefail
 flags=$(pkg-config --cflags gio-unix-2.0 gdk-pixbuf-2.0)
 read -r -a includes <<< "$flags"
-exec "$SANGUI_CLANG" "${includes[@]}" "$@"
+exec "$SANGUI_CLANG" "${includes[@]}" \
+    "-DSANGUI_BUILD_VERSION=\"$SANGUI_BUILD_VERSION\"" \
+    "-DSANGUI_BUILD_OFFICIAL_RELEASE=$SANGUI_BUILD_OFFICIAL_RELEASE" \
+    "-DSANGUI_UPDATE_HELPER_SHA256=\"$SANGUI_UPDATE_HELPER_SHA256\"" "$@"
 WRAPPER
 chmod 755 "$work/clang"
 export BLOOD_CC="$work/clang"
@@ -56,6 +73,8 @@ summary=$(grep -E '^ok listed=0 picked=[0-9]+ executed=[0-9]+ passed=[0-9]+ fail
 ln -s -- "$repo/assets" "$work/assets"
 env -u WAYLAND_DISPLAY "$python" tests/preview.py "$work/sangui"
 env -u WAYLAND_DISPLAY "$python" lockscreen/tests/preview.py "$work/sangui-lock" --bundled-assets
+"$python" tests/release_identity.py
+"$python" tests/local_release_install.py
 "$python" tests/release_package.py
 "$python" lockscreen/tests/packaging.py
 bash tests/install_test.sh

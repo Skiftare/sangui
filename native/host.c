@@ -1242,7 +1242,7 @@ static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,
    s->pending|=KEY|REDRAW;return;
  }
  if(s->mode==7||s->mode==71){
-   if(sym==XKB_KEY_Escape){s->pending|=CLOSED;return;}
+   if(sym==XKB_KEY_Escape){if(s->mode==7)editor_event(s,7);else s->pending|=CLOSED;return;}
    if(sym==XKB_KEY_Return||sym==XKB_KEY_KP_Enter){editor_event(s,4);return;}
    if(s->editor_entry_active)text_key(s,0,sym,key,ctrl,shift);return;
  }
@@ -3536,8 +3536,8 @@ uint64_t sangui_shm_editor_input(uint64_t h){struct host*s=host(h);if(s->editor_
 int32_t sangui_shm_editor_text_byte(uint64_t h,int32_t i){return i>=0&&i<256?(unsigned char)host(h)->query[i]:0;}
 void sangui_shm_editor_text_clear(uint64_t h){struct host*s=host(h);memset(s->query,0,sizeof s->query);s->cursor[0]=s->anchor[0]=0;s->input_shift=0;}
 void sangui_shm_editor_text_active(uint64_t h,int32_t active){struct host*s=host(h);bool on=active!=0;if(s->editor_entry_active==on)return;paste_cancel(s);s->editor_entry_active=on;if(on)caret_reset(s);else s->pending|=REDRAW;}
-void sangui_shm_editor_entry_at(uint64_t h,int32_t x,int32_t y,int32_t w){struct host*s=host(h);if(w<=16)return;ui_fill(s->cr,x,y,w,30,6,cfg_color(C_CARD));draw_input(s,0,0,x+8,y,w-16,30,13,false,"Text · Enter to place",true);}
-void sangui_shm_editor_entry(uint64_t h){struct host*s=host(h);int w=s->width-326;if(w<=0)return;ui_fill(s->cr,310,54,w,34,6,cfg_color(C_CARD));draw_input(s,0,0,318,54,w-16,34,13,false,"Text · Enter to place",true);}
+void sangui_shm_editor_entry_at(uint64_t h,int32_t x,int32_t y,int32_t w){struct host*s=host(h);if(w<=16)return;ui_fill(s->cr,x,y,w,30,6,cfg_color(C_CARD));draw_input(s,0,0,x+8,y,w-16,30,13,false,"Text · Enter to place · Esc cancels",true);}
+void sangui_shm_editor_entry(uint64_t h){struct host*s=host(h);int w=s->width-326;if(w<=0)return;ui_fill(s->cr,310,54,w,34,6,cfg_color(C_CARD));draw_input(s,0,0,318,54,w-16,34,13,false,"Text · Enter to place · Esc cancels",true);}
 int32_t sangui_shm_editor_save_as(uint64_t h,const uint8_t*path,uint64_t n){
  struct host*s=host(h);if(!s||s->mode!=7||s->display||!path||!n||n>=4096||memchr(path,0,n))return 2;
  char dest[4096];memcpy(dest,path,n);dest[n]=0;

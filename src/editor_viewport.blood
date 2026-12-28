@@ -8,6 +8,10 @@ priv fn editor_placement(canvas:Rect,iw:i32,ih:i32,zoom:i32,dx:i32,dy:i32)->Rect
     Rect { x:canvas.x+(if w<=canvas.w {(canvas.w-w)/2} else {shot_clamp(dx,canvas.w-w,0)}),
            y:canvas.y+(if h<=canvas.h {(canvas.h-h)/2} else {shot_clamp(dy,canvas.h-h,0)}),w:w,h:h }
 }
+priv fn editor_can_pan(c:Rect,r:Rect)->bool {r.w>c.w||r.h>c.h}
+priv fn editor_pan(c:Rect,r:Rect,iw:i32,ih:i32,zoom:i32,dx:i32,dy:i32)->Rect {
+    editor_placement(c,iw,ih,zoom,r.x-c.x+dx,r.y-c.y+dy)
+}
 priv fn editor_pixel(r:Rect,x:i32,y:i32,iw:i32,ih:i32)->EditorPoint {
     EditorPoint { x:shot_clamp(((x-r.x).to_i64()*iw.to_i64()/r.w.to_i64()).to_i32(),0,iw-1),
                   y:shot_clamp(((y-r.y).to_i64()*ih.to_i64()/r.h.to_i64()).to_i32(),0,ih-1) }

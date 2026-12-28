@@ -42,3 +42,37 @@ test "Save As is adjacent to Save at both output widths and needs matching relea
     assert editor_release(22,9)==0&&editor_release(22,0)==0
     assert editor_release(22,22)==22
 }
+test "Pan drag clamps overflow without changing source-space annotations" {
+    let c=Rect{x:8,y:108,w:944,h:604}
+    let start=editor_placement(c,1500,900,100,0,0)
+    assert editor_can_pan(c,start)
+    let moved=editor_pan(c,start,1500,900,100,-250,-120)
+    assert moved.x==c.x-250&&moved.y==c.y-120
+    assert editor_pixel(moved,c.x,c.y,1500,900)==EditorPoint{x:250,y:120}
+    let end=editor_pan(c,moved,1500,900,100,-9999,-9999)
+    assert end.x==c.x+c.w-end.w&&end.y==c.y+c.h-end.h
+    let fit=editor_placement(c,1500,900,40,0,0)
+    assert !editor_can_pan(c,fit)
+    assert editor_pan(c,fit,1500,900,40,-300,300)==fit
+}
+test "unfinished pen stroke preserves redo and commits a single whole group" {
+    let marks:Vec<Mark>=[make_mark(2,1,1,2,2,4,0xffffff,1,-1),make_mark(3,3,3,4,4,4,0xffffff,2,-1)]
+    let draft:Vec<Mark>=[]
+    assert !editor_stroke_step(mut draft,1,EditorPoint{x:5,y:5},EditorPoint{x:5,y:5},false,4,0xff626e,3)
+    assert editor_stroke_step(mut draft,1,EditorPoint{x:5,y:5},EditorPoint{x:15,y:25},false,4,0xff626e,3)
+    assert !editor_stroke_step(mut draft,1,EditorPoint{x:15,y:25},EditorPoint{x:15,y:25},true,4,0xff626e,3)
+    assert marks.len()==2&&draft.len()==1
+    assert redo_index(marks.view_of(),1)==2
+    let at=editor_commit_draft(mut marks,1,draft.view_of())
+    assert at==2&&marks.len()==2&&marks[1].group==3
+    assert undo_index(marks.view_of(),at)==1
+}
+test "single click creates one pen dot but a cancelled draft does not truncate history" {
+    let marks:Vec<Mark>=[make_mark(2,1,1,2,2,4,0xffffff,1,-1)]
+    let draft:Vec<Mark>=[]
+    assert editor_stroke_step(mut draft,0,EditorPoint{x:5,y:5},EditorPoint{x:5,y:5},true,4,0xff626e,2)
+    assert draft.len()==1&&draft[0].x==draft[0].x2
+    draft.truncate(0)
+    assert editor_commit_draft(mut marks,0,draft.view_of())==0
+    assert marks.len()==1&&redo_index(marks.view_of(),0)==1
+}

@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "tray.h"
+#include "service_policy.h"
 #include "icons.h"
 #include "config.h"
 #include <gio/gio.h>
@@ -45,12 +46,13 @@ static cairo_surface_t*pixmap(GVariant*v){
  GVariantIter it;g_variant_iter_init(&it,v);GVariant*bytes=NULL;gint32 w,h;int best=100000;cairo_surface_t*out=NULL;
  while(g_variant_iter_next(&it,"(ii@ay)",&w,&h,&bytes)){
     gsize n=0;const guint8*p=g_variant_get_fixed_array(bytes,&n,1);
-    int score=abs(w-24)+abs(h-24);
-    if(w>0&&h>0&&w<=256&&h<=256&&n==(gsize)w*h*4&&score<best){
+    int score=sangui_shm_service_tray_score(w,h,n);
+    if(score>=0&&score<best){
       cairo_surface_t*s=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,w,h);
       if(cairo_surface_status(s)==CAIRO_STATUS_SUCCESS){uint8_t*d=cairo_image_surface_get_data(s);int stride=cairo_image_surface_get_stride(s);
-        for(int y=0;y<h;y++)for(int x=0;x<w;x++){const guint8*v=p+4*(y*w+x);unsigned a=v[0];((uint32_t*)(d+y*stride))[x]=(a<<24)|(((v[1]*a+127)/255)<<16)|(((v[2]*a+127)/255)<<8)|((v[3]*a+127)/255);}
-        cairo_surface_mark_dirty(s);if(out)cairo_surface_destroy(out);out=s;best=score;
+        if(stride>0&&stride%4==0&&sangui_shm_service_tray_pixels(p,n,w,h,(uint64_t)stride/4,(uint32_t*)d,(uint64_t)stride*h/4)){
+          cairo_surface_mark_dirty(s);if(out)cairo_surface_destroy(out);out=s;best=score;
+        }else cairo_surface_destroy(s);
       }else cairo_surface_destroy(s);
     }g_variant_unref(bytes);
  }return out;
@@ -60,10 +62,7 @@ static char*name_owner(const char*name){
  GVariant*r=g_dbus_connection_call_sync(bus,"org.freedesktop.DBus","/org/freedesktop/DBus","org.freedesktop.DBus","GetNameOwner",g_variant_new("(s)",name),G_VARIANT_TYPE("(s)"),G_DBUS_CALL_FLAGS_NONE,350,NULL,NULL);
  if(!r)return NULL;const char*owner;g_variant_get(r,"(&s)",&owner);char*out=g_strdup(owner);g_variant_unref(r);return out;
 }
-static bool generic_id(const char*s){
- if(!s||!*s||s[0]=='_'||s[0]==':'||!g_ascii_strcasecmp(s,"status")||!g_ascii_strcasecmp(s,"application")||!g_ascii_strcasecmp(s,"electron"))return true;
- return g_str_has_prefix(s,"chrome_status_icon_")||g_str_has_prefix(s,"status_icon_")||g_str_has_prefix(s,"org.freedesktop.StatusNotifierItem-")||g_str_has_prefix(s,"org.kde.StatusNotifierItem-");
-}
+static bool generic_id(const char*s){return !s||sangui_shm_service_tray_generic((const uint8_t*)s,strlen(s));}
 static char*human_label(const char*s){
  if(!s||!g_utf8_validate(s,-1,NULL))return NULL;GString*out=g_string_new(NULL);
  for(const char*p=s;*p&&out->len<92;p=g_utf8_next_char(p)){
@@ -136,7 +135,7 @@ static void received(GObject*object,GAsyncResult*res,gpointer data){
    else if(r->iface==0){request_properties(idx,1);}
    else {
      if(!i->alias){i->alias=item_alias(i);if(i->alias)request_properties(idx,0);}
-     if(!i->busy&&i->retries<3){const int delay[]={100,300,900};i->retry_at=g_get_monotonic_time()+delay[i->retries++]*1000;}
+     if(!i->busy){int delay=sangui_shm_service_tray_retry(i->retries);if(delay>=0){i->retry_at=g_get_monotonic_time()+delay*1000;i->retries++;}}
    }
    if(dict)g_variant_unref(dict);
    if(ok&&i->pending){i->pending=false;request_properties(idx,i->iface);}
@@ -150,9 +149,11 @@ static void request_properties(int n,int iface){
 }
 static void refresh(int n){if(n<0||n>=count)return;struct item*i=&items[n];i->retries=0;request_properties(n,i->iface);}
 static bool split_registration(const char*sender,const char*value,char**service,char**path){
- *service=*path=NULL;if(!value||!*value)return false;
- if(value[0]=='/'){*service=g_strdup(sender);*path=g_strdup(value);}
- else {const char*slash=strchr(value,'/');size_t n=slash?(size_t)(slash-value):strlen(value);if(n&&value[n-1]=='@')n--;*service=g_strndup(value,n);*path=g_strdup(slash?slash:"/StatusNotifierItem");}
+ *service=*path=NULL;if(!value)return false;int32_t span[2];
+ int kind=sangui_shm_service_tray_registration((const uint8_t*)value,strlen(value),span,2);
+ if(kind==2){*service=g_strdup(sender);*path=g_strdup(value);}
+ else if(kind==1){*service=g_strndup(value,span[0]);*path=g_strdup(span[1]>=0?value+span[1]:"/StatusNotifierItem");}
+ else return false;
  if(!*service||!g_dbus_is_name(*service)||!g_variant_is_object_path(*path)){g_clear_pointer(service,g_free);g_clear_pointer(path,g_free);return false;}return true;
 }
 static bool registration_owned(const char*sender,const char*service){
@@ -260,17 +261,11 @@ int tray_active(void){return bus!=NULL;}
 int tray_timeout(int timeout){if(!bus)return timeout;gint64 now=g_get_monotonic_time();for(int i=0;i<count;i++)if(items[i].retry_at){int delay=(int)MAX(0,(items[i].retry_at-now+999)/1000);if(timeout<0||delay<timeout)timeout=delay;}return timeout;}
 static int item_hidden(struct item*i){
  if(previewing)return i->preview_group;
- if(cfg_tray_forced_visible(i->stable))return 0;
- if(cfg_tray_hidden(i->stable))return 1;
- return i->status&&!strcmp(i->status,"Passive");
+ return sangui_shm_service_tray_hidden(cfg_tray_forced_visible(i->stable),cfg_tray_hidden(i->stable),i->status&&!strcmp(i->status,"Passive"));
 }
 static int group_indices(int hidden,int out[32]){
- int n=0;for(int i=0;i<count;i++)if(item_hidden(&items[i])==hidden){
-   int rank=cfg_tray_rank(items[i].stable,hidden),j=n;
-   while(j>0&&cfg_tray_rank(items[out[j-1]].stable,hidden)>rank){out[j]=out[j-1];j--;}
-   out[j]=i;n++;
- }
- return n;
+ int32_t groups[32],ranks[32];for(int i=0;i<count;i++){groups[i]=item_hidden(&items[i]);ranks[i]=cfg_tray_rank(items[i].stable,hidden);}
+ int n=sangui_shm_service_tray_order(groups,count,ranks,count,hidden,out,32);return n<0?0:n;
 }
 static int group_index(int hidden,int n){int ids[32],count=group_indices(hidden,ids);return n>=0&&n<count?ids[n]:-1;}
 int tray_group_count(int hidden){int ids[32];return group_indices(hidden,ids);}
@@ -281,11 +276,10 @@ const char*tray_group_name(int hidden,int index){int i=group_index(hidden,index)
 int tray_move(int from_hidden,int from,int to_hidden,int to){
  int source=group_index(from_hidden,from);if(source<0||!items[source].stable)return -1;
  int ids[32],n=group_indices(to_hidden,ids);const char*order[32];int used=0;const char*moved=items[source].stable;
- if(to<0||to>n)to=n;
- for(int i=0;i<=n;i++){
-   if(i==to&&used<32)order[used++]=moved;
-   if(i<n&&ids[i]!=source&&items[ids[i]].stable&&strcmp(items[ids[i]].stable,moved)&&used<32)order[used++]=items[ids[i]].stable;
- }
+ int32_t eligible[32],positions[32];
+ for(int i=0;i<n;i++)eligible[i]=items[ids[i]].stable&&strcmp(items[ids[i]].stable,moved);
+ used=sangui_shm_service_tray_move(ids,n,eligible,n,source,to,positions,32);if(used<0)return -1;
+ for(int i=0;i<used;i++)order[i]=items[positions[i]].stable;
  int r=cfg_tray_order(order,used,to_hidden,moved);if(!r)changed=true;return r;
 }
 void tray_draw_group(cairo_t*cr,int hidden,int n,int x,int y,int size){
@@ -344,8 +338,9 @@ int tray_menu_select(int i){
 }
 int tray_menu_back(void){if(depth>0){depth--;load_menu(menu_stack[depth]);return 0;}return 1;}
 int tray_activate_group(int hidden,int n,int button,int x,int y){
- int idx=group_index(hidden,n);if(!bus||idx<0)return 0;struct item*i=&items[idx];const char*m=button==0x111?"ContextMenu":button==0x112?"SecondaryActivate":"Activate";
- if((button==0x111||(button==0x110&&i->item_is_menu))&&i->menu&&strcmp(i->menu,"/NO_DBUSMENU")){
+ int idx=group_index(hidden,n);if(!bus||idx<0)return 0;struct item*i=&items[idx];int command=sangui_shm_service_tray_button(button,i->item_is_menu);
+ const char*m=(command&1)?"ContextMenu":(command&2)?"SecondaryActivate":"Activate";
+ if((command&4)&&i->menu&&strcmp(i->menu,"/NO_DBUSMENU")){
    tray_menu_close();menu_service=g_strdup(item_destination(i));menu_path=g_strdup(i->menu);menu_stack[0]=0;
    if(load_menu(0))return 1;tray_menu_close();
  }

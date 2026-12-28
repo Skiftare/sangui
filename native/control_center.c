@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "control_center.h"
+#include "service_policy.h"
 #include <gio/gio.h>
 #include <gio/gunixfdlist.h>
 #include <errno.h>
@@ -276,21 +277,22 @@ int sangui_shm_cc_active(void){return mask!=0;}
 uint32_t sangui_shm_cc_revision(void){return revision;}
 void sangui_shm_cc_snapshot(int *out,uint64_t len){if(out)for(uint64_t i=0;i<len&&i<CC_FIELDS;i++)out[i]=values[i];}
 int sangui_shm_cc_action(int field,int value) {
-    if(field<0||field>=CC_FIELDS||values[field]<0)return -1;
+    if(field<0||field>=CC_FIELDS)return -1;
+    int command_id=sangui_shm_service_cc_command(field,value,values[field],values[CC_PROFILES],bt_path!=NULL,backlight!=NULL);
     int result=-1;
-    if(field==CC_CAFFEINE&&(value==0||value==1)){if(value)result=caffeine_on();else{caffeine_off();result=0;}}
-    else if(field==CC_WIFI&&(value==0||value==1)){result=set_prop(NM,NM_PATH,NM,"WirelessEnabled",g_variant_new_boolean(value));wifi();}
-    else if(field==CC_BLUETOOTH&&bt_path&&(value==0||value==1)){result=set_prop(BT,bt_path,"org.bluez.Adapter1","Powered",g_variant_new_boolean(value));bluetooth();}
-    else if(field==CC_PROFILE&&value>=0&&value<=2&&values[CC_PROFILES]>0&&(values[CC_PROFILES]&(1<<value))){
+    if(command_id==1){if(value)result=caffeine_on();else{caffeine_off();result=0;}}
+    else if(command_id==2){result=set_prop(NM,NM_PATH,NM,"WirelessEnabled",g_variant_new_boolean(value));wifi();}
+    else if(command_id==3){result=set_prop(BT,bt_path,"org.bluez.Adapter1","Powered",g_variant_new_boolean(value));bluetooth();}
+    else if(command_id==4){
         const char *name="org.freedesktop.UPower.PowerProfiles",*path="/org/freedesktop/UPower/PowerProfiles";
         GVariant *present=property(name,path,name,"ActiveProfile");
         if(!present){name="net.hadess.PowerProfiles";path="/net/hadess/PowerProfiles";}else g_variant_unref(present);
         result=set_prop(name,path,name,"ActiveProfile",g_variant_new_string(profiles[value]));power();
-    } else if(field==CC_AUDIO&&value>=0&&value<=100){
+    } else if(command_id==5){
         char n[8];snprintf(n,sizeof n,"%d%%",value);const char *const argv[]={"wpctl","set-volume","@DEFAULT_AUDIO_SINK@",n,NULL};result=command(argv,NULL,0);audio();
-    } else if(field==CC_MUTE&&(value==0||value==1)){
+    } else if(command_id==6){
         const char *const argv[]={"wpctl","set-mute","@DEFAULT_AUDIO_SINK@",value?"1":"0",NULL};result=command(argv,NULL,0);audio();
-    } else if(field==CC_BRIGHTNESS&&value>=1&&value<=100&&backlight){
+    } else if(command_id==7){
         char n[8];snprintf(n,sizeof n,"%d%%",value);const char *const argv[]={"brightnessctl","-d",strrchr(backlight,'/')+1,"set",n,NULL};result=command(argv,NULL,0);brightness();
     }
     return result;

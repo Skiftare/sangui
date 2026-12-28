@@ -99,12 +99,10 @@ void clip_panel_close(struct clip_panel *p){if(!p)return;thumb_clear(p);if(p->fi
 void clip_panel_rebind(struct clip_panel *p,struct clip_wayland *w,const uint32_t roles[7],bool external_entry){p->wayland=w;memcpy(p->roles,roles,sizeof p->roles);p->external_entry=external_entry;}
 int clip_panel_visible(struct clip_panel *p){int n=p->count-p->offset;return n>ROWS?ROWS:n<0?0:n;}
 uint64_t clip_panel_selected_id(const struct clip_panel *p){return p&&p->count?p->ids[p->selected]:0;}
-static double ease(uint64_t now,uint64_t start,unsigned duration){
- if(now<=start)return 0;double t=(double)(now-start)/duration;if(t>=1)return 1;double a=1-t;return 1-a*a*a;
-}
+static double ease(uint64_t now,uint64_t start,unsigned duration){return sangui_clip_policy_ease(now,start,duration);}
 void clip_panel_motion(struct clip_panel*p,bool hover,unsigned hm,bool order,unsigned om){if(!p)return;p->hover_motion=hover;p->order_motion=order;p->hover_ms=hm?hm:HOVER_MS;p->order_ms=om?om:MOTION_MS;if(!hover){p->previous_hot=p->hot_id;p->previous_target=p->hot;}if(!order)p->reordering=false;}
 bool clip_panel_animating(const struct clip_panel *p,uint64_t now){
- return p&&p->motion&&((p->order_motion&&p->reordering&&now<p->order_since+p->order_ms)||(p->hover_motion&&((p->hot_id!=p->previous_hot&&now<p->hover_since+p->hover_ms)||(!clip_target_equal(p->hot,p->previous_target)&&now<p->target_since+p->hover_ms)||now<p->press_since+p->hover_ms)));
+ return p&&p->motion&&((p->order_motion&&p->reordering&&sangui_clip_policy_motion_due(now,p->order_since,p->order_ms))||(p->hover_motion&&((p->hot_id!=p->previous_hot&&sangui_clip_policy_motion_due(now,p->hover_since,p->hover_ms))||(!clip_target_equal(p->hot,p->previous_target)&&sangui_clip_policy_motion_due(now,p->target_since,p->hover_ms))||sangui_clip_policy_motion_due(now,p->press_since,p->hover_ms))));
 }
 void clip_panel_frame(struct clip_panel *p,cairo_t *cr,uint64_t now,bool motion){
  p->cr=cr;p->now=now;p->motion=motion;refresh(p);clip_panel_thumbnail_event(p);
@@ -112,18 +110,19 @@ void clip_panel_frame(struct clip_panel *p,cairo_t *cr,uint64_t now,bool motion)
  for(int i=0;i<n&&!changed;i++)if(p->slots[i].id!=p->ids[p->offset+i])changed=true;
  if(changed){
    p->clear_armed=false;
-   struct row_slot old[ROWS];memcpy(old,p->slots,sizeof old);int oldn=p->slot_count;
+   uint64_t old_ids[ROWS];int32_t old_y[ROWS],origins[ROWS];int oldn=p->slot_count;
+   for(int i=0;i<oldn;i++){old_ids[i]=p->slots[i].id;old_y[i]=p->slots[i].y;}
    p->slot_count=n;p->reordering=motion&&p->order_motion&&oldn>0;p->order_since=now;
+   int valid=sangui_clip_policy_origins(old_ids,oldn,old_y,oldn,p->ids+p->offset,n,p->reordering,origins,ROWS);
    for(int i=0;i<n;i++){
-     uint64_t id=p->ids[p->offset+i];int y=ROW_Y+i*ROW_STEP,from=y+8;
-     for(int j=0;j<oldn;j++)if(old[j].id==id){from=old[j].y;break;}
+     uint64_t id=p->ids[p->offset+i];int y=ROW_Y+i*ROW_STEP;
      const struct clip_item *item=clip_get(p->history,id);
-     p->slots[i]=(struct row_slot){.id=id,.y=y,.from_y=p->reordering?from:y,.image=item&&item->kind==CLIP_PNG,.pinned=item&&item->pinned};
+     p->slots[i]=(struct row_slot){.id=id,.y=y,.from_y=valid==n?origins[i]:y,.image=item&&item->kind==CLIP_PNG,.pinned=item&&item->pinned};
    }
  }
- if(!motion||!p->order_motion||now>=p->order_since+p->order_ms)p->reordering=false;
- if(!motion||!p->hover_motion||now>=p->hover_since+p->hover_ms)p->previous_hot=p->hot_id;
- if(!motion||!p->hover_motion||now>=p->target_since+p->hover_ms)p->previous_target=p->hot;
+ if(!motion||!p->order_motion||!sangui_clip_policy_motion_due(now,p->order_since,p->order_ms))p->reordering=false;
+ if(!motion||!p->hover_motion||!sangui_clip_policy_motion_due(now,p->hover_since,p->hover_ms))p->previous_hot=p->hot_id;
+ if(!motion||!p->hover_motion||!sangui_clip_policy_motion_due(now,p->target_since,p->hover_ms))p->previous_target=p->hot;
  if(p->inside&&!p->pressed)clip_panel_pointer(p,p->px,p->py,true,false,now,motion);
 }
 void clip_panel_begin(struct clip_panel *p,cairo_t *cr){clip_panel_frame(p,cr,0,false);}
@@ -135,27 +134,18 @@ void clip_panel_clear_query(struct clip_panel *p){clip_panel_query(p,NULL,0);}
 int clip_panel_count(struct clip_panel *p){refresh(p);return p->count;}
 int clip_panel_selected(struct clip_panel *p){return p->selected;}
 void clip_panel_select(struct clip_panel *p,int index){if(index>=0&&index<p->count){p->selected=index;refresh(p);}}
-static bool in(int x,int y,int bx,int by,int w,int h){return w>0&&h>0&&x>=bx&&x<bx+w&&y>=by&&y<by+h;}
 static int row_at(const struct clip_panel *p,int x,int y){
- if(y<ROW_Y||y>=ROW_Y+ROWS*ROW_STEP)return -1;
- for(int i=p->slot_count-1;i>=0;i--)if(in(x,y,12,p->slots[i].y,p->width-24,ROW_H))return i;
- return -1;
+ int32_t rows[ROWS];for(int i=0;i<p->slot_count;i++)rows[i]=p->slots[i].y;
+ return sangui_clip_policy_row_at(p->width,x,y,rows,p->slot_count);
 }
 bool clip_target_equal(struct clip_target a,struct clip_target b){return a.action==b.action&&a.id==b.id;}
 struct clip_target clip_panel_hit(const struct clip_panel *p,int x,int y,uint64_t now){
  if(!p)return (struct clip_target){0};
- int w=p->width;
- if(in(x,y,p->history->enabled?w-78:w-44,12,28,30))return (struct clip_target){1,0};
- if(p->history->count&&in(x,y,w-44,12,30,30))return (struct clip_target){2,0};
- if(p->history->enabled&&in(x,y,12,52,w-24,36))return (struct clip_target){3,0};
- if(p->reordering&&p->motion&&p->order_motion&&now<p->order_since+p->order_ms)return (struct clip_target){0};
- int r=row_at(p,x,y);if(r<0)return (struct clip_target){0};
- const struct row_slot *slot=&p->slots[r];bool reveal=slot->id==p->hot_id||slot->id==clip_panel_selected_id(p);
- int cy=slot->y+10;
- if(reveal&&in(x,y,w-42,cy,26,28))return (struct clip_target){300+r,slot->id};
- if((reveal||slot->pinned)&&in(x,y,w-70,cy,26,28))return (struct clip_target){200+r,slot->id};
- if(x<w-74)return (struct clip_target){100+r,slot->id};
- return (struct clip_target){0};
+ uint64_t ids[ROWS];int32_t rows[ROWS],pins[ROWS];int n=p->slot_count;
+ for(int i=0;i<n;i++){ids[i]=p->slots[i].id;rows[i]=p->slots[i].y;pins[i]=p->slots[i].pinned;}
+ int moving=p->reordering&&p->motion&&p->order_motion&&sangui_clip_policy_motion_due(now,p->order_since,p->order_ms);
+ int action=sangui_clip_policy_hit(p->width,x,y,p->history->enabled,p->history->count!=0,moving,ids,n,rows,n,pins,n,p->hot_id,clip_panel_selected_id(p));
+ return (struct clip_target){action,action>=100&&action%100<n?ids[action%100]:0};
 }
 bool clip_panel_pointer(struct clip_panel *p,int x,int y,bool inside,bool pressed,uint64_t now,bool motion){
  if(!p)return false;
@@ -172,25 +162,23 @@ int clip_panel_action_target(struct clip_panel *p,struct clip_target target,uint
  int action=target.action;
  refresh(p);
  if(action!=2&&p->clear_armed)p->clear_armed=false;
- if(action==1)return 2;
- if(action==4)return -1;
- if(!p->history->enabled)return 0;
- if(action==2){
-   if(!p->history->count)return 0;
-   if(!p->clear_armed){p->clear_armed=true;return 4;}
+ int index=-1;if(action>=100&&target.id)for(int i=0;i<p->count;i++)if(p->ids[i]==target.id){index=i;break;}
+ const struct clip_item *item=index>=0?clip_get(p->history,target.id):NULL;
+ int plan=sangui_clip_policy_action(action,p->history->enabled,p->history->count!=0,p->clear_armed,item!=NULL);
+ if(plan==1)return 2;
+ if(plan==2)return -1;
+ if(plan==3){p->clear_armed=true;return 4;}
+ if(plan==4){
    if(p->wayland)clip_wayland_clear(p->wayland);else clip_clear(p->history);
    thumb_clear(p);clip_panel_clear_query(p);return 1;
  }
- if(action==3)return 3;
- if(action==5)return clip_wayland_restore(p->wayland,clip_panel_selected_id(p),now)?-1:0;
- if(action<100||!target.id)return 0;
- int index=-1;for(int i=0;i<p->count;i++)if(p->ids[i]==target.id){index=i;break;}
- if(index<0)return 0;
- int group=action/100;p->selected=index;
- const struct clip_item *item=clip_get(p->history,target.id);if(!item)return 0;
- if(group==1)return clip_wayland_restore(p->wayland,target.id,now)?-1:0;
- if(group==2){if(!clip_pin(p->history,target.id,now))return 0;refresh(p);return 1;}
- if(group==3){if(!clip_delete(p->history,target.id))return 0;refresh(p);return 1;}
+ if(plan==5)return 3;
+ if(plan==6)return clip_wayland_restore(p->wayland,clip_panel_selected_id(p),now)?-1:0;
+ if(index<0||!p->history->enabled)return 0;
+ p->selected=index;
+ if(plan==7)return clip_wayland_restore(p->wayland,target.id,now)?-1:0;
+ if(plan==8){if(!clip_pin(p->history,target.id,now))return 0;refresh(p);return 1;}
+ if(plan==9){if(!clip_delete(p->history,target.id))return 0;refresh(p);return 1;}
  return 0;
 }
 int clip_panel_action(struct clip_panel *p,int action,uint64_t now){

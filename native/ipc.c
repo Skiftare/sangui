@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "ipc.h"
+#include "service_policy.h"
 #include <json-c/json.h>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -26,7 +27,7 @@ static int count, kind, eventfd=-1;
 static char title[256], wm_layout[32]="";
 static struct task {char address[40],title[256],class_name[128],initial_class[128];bool active,urgent;struct owner owner;long long workspace;bool has_workspace;} tasks[64];
 static int nt;static unsigned task_revision;static uint64_t layout_checked;static bool layout_event_seen;
-static bool address_ok(const char*a){if(!a||strncmp(a,"0x",2)||!a[2]||strlen(a)>35)return false;for(a+=2;*a;a++)if(!strchr("0123456789abcdefABCDEF",*a))return false;return true;}
+static bool address_ok(const char*a){return a&&sangui_shm_service_address_valid((const uint8_t*)a,strlen(a));}
 static struct {long long id; char title[256];} windows[128];
 static int nw;static long long focused;
 static char layout[128]="—", hyprpath[108], niri[108], eventbuf[262144];
@@ -110,6 +111,7 @@ static void read_ws(struct json_object*a,long long active,bool is_niri){
 }
 static void read_tasks(struct json_object*a,const char*active){
     struct task old[64];int old_count=nt;memcpy(old,tasks,sizeof old);nt=0;task_revision++;view_revision++;
+    int32_t ranks[64],order[64];
     if(!a||!json_object_is_type(a,json_type_array))return;
     for(size_t i=0;i<json_object_array_length(a)&&nt<64;i++){
        struct json_object*v=json_object_array_get_idx(a,i);const char*addr=str(v,"address");
@@ -118,13 +120,11 @@ static void read_tasks(struct json_object*a,const char*active){
        struct task*t=&tasks[nt++];memset(t,0,sizeof *t);read_owner(&t->owner,v);t->has_workspace=int_field(field(v,"workspace"),"id",&t->workspace);snprintf(t->address,sizeof t->address,"%s",addr);
        snprintf(t->title,sizeof t->title,"%s",str(v,"title"));snprintf(t->class_name,sizeof t->class_name,"%s",str(v,"class"));
        snprintf(t->initial_class,sizeof t->initial_class,"%s",str(v,"initialClass"));
-       t->active=!strcmp(addr,active);t->urgent=field(v,"urgent")?yes(v,"urgent"):false;
-       if(!field(v,"urgent"))for(int j=0;j<old_count;j++)if(!strcmp(old[j].address,addr)){t->urgent=old[j].urgent;break;}
-       if(t->active)t->urgent=false;
+       t->active=!strcmp(addr,active);int rank=-1;for(int j=0;j<old_count;j++)if(!strcmp(old[j].address,addr)){rank=j;break;}
+       ranks[nt-1]=rank;t->urgent=sangui_shm_service_task_urgent(t->active,field(v,"urgent")!=NULL,yes(v,"urgent"),rank>=0&&old[rank].urgent);
     }
-    int pos=0;
-    for(int i=0;i<old_count;i++)for(int j=pos;j<nt;j++)if(!strcmp(old[i].address,tasks[j].address)){
-       struct task t=tasks[j];memmove(tasks+pos+1,tasks+pos,(j-pos)*sizeof tasks[0]);tasks[pos++]=t;break;
+    if(sangui_shm_service_stable_order(ranks,nt,order,64)==nt){
+        memcpy(old,tasks,nt*sizeof tasks[0]);for(int i=0;i<nt;i++)tasks[i]=old[order[i]];
     }
 }
 static uint64_t monotonic_ms(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return (uint64_t)t.tv_sec*1000+t.tv_nsec/1000000;}
@@ -134,25 +134,12 @@ static bool read_wm_layout(struct json_object*a){
     bool changed=strcmp(wm_layout,l)!=0;snprintf(wm_layout,sizeof wm_layout,"%s",l);layout_checked=monotonic_ms();return changed;
 }
 static bool mark_urgent(const char*wire){
- const char*a=wire;if(!strncmp(a,"0x",2))a+=2;size_t len=strlen(a);
- if(!len||len>16||strspn(a,"0123456789abcdefABCDEF")!=len)return false;
- while(*a=='0'&&a[1])a++;
- for(int i=0;i<nt;i++){const char*b=tasks[i].address+2;while(*b=='0'&&b[1])b++;
-   if(!strcasecmp(a,b)&&!tasks[i].active&&!tasks[i].urgent){tasks[i].urgent=true;task_revision++;return true;}
- }return false;
+ size_t len=strlen(wire);
+ for(int i=0;i<nt;i++)if(!tasks[i].active&&!tasks[i].urgent&&sangui_shm_service_address_equal((const uint8_t*)wire,len,(const uint8_t*)tasks[i].address,strlen(tasks[i].address))){tasks[i].urgent=true;task_revision++;return true;}
+ return false;
 }
-static unsigned hypr_refresh_flags(const char*line){
- const char*sep=strstr(line,">>");if(!sep)return 0;size_t n=sep-line;
- if(!strcmp(line,"custom>>sangui-layout"))return 8;
- const char*workspace_events[]={"activespecial","activespecialv2","workspace","workspacev2","focusedmon","focusedmonv2","createworkspace","createworkspacev2","destroyworkspace","destroyworkspacev2","moveworkspace","moveworkspacev2","renameworkspace","monitoradded","monitoraddedv2","monitorremoved","monitorremovedv2"};
- const char*task_events[]={"activewindow","activewindowv2","openwindow","closewindow","movewindow","movewindowv2","windowtitle","windowtitlev2"};
- if(n==12&&!memcmp(line,"activelayout",n))return 4;
- if(n==14&&!memcmp(line,"configreloaded",n))return 7;
- for(size_t i=0;i<sizeof(workspace_events)/sizeof(*workspace_events);i++)if(strlen(workspace_events[i])==n&&!memcmp(line,workspace_events[i],n))return 3;
- for(size_t i=0;i<sizeof(task_events)/sizeof(*task_events);i++)if(strlen(task_events[i])==n&&!memcmp(line,task_events[i],n))return 1;
- return 0;
-}
-static bool layout_poll_due(uint64_t now,uint64_t last,bool hook){return !hook&&now-last>=3000;}
+static unsigned hypr_refresh_flags(const char*line){return (unsigned)sangui_shm_service_hypr_flags((const uint8_t*)line,strlen(line));}
+static bool layout_poll_due(uint64_t now,uint64_t last,bool hook){return sangui_shm_service_layout_poll(now,last,hook);}
 static int refresh_layout(bool hook){
  layout_checked=monotonic_ms();
  struct json_object*a=request(hyprpath,"j/activeworkspace",false);if(!a)return 0;
@@ -254,8 +241,7 @@ int ipc_layout_tick(void){
 }
 int ipc_layout_refresh(void){return kind==2&&eventfd>=0?refresh_layout(false):0;}
 static bool ws_visible(int i,int mon){
- if(mon<0)return true;
- int owner=owner_monitor(&workspaces[i].owner);return owner<0||owner==mon;
+ return sangui_shm_service_ws_visible(mon,mon<0?-1:owner_monitor(&workspaces[i].owner));
 }
 static int ws_view_index(int i){
  if(i<0)return -1;
@@ -266,9 +252,7 @@ int ipc_count(void){int mon=selected_monitor(),n=0;for(int i=0;i<count;i++)if(ws
 int ipc_active(int i){
  int j=ws_view_index(i);if(j<0)return 0;
  int mon=selected_monitor();
- if(mon<0)return workspaces[j].active;
- if(monitors[mon].has_active)return workspaces[j].id==monitors[mon].active;
- return 0; /* Known output, unknown active workspace: neutral rather than another monitor's state. */
+ return sangui_shm_service_ws_active(mon,workspaces[j].active,mon>=0&&monitors[mon].has_active,workspaces[j].id,mon>=0?monitors[mon].active:0);
 }
 const char*ipc_label(int i){int j=ws_view_index(i);return j>=0?workspaces[j].label:"";}
 static int task_monitor(int i){
@@ -279,13 +263,12 @@ static int task_monitor(int i){
 }
 int ipc_task_on_output(int i){
  if(i<0||i>=nt)return 0;int selected=selected_monitor();
- if(selected<0)return 1;
- int assigned=task_monitor(i);return assigned<0||assigned==selected;
+ return sangui_shm_service_ws_visible(selected,selected<0?-1:task_monitor(i));
 }
 const char*ipc_layout(void){return layout;}
 int ipc_task_active_on_output(int i){
  if(!ipc_task_active(i))return 0;int selected=selected_monitor();
- if(selected<0)return 1;int assigned=task_monitor(i);return assigned>=0?assigned==selected:monitors[selected].focused;
+ return sangui_shm_service_task_active(1,selected,selected<0?-1:task_monitor(i),selected>=0&&monitors[selected].focused);
 }
 static bool hypr_dispatch(const char*q){
  int fd=dial(hyprpath);if(fd<0)return false;ssize_t n=send(fd,q,strlen(q),MSG_NOSIGNAL);shutdown(fd,SHUT_WR);

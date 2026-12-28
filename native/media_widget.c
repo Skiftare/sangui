@@ -1,4 +1,5 @@
 #include "media_widget.h"
+#include "service_policy.h"
 #include <stdbool.h>
 #include <string.h>
 #define MPRIS_PREFIX "org.mpris.MediaPlayer2."
@@ -22,7 +23,7 @@ void media_snapshot(GVariant *props,struct MediaSnapshot *out) {
     memset(out,0,sizeof *out);if(!props)return;
     const char *status=NULL,*title=NULL;
     g_variant_lookup(props,"PlaybackStatus","&s",&status);
-    if(status)out->status=!strcmp(status,"Playing")?2:!strcmp(status,"Paused")?1:0;
+    if(status)out->status=sangui_shm_service_media_status((const uint8_t*)status,strlen(status));
     GVariant *m=g_variant_lookup_value(props,"Metadata",G_VARIANT_TYPE("a{sv}"));
     if(m){
         if(g_variant_lookup(m,"xesam:title","&s",&title))copy_text(out->title,title);
@@ -60,11 +61,11 @@ static void release(int n){
     g_free(players[n].name);memset(&players[n],0,sizeof players[n]);revision++;
 }
 static int chosen(void) {
-    int selected=-1;
-    for(int i=0;i<MAX_PLAYERS;i++)if(players[i].proxy&&
-        (selected<0||players[i].info.status>players[selected].info.status||
-        (players[i].info.status==players[selected].info.status&&strcmp(players[i].name,players[selected].name)<0)))selected=i;
-    return selected;
+    static unsigned seen;static int selected=-1;
+    if(seen==revision)return selected;
+    seen=revision;int32_t states[MAX_PLAYERS];uint8_t names[MAX_PLAYERS][256]={{0}};
+    for(int i=0;i<MAX_PLAYERS;i++){states[i]=players[i].proxy?players[i].info.status:-1;if(players[i].proxy)g_strlcpy((char*)names[i],players[i].name,sizeof names[i]);}
+    selected=sangui_shm_service_media_selected(states,MAX_PLAYERS,(const uint8_t*)names,sizeof names,sizeof names[0]);return selected;
 }
 static void refresh(GDBusProxy *proxy,GVariant *changed,const gchar *const *invalidated,gpointer data) {
     (void)changed;(void)invalidated;(void)data;
@@ -149,7 +150,7 @@ uint32_t sangui_shm_media_revision(void){return revision;}
 int32_t sangui_shm_media_status(void){
     int n=chosen();if(n<0)return 0;
     struct MediaSnapshot *s=&players[n].info;
-    return 1|(s->status==2?2:0)|(s->can_previous?4:0)|(s->can_toggle?8:0)|(s->can_next?16:0);
+    return sangui_shm_service_media_bits(s->status,s->can_previous,s->can_toggle,s->can_next);
 }
 int32_t sangui_shm_media_info(int32_t field,uint8_t *out,uint64_t len){
     int n=chosen();if(n<0||!out||field<0||field>1)return 0;
@@ -159,9 +160,8 @@ int32_t sangui_shm_media_info(int32_t field,uint8_t *out,uint64_t len){
 }
 void sangui_shm_media_action(int32_t action){
     int n=chosen();if(n<0)return;struct MediaSnapshot *s=&players[n].info;
-    const char *method=NULL;
-    if(action==1&&s->can_previous)method="Previous";
-    if(action==2&&s->can_toggle)method=s->status==2?"Pause":"Play";
-    if(action==3&&s->can_next)method="Next";
+    static const char *methods[]={NULL,"Previous","Play","Pause","Next"};
+    int command=sangui_shm_service_media_command(s->status,s->can_previous,s->can_toggle,s->can_next,action);
+    const char *method=command>=1&&command<=4?methods[command]:NULL;
     if(method)g_dbus_proxy_call(players[n].proxy,method,NULL,G_DBUS_CALL_FLAGS_NO_AUTO_START,1000,cancel,NULL,NULL);
 }

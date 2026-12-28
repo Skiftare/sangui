@@ -35,27 +35,9 @@ static bool read_bytes(const char*path,uint8_t**out,size_t*count){
     uint8_t extra;ssize_t r;do{r=read(fd,&extra,1);}while(r<0&&errno==EINTR);close(fd);
     if(r!=0){free(p);return false;}*out=p;*count=n;return true;
 }
-static unsigned be16(const uint8_t*p){return ((unsigned)p[0]<<8)|p[1];}
-static unsigned be32(const uint8_t*p){return ((unsigned)p[0]<<24)|((unsigned)p[1]<<16)|((unsigned)p[2]<<8)|p[3];}
+extern int32_t pulse_lock_avatar_format(const uint8_t*,uint64_t,uint32_t*,uint64_t);
+extern int32_t pulse_lock_avatar_pixels(const uint8_t*,uint64_t,uint32_t*,uint64_t,int32_t,int32_t,int32_t,int32_t,int32_t);
 static bool good_dims(unsigned w,unsigned h){return w&&h&&w<=AVATAR_DIM&&h<=AVATAR_DIM;}
-// Check the actual encoded dimensions before passing any bytes to a decoder.
-// This also rules out all formats other than PNG and JPEG, regardless of suffix.
-static const char*format(const uint8_t*p,size_t n,unsigned*w,unsigned*h){
-    static const uint8_t png[]={0x89,'P','N','G',13,10,26,10};
-    if(n>=24&&!memcmp(p,png,sizeof png)&&be32(p+8)==13&&!memcmp(p+12,"IHDR",4)){
-        *w=be32(p+16);*h=be32(p+20);return good_dims(*w,*h)?"png":NULL;
-    }
-    if(n<4||p[0]!=0xff||p[1]!=0xd8)return NULL;
-    size_t i=2;while(i<n){
-        if(p[i++]!=0xff)return NULL;while(i<n&&p[i]==0xff)i++;if(i>=n)return NULL;
-        unsigned m=p[i++];if(m==0xda||m==0xd9||!m)return NULL;
-        if(m==1||(m>=0xd0&&m<=0xd7))continue;
-        if(n-i<2)return NULL;unsigned len=be16(p+i);if(len<2||len>n-i)return NULL;
-        if(m>=0xc0&&m<=0xcf&&m!=0xc4&&m!=0xc8&&m!=0xcc){
-            if(len<8)return NULL;*h=be16(p+i+3);*w=be16(p+i+5);return good_dims(*w,*h)?"jpeg":NULL;
-        }i+=len;
-    }return NULL;
-}
 struct decode_guard {bool seen,valid;unsigned w,h;};
 static void size_prepared(GdkPixbufLoader*l,int w,int h,gpointer data){
     struct decode_guard*g=data;g->seen=true;g->valid=w>0&&h>0&&good_dims((unsigned)w,(unsigned)h)&&(unsigned)w==g->w&&(unsigned)h==g->h;
@@ -68,13 +50,12 @@ static cairo_surface_t*to_surface(GdkPixbuf*p){
     if(w<=0||h<=0||(unsigned)w>AVATAR_DECODE_DIM||(unsigned)h>AVATAR_DECODE_DIM||(channels!=3&&channels!=4))return NULL;
     cairo_surface_t*s=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,w,h);if(cairo_surface_status(s)!=CAIRO_STATUS_SUCCESS){cairo_surface_destroy(s);return NULL;}
     const uint8_t*src=gdk_pixbuf_get_pixels(p);uint8_t*dst=cairo_image_surface_get_data(s);int ds=cairo_image_surface_get_stride(s);
-    for(int y=0;y<h;y++){uint32_t*out=(uint32_t*)(dst+(size_t)y*ds);const uint8_t*row=src+(size_t)y*stride;
-        for(int x=0;x<w;x++){const uint8_t*v=row+x*channels;unsigned a=channels==4?v[3]:255;out[x]=(a<<24)|(((unsigned)v[0]*a+127)/255<<16)|(((unsigned)v[1]*a+127)/255<<8)|((unsigned)v[2]*a+127)/255;}}
+    if(!pulse_lock_avatar_pixels(src,gdk_pixbuf_get_byte_length(p),(uint32_t*)dst,(uint64_t)ds*h/4,w,h,channels,stride,ds/4)){cairo_surface_destroy(s);return NULL;}
     cairo_surface_mark_dirty(s);return s;
 }
 static cairo_surface_t*load_avatar(const char*path){
     uint8_t*bytes=NULL;size_t n=0;if(!read_bytes(path,&bytes,&n))return NULL;
-    struct decode_guard guard={0};const char*type=format(bytes,n,&guard.w,&guard.h);if(!type){free(bytes);return NULL;}
+    struct decode_guard guard={0};uint32_t dims[2];int format=pulse_lock_avatar_format(bytes,n,dims,2);if(!format){free(bytes);return NULL;}guard.w=dims[0];guard.h=dims[1];const char*type=format==1?"png":"jpeg";
     GdkPixbufLoader*l=gdk_pixbuf_loader_new_with_type(type,NULL);if(!l){free(bytes);return NULL;}
     g_signal_connect(l,"size-prepared",G_CALLBACK(size_prepared),&guard);
     bool ok=gdk_pixbuf_loader_write(l,bytes,n,NULL);free(bytes);bool closed=gdk_pixbuf_loader_close(l,NULL);

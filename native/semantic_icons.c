@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "semantic_icons.h"
+#include "icon_policy.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -62,12 +63,7 @@ static cairo_surface_t *builtin_mask(int key,int physical){
     cairo_surface_t *s=cairo_image_surface_create(CAIRO_FORMAT_A8,side,side);
     if(!surface_ok(s)){free_surface(s);return NULL;}
     cairo_surface_flush(s);unsigned char *dst=cairo_image_surface_get_data(s);int stride=cairo_image_surface_get_stride(s);
-    int at=0;for(size_t off=r.offset;off<r.offset+r.length;off+=2){
-        int count=mask_data[off];unsigned char alpha=mask_data[off+1];
-        if(count==0||count>side*side-at){free_surface(s);return NULL;}
-        while(count--){dst[(at/side)*stride+at%side]=alpha;at++;}
-    }
-    if(at!=side*side){free_surface(s);return NULL;}
+    if(stride<side||!sangui_shm_icon_rle(mask_data+r.offset,r.length,side,stride,dst,(uint64_t)stride*side)){free_surface(s);return NULL;}
     cairo_surface_mark_dirty(s);
     if(side==physical)return s;
     cairo_surface_t *result=resample(s,physical);free_surface(s);return result;
@@ -159,50 +155,20 @@ static unsigned char *read_png_file(int fd,size_t *len){
     if(got!=0){free(bytes);return NULL;}
     *len=n;return bytes;
 }
-static uint32_t be32(const unsigned char *p){return ((uint32_t)p[0]<<24)|((uint32_t)p[1]<<16)|((uint32_t)p[2]<<8)|p[3];}
-static bool png_layout(const unsigned char *b,size_t n){
-    static const unsigned char signature[]={137,80,78,71,13,10,26,10};
-    if(n<45||memcmp(b,signature,sizeof signature))return false;
-    bool header=false,idat=false;unsigned chunks=0;size_t p=8;
-    while(n-p>=12&&++chunks<=512){
-        uint32_t len=be32(b+p);const unsigned char *t=b+p+4,*d=b+p+8;
-        if((size_t)len>n-p-12)return false;
-        if(!header){
-            if(memcmp(t,"IHDR",4)||len!=13)return false;
-            uint32_t w=be32(d),h=be32(d+4);
-            if(!w||!h||w>PNG_DIMENSION_LIMIT||h>PNG_DIMENSION_LIMIT||d[10]||d[11]||d[12]>1)return false;
-            header=true;
-        }else if(!memcmp(t,"IDAT",4)){idat=true;}
-        else if(!memcmp(t,"IEND",4)){return idat&&len==0&&p+12==n;}
-        else if(idat){return false;}
-        else if(!memcmp(t,"PLTE",4)){if(len<3||len>768||len%3)return false;}
-        else if(!memcmp(t,"tRNS",4)){if(len>256)return false;}
-        else if(!memcmp(t,"sRGB",4)){if(len!=1)return false;}
-        else if(!memcmp(t,"gAMA",4)){if(len!=4)return false;}
-        else if(!memcmp(t,"cHRM",4)){if(len!=32)return false;}
-        else if(!memcmp(t,"pHYs",4)){if(len!=9)return false;}
-        else if(!memcmp(t,"bKGD",4)){if(len>6)return false;}
-        else if(!memcmp(t,"sBIT",4)){if(len>4)return false;}
-        else return false; /* no text, ICC, other compressed ancillary data, APNG */
-        p+=(size_t)len+12;
-    }
-    return false;
-}
 typedef struct {const unsigned char *data;size_t n,off;} PngReader;
 static cairo_status_t png_read(void *data,unsigned char *dst,unsigned len){
     PngReader *r=data;if(len>r->n-r->off)return CAIRO_STATUS_READ_ERROR;
     memcpy(dst,r->data+r->off,len);r->off+=len;return CAIRO_STATUS_SUCCESS;
 }
 static cairo_surface_t *decode_png(const unsigned char *bytes,size_t n){
-    if(!png_layout(bytes,n))return NULL;
+    if(!sangui_shm_icon_png(bytes,n))return NULL;
     PngReader reader={bytes,n,0};cairo_surface_t *src=cairo_image_surface_create_from_png_stream(png_read,&reader);
     if(!surface_ok(src)){free_surface(src);return NULL;}
     /* Transparency is the entire icon; fully opaque/full-empty inputs are not masks. */
     if(cairo_image_surface_get_format(src)!=CAIRO_FORMAT_ARGB32){free_surface(src);return NULL;}
     cairo_surface_flush(src);unsigned char *data=cairo_image_surface_get_data(src);int w=cairo_image_surface_get_width(src),h=cairo_image_surface_get_height(src),stride=cairo_image_surface_get_stride(src);
-    bool visible=false,transparent=false;
-    for(int y=0;y<h;y++)for(int x=0;x<w;x++){uint32_t v;memcpy(&v,data+y*stride+x*4,4);visible|=(v>>24)!=0;transparent|=(v>>24)!=255;}
-    cairo_surface_t *mask=visible&&transparent?resample(src,MAX_PIXELS):NULL;
+    bool valid=stride>0&&stride%4==0&&sangui_shm_icon_mask_quality((uint32_t*)data,(uint64_t)stride*h/4,w,h,(uint64_t)stride/4);
+    cairo_surface_t *mask=valid?resample(src,MAX_PIXELS):NULL;
     free_surface(src);return mask;
 }
 static bool secure_store(int fd){struct stat st;return fd>=0&&!fstat(fd,&st)&&S_ISDIR(st.st_mode)&&st.st_uid==getuid()&&!(st.st_mode&0077);}

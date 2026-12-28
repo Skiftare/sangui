@@ -7,9 +7,10 @@ set -eu
 out=$(realpath -m "$1"); shift
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 if [ "$#" -eq 0 ] || [ "${1:-}" = --host ]; then
-  host=${1:-}; set -- "$root/src/start_grid.blood" "$root/src/settings_policy.blood" "$root/src/taskbar_policy.blood" "$root/src/clipboard_policy.blood" "$root/src/host_policy.blood"
+  host=${1:-}; set -- "$root/src/start_grid.blood" "$root/src/settings_policy.blood" "$root/src/taskbar_policy.blood" "$root/src/clipboard_policy.blood" "$root/src/host_policy.blood" "$root/src/chooser_policy.blood" "$root/src/service_policy.blood" "$root/src/resource_parse.blood" "$root/src/tray_policy.blood" "$root/src/icon_policy.blood" "$root/src/agent_transport_policy.blood"
   if [ "$host" = --host ]; then set -- "$@" "$root/src/host_pages_paint.blood"; fi
 fi
+set -- "$@" "$root/config-policy/src/config_policy.blood" "$root/config-policy/src/widget_instances.blood"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 mkdir "$work/src"
@@ -23,4 +24,5 @@ Package {
 }
 PACKAGE
 cd "$work"
+unset BLOOD_DB
 blood build sangui --release --emit staticlib -o "$out"

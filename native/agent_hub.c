@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "agent_hub.h"
+#include "agent_transport_policy.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <glib.h>
@@ -29,12 +30,9 @@ static json_object *parse(const char *s,size_t n){
     if(!n||n>FRAME||memchr(s,0,n)||!g_utf8_validate(s,(gssize)n,NULL))return NULL;
     /* Some JSON-C releases reject valid unescaped multibyte strings in strict
        mode. Normalize validated UTF-8 string characters to JSON escapes first. */
-    char *ascii=malloc(n*6+1);if(!ascii)return NULL;size_t len=0;bool quoted=false,escaped=false;
-    for(size_t i=0;i<n;){unsigned char c=(unsigned char)s[i];if(c<128){ascii[len++]=(char)c;i++;if(escaped)escaped=false;else if(c=='\\')escaped=true;else if(c=='"')quoted=!quoted;continue;}
-        if(!quoted||escaped){free(ascii);return NULL;}
-        gunichar cp=g_utf8_get_char(s+i);i=(size_t)(g_utf8_next_char(s+i)-s);
-        if(cp<=0xffff)len+=(size_t)snprintf(ascii+len,7,"\\u%04x",cp);
-        else{cp-=0x10000;len+=(size_t)snprintf(ascii+len,13,"\\u%04x\\u%04x",0xd800+(cp>>10),0xdc00+(cp&1023));}}
+    char *ascii=malloc(n*6+1);if(!ascii)return NULL;
+    int normalized=sangui_shm_agent_ascii((const uint8_t*)s,n,(uint8_t*)ascii,n*6);
+    if(normalized<0){free(ascii);return NULL;}size_t len=(size_t)normalized;
     ascii[len]=0;
     struct json_tokener *t=json_tokener_new_ex(32);if(!t){free(ascii);return NULL;}
     json_tokener_set_flags(t,JSON_TOKENER_STRICT);
@@ -96,9 +94,8 @@ int32_t sangui_shm_acp_next(uint64_t h){
             json_object*v;if(!json_object_object_get_ex(p->msg,"jsonrpc",&v)||!json_object_is_type(v,json_type_string)||strcmp(json_object_get_string(v),"2.0"))return -2;
             json_object *id=NULL,*method=NULL,*result=NULL,*error=NULL;
             bool hasid=json_object_object_get_ex(p->msg,"id",&id),hasmethod=json_object_object_get_ex(p->msg,"method",&method),hasresult=json_object_object_get_ex(p->msg,"result",&result),haserror=json_object_object_get_ex(p->msg,"error",&error);
-            if(hasid&&id&&!json_object_is_type(id,json_type_string)&&!json_object_is_type(id,json_type_int))return -2;
-            if(hasmethod){if(!json_object_is_type(method,json_type_string)||!json_object_get_string_len(method)||hasresult||haserror||(hasid&&!id))return -2;}
-            else if(!hasid||hasresult==haserror)return -2;
+            int id_kind=!id?0:(json_object_is_type(id,json_type_string)||json_object_is_type(id,json_type_int))?1:2;
+            if(!sangui_shm_agent_envelope(hasid,id_kind,hasmethod,json_object_is_type(method,json_type_string)&&json_object_get_string_len(method)>0,hasresult,haserror))return -2;
             return 1;}
         if(p->used>=FRAME)return -2;if(p->eof)return p->used?-2:-1;
         if(p->used==p->icap){size_t cap=p->icap*2;char*v=realloc(p->in,cap);if(!v)return -1;p->in=v;p->icap=cap;}
@@ -164,18 +161,12 @@ int acp_poll_prepare(uint64_t h,struct pollfd out[2],int*timeout){
  * settings, environment dumps, credential files, prompts or session storage. */
 #define PROFILE_COUNT 12
 #define PROFILE_MAX 32768
-static bool safe_profile_arg(const char*s){
-    if(!s||strlen(s)>255||!g_utf8_validate(s,-1,NULL))return false;
-    for(const unsigned char*p=(const unsigned char*)s;*p;p++)if(*p<32||*p==127)return false;
-    /* Do not support credential arguments/environment assignments in stored profiles. */
-    char*low=g_ascii_strdown(s,-1);bool ok=!strstr(low,"token")&&!strstr(low,"password")&&!strstr(low,"secret")&&!strstr(low,"api_key")&&!strstr(low,"api-key")&&!strstr(low,"authorization")&&!strstr(low,"bearer")&&!strstr(low,"sk-")&&!strstr(low,"ghp_")&&!strstr(low,"github_pat_")&&!strstr(low,"://")&&!strchr(low,'=');g_free(low);return ok;
-}
 static bool profile_argv(const char*s){
     json_object*a=parse(s,strlen(s));bool ok=a&&json_object_is_type(a,json_type_array);size_t n=ok?json_object_array_length(a):0;ok=ok&&n&&n<=16;
-    for(size_t i=0;ok&&i<n;i++){json_object*v=json_object_array_get_idx(a,i);const char*t=json_object_get_string(v);ok=json_object_is_type(v,json_type_string)&&t&&strlen(t)==(size_t)json_object_get_string_len(v)&&safe_profile_arg(t);if(!i)ok=ok&&*t&&(!strchr(t,'/')||t[0]=='/');}
+    for(size_t i=0;ok&&i<n;i++){json_object*v=json_object_array_get_idx(a,i);const char*t=json_object_get_string(v);ok=json_object_is_type(v,json_type_string)&&t&&strlen(t)==(size_t)json_object_get_string_len(v)&&g_utf8_validate(t,-1,NULL)&&sangui_shm_agent_profile_arg((const uint8_t*)t,strlen(t),i==0);}
     json_object_put(a);return ok;
 }
-static bool profile_cwd(const char*s){if(!s||s[0]!='/'||strlen(s)>255||!g_utf8_validate(s,-1,NULL))return false;for(const unsigned char*p=(const unsigned char*)s;*p;p++)if(*p<32||*p==127)return false;return true;}
+static bool profile_cwd(const char*s){return s&&g_utf8_validate(s,-1,NULL)&&sangui_shm_agent_profile_path((const uint8_t*)s,strlen(s));}
 static int profile_dir(bool create){
     const char*root=g_get_user_config_dir();if(!root||root[0]!='/')return -1;
     if(create&&g_mkdir_with_parents(root,0700)<0)return -1;

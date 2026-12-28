@@ -49,9 +49,7 @@ existing IPC/task revisions and scans the bounded client/group arrays.
 The explicit C fixture links this exact Blood policy and uses synthetic JSON
 and temporary pins, no compositor connection or user windows:
 ```sh
-sh tests/build_blood_test_abi.sh /tmp/sangui-taskbar-policy.a "$PWD/src/taskbar_policy.blood"
-cc tests/output_view_test.c native/{taskbar,config,icons}.c /tmp/sangui-taskbar-policy.a $(pkg-config --cflags --libs json-c gio-unix-2.0 cairo gdk-pixbuf-2.0) -lm -o output-view-test
-./output-view-test
+sh tests/service_policy_native.sh
 ```
 ## Display selection
 
@@ -80,10 +78,11 @@ layer requests, mixed-scale Cairo buffers, a popup on the second output, and
 registry removal/reappearance/rename while retaining the other panel:
 
 ```sh
+sh tests/build_blood_test_abi.sh /tmp/libsangui-blood-abi.a --host
 cc tests/panel_outputs_test.c $(find native -maxdepth 1 -name '*.c' ! -name host.c | sort) \
   clipboard/native/{history,wayland,panel,thumbnail,ext-data-control-v1-protocol}.c \
   $(pkg-config --cflags --libs wayland-client wayland-cursor xkbcommon cairo gio-unix-2.0 json-c gdk-pixbuf-2.0) \
-  -Wl,--wrap=wl_display_connect -lm -o panel-outputs-test
+  /tmp/libsangui-blood-abi.a -Wl,--wrap=wl_display_connect -lm -pthread -ldl -o panel-outputs-test
 python3 tests/mock_panel_outputs.py ./panel-outputs-test
 ```
 

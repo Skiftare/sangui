@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "file_chooser.h"
 #include "file_picker.h"
+#include "chooser_policy_abi.h"
 #include <errno.h>
 #include <stdint.h>
 #include <string.h>
@@ -15,33 +16,15 @@
 #define PATH_LIMIT 4095
 #define URI_LIMIT 16384
 
-static const char *image_ext[]={"png","jpg","jpeg","webp",NULL};
-static const char *video_ext[]={"mp4","mov","m4v","mkv","webm","avi","ogv",NULL};
-static const char *png_ext[]={"png",NULL};
-static const char *avatar_ext[]={"png","jpg","jpeg",NULL};
-static const char *plugin_ext[]={"ini","json","toml",NULL};
-static const char *icon_ext[]={"png","svg","jpg","jpeg","webp",NULL};
-static const char *const *extensions(int kind){
-    switch(kind){case FILE_CHOOSE_IMAGE:return image_ext;case FILE_CHOOSE_VIDEO:return video_ext;
-      case FILE_CHOOSE_PNG:case FILE_CHOOSE_SAVE_PNG:return png_ext;case FILE_CHOOSE_AVATAR:return avatar_ext;
-      case FILE_CHOOSE_PLUGIN:return plugin_ext;case FILE_CHOOSE_ICON:return icon_ext;default:return NULL;}
-}
-static bool valid_kind(int kind){return kind>=FILE_CHOOSE_IMAGE&&kind<=FILE_CHOOSE_ICON;}
 static bool bounded_text(const char *text,size_t max){
     if(!text||strnlen(text,max+1)>max||!g_utf8_validate(text,-1,NULL))return false;
     for(const char*p=text;*p;p=g_utf8_next_char(p))if(g_unichar_iscntrl(g_utf8_get_char(p)))return false;
     return true;
 }
 static bool lexical_path(const char *path){return bounded_text(path,PATH_LIMIT)&&g_path_is_absolute(path);}
-static bool extension_ok(int kind,const char *path){
-    const char *const *exts=extensions(kind);if(!exts)return true;
-    const char *basename=strrchr(path,'/');basename=basename?basename+1:path;
-    const char *dot=strrchr(basename,'.');if(!dot||dot==basename)return false;
-    for(int i=0;exts[i];i++)if(!g_ascii_strcasecmp(exts[i],dot+1))return true;
-    return false;
-}
+static bool extension_ok(int kind,const char *path){return sangui_shm_chooser_extension_match(kind,(const uint8_t *)path,strlen(path));}
 bool file_chooser_path_valid(int kind,const char *path){
-    if(!valid_kind(kind)||!lexical_path(path)||!extension_ok(kind,path))return false;
+    if(!sangui_shm_chooser_kind(kind)||!lexical_path(path)||!extension_ok(kind,path))return false;
     struct stat st;
     if(kind==FILE_CHOOSE_SAVE_PNG){
         /* Selection never overwrites/creates. The consumer must confirm and
@@ -56,7 +39,7 @@ bool file_chooser_path_valid(int kind,const char *path){
     return S_ISREG(st.st_mode)&&!access(path,R_OK);
 }
 char *file_chooser_uri_path(int kind,const char *uri){
-    if(!bounded_text(uri,URI_LIMIT)||!g_str_has_prefix(uri,"file://")||strchr(uri,'?')||strchr(uri,'#'))return NULL;
+    if(!bounded_text(uri,URI_LIMIT)||!sangui_shm_chooser_uri((const uint8_t*)uri,strlen(uri)))return NULL;
     /* GLib checks percent encoding, rejects NUL and decodes the path without
      * opening a URI. Remote file hosts, query strings and fragments are not local. */
     char *host=NULL,*path=g_filename_from_uri(uri,&host,NULL);
@@ -65,7 +48,7 @@ char *file_chooser_uri_path(int kind,const char *uri){
     return path;
 }
 GVariant *file_chooser_options(int kind,const char *token,const char *current){
-    if(!valid_kind(kind)||!bounded_text(token,128)||!*token||strspn(token,"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_")!=strlen(token))return NULL;
+    if(!sangui_shm_chooser_kind(kind)||!bounded_text(token,128)||!sangui_shm_chooser_token((const uint8_t*)token,strlen(token)))return NULL;
     GVariantBuilder opts;g_variant_builder_init(&opts,G_VARIANT_TYPE("a{sv}"));
     g_variant_builder_add(&opts,"{sv}","handle_token",g_variant_new_string(token));
     g_variant_builder_add(&opts,"{sv}","modal",g_variant_new_boolean(TRUE));
@@ -73,11 +56,11 @@ GVariant *file_chooser_options(int kind,const char *token,const char *current){
         g_variant_builder_add(&opts,"{sv}","multiple",g_variant_new_boolean(FALSE));
         g_variant_builder_add(&opts,"{sv}","directory",g_variant_new_boolean(kind==FILE_CHOOSE_DIRECTORY));
     }
-    const char *const *exts=extensions(kind);
-    if(exts){
+    uint8_t ext[8];
+    if(sangui_shm_chooser_extension(kind,0,ext,sizeof ext)){
         GVariantBuilder filters,patterns;g_variant_builder_init(&filters,G_VARIANT_TYPE("a(sa(us))"));g_variant_builder_init(&patterns,G_VARIANT_TYPE("a(us)"));
-        for(int i=0;exts[i];i++){
-            char *pattern=g_strdup_printf("*.%s",exts[i]),*upper=g_ascii_strup(pattern,-1);
+        for(int i=0;sangui_shm_chooser_extension(kind,i,ext,sizeof ext);i++){
+            char *pattern=g_strdup_printf("*.%s",(const char*)ext),*upper=g_ascii_strup(pattern,-1);
             g_variant_builder_add(&patterns,"(us)",0,pattern);g_variant_builder_add(&patterns,"(us)",0,upper);g_free(pattern);g_free(upper);
         }
         const char *label=kind==FILE_CHOOSE_VIDEO?"Videos":kind==FILE_CHOOSE_PLUGIN?"Plugin manifests":kind==FILE_CHOOSE_PNG||kind==FILE_CHOOSE_SAVE_PNG?"PNG images":"Images";
@@ -181,8 +164,8 @@ static void bus_ready(GObject *source,GAsyncResult *result,gpointer data){
     chooser_unref(c);
 }
 FileChooser *file_chooser_begin(int kind,const char *current,const char *title,const char *parent){
-    if(!valid_kind(kind)||!bounded_text(title,128)||!*title||!bounded_text(parent,512)||
-      (*parent&&!g_str_has_prefix(parent,"wayland:")&&!g_str_has_prefix(parent,"x11:")))return NULL;
+    if(!sangui_shm_chooser_kind(kind)||!bounded_text(title,128)||!*title||!bounded_text(parent,512)||
+      !sangui_shm_chooser_parent((const uint8_t*)parent,strlen(parent)))return NULL;
     FileChooser *c=g_new0(FileChooser,1);c->refs=1;c->kind=kind;c->state=FILE_CHOOSE_PENDING;
     c->current=g_strdup(lexical_path(current)?current:"");c->title=g_strdup(title);c->parent=g_strdup(parent);
     char *uuid=g_uuid_string_random();for(char*p=uuid;*p;p++)if(*p=='-')*p='_';c->token=g_strdup_printf("sangui_%s",uuid);g_free(uuid);
@@ -206,7 +189,7 @@ int file_chooser_dispatch(void){
 
 FileChooser *file_chooser_begin_native(int kind,const char *current,const char *title,const char *parent){
     (void)parent;
-    if(!valid_kind(kind)||!bounded_text(title,128)||!*title)return NULL;
+    if(!sangui_shm_chooser_kind(kind)||!bounded_text(title,128)||!*title)return NULL;
     FileChooser *c=g_new0(FileChooser,1);c->refs=1;c->kind=kind;c->state=FILE_CHOOSE_PENDING;
     c->picker=picker_new(kind,lexical_path(current)?current:"",title);
     if(!c->picker){g_free(c);return NULL;}

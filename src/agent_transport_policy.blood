@@ -1,0 +1,83 @@
+namespace sangui
+
+@derive(Copy)
+priv struct AgentUnicode {cp:u32,len:u64}
+priv fn agent_policy_utf8(s:[u8],i:u64)->AgentUnicode {
+    let a=s[i].to_u32()
+    let fail=AgentUnicode{cp:0,len:0}
+    let n=if a>=194&&a<=223 {2u64} else if a>=224&&a<=239 {3u64} else if a>=240&&a<=244 {4u64} else {return fail}
+    if n>s.len()-i {return fail}
+    let cp=a&(if n==2 {31u32} else if n==3 {15u32} else {7u32})
+    for j in 1..n {
+        let b=s[i+j].to_u32()
+        if b<128||b>191 {return fail}
+        cp=(cp<<6)|(b&63)
+    }
+    if cp<(if n==2 {128u32} else if n==3 {2048u32} else {65536u32})||cp>1114111||cp>=55296&&cp<=57343 {return fail}
+    AgentUnicode{cp:cp,len:n}
+}
+priv fn agent_policy_escape(cp:u32,at:u64,mut out:[u8]) {
+    let digits=std.bytes.of_str("0123456789abcdef")
+    out[at]=92;out[at+1]=117
+    for j in 0..4 {out[at+2+j]=digits[((cp>>(12-4*j).to_u32())&15).to_u64()]}
+}
+// JSON-C remains the strict parser. Normalize literal Unicode only inside
+// quoted JSON strings, into the caller's bounded native scratch buffer.
+@c_fn("sangui_shm_agent_ascii")
+priv fn agent_policy_ascii(s:[u8],mut out:[u8])->i32 {
+    if s.len()==0||s.len()>2097152 {return -1}
+    let i=0u64;let at=0u64;let quoted=false;let escaped=false
+    while i<s.len() {
+        let c=s[i]
+        if c<128 {
+            if c==0||at>=out.len() {return -1}
+            out[at]=c;at+=1;i+=1
+            if escaped {escaped=false} else if c==92 {escaped=true} else if c==34 {quoted=!quoted}
+        } else {
+            if !quoted||escaped {return -1}
+            let u=agent_policy_utf8(s,i)
+            if u.len==0 {return -1}
+            i+=u.len
+            let cp=u.cp
+            if cp<=65535 {
+                if out.len()-at<6 {return -1}
+                agent_policy_escape(cp,at,mut out);at+=6
+            } else {
+                if out.len()-at<12 {return -1}
+                agent_policy_escape(55296+((cp-65536)>>10),at,mut out)
+                agent_policy_escape(56320+((cp-65536)&1023),at+6,mut out);at+=12
+            }
+        }
+    }
+    at.to_i32()
+}
+// id_kind: 0 null/missing, 1 string/integer, 2 malformed type.
+@c_fn("sangui_shm_agent_envelope")
+priv fn agent_policy_envelope(hasid:i32,id_kind:i32,hasmethod:i32,method_valid:i32,hasresult:i32,haserror:i32)->i32 {
+    if hasid!=0&&id_kind==2 {return 0}
+    if hasmethod!=0 {return if method_valid!=0&&hasresult==0&&haserror==0&&(hasid==0||id_kind==1) {1} else {0}}
+    if hasid!=0&&(hasresult!=0)!=(haserror!=0) {1} else {0}
+}
+priv fn agent_policy_contains(s:[u8],needle:[u8])->bool {
+    if needle.len()>s.len() {return false}
+    for i in 0..s.len()-needle.len()+1 {if service_ascii_equal(s[i..i+needle.len()],needle) {return true}}
+    false
+}
+priv fn agent_policy_clean(s:[u8])->bool {
+    if s.len()>255 {return false}
+    for b in s {if b<32||b==127 {return false}}
+    true
+}
+@c_fn("sangui_shm_agent_profile_arg")
+priv fn agent_policy_profile_arg(s:[u8],first:i32)->i32 {
+    if !agent_policy_clean(s)||first!=0&&s.len()==0 {return 0}
+    if first!=0&&s[0]!=47&&agent_policy_contains(s,std.bytes.of_str("/")) {return 0}
+    for pattern in ["token","password","secret","api_key","api-key","authorization","bearer","sk-","ghp_","github_pat_","://","="] {
+        if agent_policy_contains(s,std.bytes.of_str(pattern)) {return 0}
+    }
+    1
+}
+@c_fn("sangui_shm_agent_profile_path")
+priv fn agent_policy_profile_path(s:[u8])->i32 {
+    if s.len()>0&&s[0]==47&&agent_policy_clean(s) {1} else {0}
+}

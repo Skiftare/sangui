@@ -88,15 +88,9 @@ optional subprocesses get a 600ms execution bound. No network access.
 Use the usual `blood check` / `blood test`. Strict transport checks:
 
 ```sh
-cc -std=c17 -Wall -Wextra -Werror native/control_center.c tests/control_center_test.c \
-  $(pkg-config --cflags --libs gio-unix-2.0) -o /tmp/cc-test
-/tmp/cc-test
-cc -std=c17 -Wall -Wextra -Werror native/control_center.c tests/control_center_process_test.c \
-  $(pkg-config --cflags --libs gio-unix-2.0) -o /tmp/cc-process
-python3 tests/control_center_process.py /tmp/cc-process
-cc -std=c17 -Wall -Wextra -Werror native/control_center.c tests/control_center_bus_test.c \
-  $(pkg-config --cflags --libs gio-unix-2.0) -o /tmp/cc-bus
-timeout 10 dbus-run-session -- /tmp/cc-bus
+sh tests/service_policy_native.sh
+# Optional isolated fake logind bus:
+sh tests/service_policy_native.sh --session
 ```
 
 The D-Bus test supplies a private fake logind service with a real pipe
@@ -112,8 +106,9 @@ blood build --release -o ./sangui
 ./sangui --preview-control-center 5 audio.png
 ./sangui --preview-control-osd osd.png
 python3 tests/control_center_integration.py ./sangui
+sh tests/build_blood_test_abi.sh /tmp/libsangui-blood-abi.a
 cc -std=c17 native/config.c native/settings_controls.c tests/control_center_config_test.c \
-  $(pkg-config --cflags --libs glib-2.0) -o /tmp/cc-config
+  /tmp/libsangui-blood-abi.a $(pkg-config --cflags --libs glib-2.0) -lm -pthread -ldl -o /tmp/cc-config
 /tmp/cc-config
 ```
 

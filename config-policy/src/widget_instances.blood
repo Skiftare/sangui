@@ -1,0 +1,277 @@
+namespace sangui_config
+
+pub const WIDGET_LIMIT:u64=32
+pub const WIDGET_ID_MAX:i32=1000000000
+pub struct WidgetInstance {id:i32,kind:str,zone:i32,width:i32,min_width:i32,gap:i32,align:i32,option:i32}
+pub struct WidgetPanel {items:Vec<WidgetInstance>,next:i32,undo:Vec<WidgetInstance>,has_undo:bool}
+pub struct LegacyWidget {kind:str,zone:i32,width:i32,option:i32}
+pub fn widget_panel()->WidgetPanel {WidgetPanel{items:[],next:1,undo:[],has_undo:false}}
+pub fn widget_legacy(kind:str,zone:i32,width:i32,option:i32)->LegacyWidget {LegacyWidget{kind:kind.clone(),zone:zone,width:width,option:option}}
+pub fn widget_copy(w:WidgetInstance)->WidgetInstance {WidgetInstance{id:w.id,kind:w.kind.clone(),zone:w.zone,width:w.width,min_width:w.min_width,gap:w.gap,align:w.align,option:w.option}}
+pub fn widget_copy_list(list:[WidgetInstance])->Vec<WidgetInstance> {
+    let out:Vec<WidgetInstance>=[]
+    for w in list {out.push(widget_copy(w))}
+    out
+}
+priv fn widget_valid_kind(kind:str)->bool {
+    for v in ["workspaces","start","tasks","wm-layout","language","clock","settings","tray","spacer","screenshot","runner","volume","audio","network","wifi","battery","brightness","notifications","clipboard","media","resources","cpu","memory","gpu","disk","agent-hub","control-center","calendar"] {if kind==v {return true}}
+    if !kind.starts_with("plugin:")||kind.len()<8||kind.len()>70 {return false}
+    for i in 7..kind.len() {let c=kind.byte(i);if !(c>=97&&c<=122||c>=65&&c<=90||c>=48&&c<=57||c==45||c==95||c==32) {return false}}
+    true
+}
+pub fn widget_option_count(kind:str)->i32 {
+    if kind=="clock" {return 6}
+    if kind=="language" {return 3}
+    if kind=="media"||kind=="resources" {return 4}
+    if kind=="cpu"||kind=="memory"||kind=="gpu"||kind=="disk"||kind=="network" {return 2}
+    1
+}
+priv fn widget_properties(kind:str,width:i32,min_width:i32,gap:i32,align:i32,option:i32)->bool {
+    (width==0||width>=32&&width<=640)&&min_width>=0&&min_width<=320&&(width==0||min_width<=width)&&gap>=0&&gap<=64&&align>=0&&align<=2&&option>=0&&option<widget_option_count(kind)
+}
+pub fn widget_valid(w:WidgetInstance)->bool {
+    w.id>0&&w.id<WIDGET_ID_MAX&&widget_valid_kind(w.kind)&&w.zone>=0&&w.zone<=2&&widget_properties(w.kind,w.width,w.min_width,w.gap,w.align,w.option)
+}
+pub fn widget_find(list:[WidgetInstance],id:i32)->i32 {
+    for i in 0..list.len() {if list[i].id==id {return i.to_i32()}}
+    -1
+}
+priv fn widget_record(mut p:WidgetPanel) {p.undo=widget_copy_list(p.items.view_of());p.has_undo=true}
+pub fn widget_undo(mut p:WidgetPanel)->bool {
+    if !p.has_undo {return false}
+    p.items=widget_copy_list(p.undo.view_of());p.undo=[];p.has_undo=false;true
+}
+priv fn widget_insert(mut p:WidgetPanel,w:WidgetInstance,before:i32) {
+    let result:Vec<WidgetInstance>=[]
+    let inserted=false
+    for item in p.items {
+        if item.id==before {result.push(widget_copy(w));inserted=true}
+        result.push(widget_copy(item))
+    }
+    if !inserted {result.push(widget_copy(w))}
+    p.items=result
+}
+priv fn widget_target(list:[WidgetInstance],zone:i32,before:i32)->bool {
+    if before==0 {return true}
+    let i=widget_find(list,before)
+    i>=0&&list[i.to_u64()].zone==zone
+}
+pub fn widget_add(mut p:WidgetPanel,kind:str,zone:i32,before:i32)->i32 {
+    if p.items.len()>=WIDGET_LIMIT||p.next>=WIDGET_ID_MAX||!widget_valid_kind(kind)||zone<0||zone>2||!widget_target(p.items.view_of(),zone,before) {return 0}
+    let id=p.next
+    widget_record(mut p)
+    widget_insert(mut p,WidgetInstance{id:id,kind:kind.clone(),zone:zone,width:0,min_width:0,gap:0,align:0,option:if kind=="language" {1} else {0}},before)
+    p.next=id+1;id
+}
+pub fn widget_edit(mut p:WidgetPanel,id:i32,width:i32,min_width:i32,gap:i32,align:i32,option:i32)->bool {
+    let i=widget_find(p.items.view_of(),id)
+    if i<0 {return false}
+    let n=i.to_u64()
+    let w=widget_copy(p.items[n])
+    if !widget_properties(w.kind,width,min_width,gap,align,option) {return false}
+    if w.width==width&&w.min_width==min_width&&w.gap==gap&&w.align==align&&w.option==option {return true}
+    widget_record(mut p)
+    p.items[n].width=width;p.items[n].min_width=min_width;p.items[n].gap=gap;p.items[n].align=align;p.items[n].option=option;true
+}
+pub fn widget_remove(mut p:WidgetPanel,id:i32)->bool {
+    let i=widget_find(p.items.view_of(),id)
+    if i<0 {return false}
+    widget_record(mut p)
+    try {let _=p.items.remove(i.to_u64())?;true} catch {std.NotFound {}=>false}
+}
+pub fn widget_move(mut p:WidgetPanel,id:i32,zone:i32,before:i32)->bool {
+    let i=widget_find(p.items.view_of(),id)
+    if i<0||zone<0||zone>2||before==id||!widget_target(p.items.view_of(),zone,before) {return false}
+    let w=widget_copy(p.items[i.to_u64()]);w.zone=zone
+    widget_record(mut p)
+    try {let _=p.items.remove(i.to_u64())?} catch {std.NotFound {}=>return false}
+    widget_insert(mut p,w,before);true
+}
+pub fn widget_migrate(list:[LegacyWidget])->WidgetPanel {widget_migrate_gap(list,0)}
+priv fn widget_migrate_gap(list:[LegacyWidget],gap:i32)->WidgetPanel {
+    let p=widget_panel()
+    for old in list {
+        if p.items.len()>=WIDGET_LIMIT {break}
+        let w=WidgetInstance{id:p.next,kind:old.kind.clone(),zone:old.zone,width:old.width,min_width:0,gap:std.num.max(0,std.num.min(gap,64)),align:0,option:old.option}
+        if widget_valid(w) {p.items.push(w);p.next=p.next+1}
+    }
+    p
+}
+priv fn widget_rows(list:[WidgetInstance],prefix:str)->str {
+    let out=""
+    for w in list {out.push("${prefix}\t${w.id}\t${w.kind}\t${w.zone}\t${w.width}\t${w.min_width}\t${w.gap}\t${w.align}\t${w.option}\n")}
+    out
+}
+pub fn widget_encode(p:WidgetPanel)->str {
+    "SANGUI-WIDGETS\t1\t${p.next}\t${if p.has_undo {1i32} else {0i32}}\n${widget_rows(p.items.view_of(),"I")}${widget_rows(p.undo.view_of(),"U")}"
+}
+priv fn widget_number(s:str)->i32 {
+    if s.len()==0||s.len()>10 {return -1}
+    let n=0i32
+    for i in 0..s.len() {
+        let c=s.byte(i)
+        if c<48||c>57||n>WIDGET_ID_MAX/10 {return -1}
+        n=n*10+(c-48).to_i32()
+        if n>WIDGET_ID_MAX {return -1}
+    }
+    n
+}
+priv fn widget_live_kind(k:str)->bool {
+    if k.starts_with("plugin:") {return widget_valid_kind(k)}
+    for v in ["workspaces","start","tasks","wm-layout","language","clock","settings","tray","spacer","runner","agent-hub","clipboard","cpu","memory","gpu","disk","network","media","controls","control-center","notifications"] {if k==v {return true}}
+    false
+}
+priv fn widget_live_valid(w:WidgetInstance)->bool {
+    w.id>0&&w.id<WIDGET_ID_MAX&&widget_live_kind(w.kind)&&w.zone>=0&&w.zone<=2&&widget_properties(w.kind,w.width,w.min_width,w.gap,w.align,w.option)
+}
+pub fn widget_decode(data:str)->Option<WidgetPanel> {widget_decode_mode(data,false)}
+priv fn widget_decode_live(data:str)->Option<WidgetPanel> {widget_decode_mode(data,true)}
+priv fn widget_decode_mode(data:str,live:bool)->Option<WidgetPanel> {
+    if data.len()>16384 {return .None}
+    let lines=std.text.split(data,"\n")
+    if lines.len()==0 {return .None}
+    let head=std.text.split(lines[0],"\t")
+    if head.len()!=4||head[0]!="SANGUI-WIDGETS"||head[1]!="1" {return .None}
+    let next=widget_number(head[2]);let undo=widget_number(head[3])
+    if next<1||undo<0||undo>1 {return .None}
+    let p=widget_panel();p.next=next;p.has_undo=undo==1
+    for i in 1..lines.len() {
+        if lines[i]==""&&i==lines.len()-1 {break}
+        let f=std.text.split(lines[i],"\t")
+        if f.len()!=9 {return .None}
+        let w=WidgetInstance{id:widget_number(f[1]),kind:f[2].clone(),zone:widget_number(f[3]),width:widget_number(f[4]),min_width:widget_number(f[5]),gap:widget_number(f[6]),align:widget_number(f[7]),option:widget_number(f[8])}
+        if !(if live {widget_live_valid(w)} else {widget_valid(w)})||w.id>=next {return .None}
+        if f[0]=="I" {
+            if p.items.len()>=WIDGET_LIMIT||widget_find(p.items.view_of(),w.id)>=0 {return .None}
+            p.items.push(w)
+        } else if f[0]=="U"&&p.has_undo {
+            if p.undo.len()>=WIDGET_LIMIT||widget_find(p.undo.view_of(),w.id)>=0 {return .None}
+            p.undo.push(w)
+        } else {return .None}
+    }
+    .Some(p)
+}
+
+// Bit positions describe shared services, never number of subscriptions.
+pub fn widget_demand(list:[WidgetInstance])->u32 {
+    let bits=0u32
+    for w in list {
+        let k=w.kind
+        if k=="clock"||k=="calendar" {bits=bits|1}
+        if k=="workspaces"||k=="tasks"||k=="wm-layout"||k=="language" {bits=bits|2}
+        if k=="tray" {bits=bits|4}
+        if k=="media" {bits=bits|8}
+        if k=="resources"||k=="cpu"||k=="memory"||k=="disk" {bits=bits|16}
+        if k=="audio"||k=="volume"||k=="wifi"||k=="network"||k=="battery"||k=="brightness"||k=="control-center" {bits=bits|32}
+        if k=="notifications" {bits=bits|64}
+        if k=="clipboard" {bits=bits|128}
+        if k=="agent-hub" {bits=bits|256}
+    }
+    bits
+}
+
+// The native GKeyFile boundary carries bounded scalar records and UTF-8 bytes.
+// Seven integers and an 80-byte kind field per row; current/undo metadata is
+// transferred only after a validated complete decode.
+priv fn widget_native_record(w:WidgetInstance,slot:u64,mut fields:[i32],mut kinds:[u8]) {
+    let at=slot*7
+    fields[at]=w.id;fields[at+1]=w.zone;fields[at+2]=w.width;fields[at+3]=w.min_width;fields[at+4]=w.gap;fields[at+5]=w.align;fields[at+6]=w.option
+    for i in 0..80 {kinds[slot*80+i]=if i<w.kind.len() {w.kind.byte(i)} else {0}}
+}
+priv fn widget_native_unpack(slot:u64,fields:[i32],kinds:[u8])->WidgetInstance {
+    let at=slot*7;let start=slot*80;let n=0u64
+    while n<80&&kinds[start+n]!=0 {n=n+1}
+    WidgetInstance{id:fields[at],zone:fields[at+1],width:fields[at+2],min_width:fields[at+3],gap:fields[at+4],align:fields[at+5],option:fields[at+6],kind:std.text.from_utf8_lossy(kinds[start..start+n])}
+}
+@c_fn("sangui_shm_cfg_widget_decode")
+priv fn widget_native_decode(data:[u8],mut meta:[i32],mut fields:[i32],mut kinds:[u8])->i32 {
+    if data.len()>16384||meta.len()<3||fields.len()<448||kinds.len()<5120 {return 0}
+    let decoded=widget_decode_live(std.text.from_utf8_lossy(data))
+    if decoded is .Some(p) {
+        meta[0]=p.items.len().to_i32();meta[1]=if p.has_undo {p.undo.len().to_i32()} else {-1};meta[2]=p.next
+        for i in 0..p.items.len() {widget_native_record(p.items[i],i,mut fields,mut kinds)}
+        for i in 0..p.undo.len() {widget_native_record(p.undo[i],32+i,mut fields,mut kinds)}
+        return 1
+    }
+    0
+}
+@c_fn("sangui_shm_cfg_widget_encode")
+priv fn widget_native_encode(meta:[i32],fields:[i32],kinds:[u8],mut out:[u8])->i32 {
+    if meta.len()<3||fields.len()<448||kinds.len()<5120||meta[0]<0||meta[0]>32||meta[1]< -1||meta[1]>32 {return -1}
+    let p=widget_panel();p.next=meta[2];p.has_undo=meta[1]>=0
+    for i in 0..meta[0].to_u64() {p.items.push(widget_native_unpack(i,fields,kinds))}
+    if p.has_undo {for i in 0..meta[1].to_u64() {p.undo.push(widget_native_unpack(32+i,fields,kinds))}}
+    let text=widget_encode(p);let bytes=std.bytes.of_str(text)
+    if bytes.len()>=out.len() {return -1}
+    let _copied=std.slice.copy_bytes(mut out,bytes)
+    out[bytes.len()]=0
+    bytes.len().to_i32()
+}
+@c_fn("sangui_shm_cfg_widget_valid")
+priv fn widget_native_valid(fields:[i32],kind:[u8])->i32 {
+    if fields.len()!=7||kind.len()>=80 {return 0}
+    let w=WidgetInstance{id:fields[0],zone:fields[1],width:fields[2],min_width:fields[3],gap:fields[4],align:fields[5],option:fields[6],kind:std.text.from_utf8_lossy(kind)}
+    if widget_live_valid(w) {1} else {0}
+}
+
+// The runtime constructor commits these transitions, not a second C model.
+// A positive result changes state; zero is an unchanged edit; -1 is rejected.
+priv fn widget_live_change(mut p:WidgetPanel,op:i32,a:i32,b:i32,c:i32,kind:str,option:i32)->i32 {
+    if op==0 {
+        if p.items.len()>=WIDGET_LIMIT||p.next>=WIDGET_ID_MAX||!widget_target(p.items.view_of(),a,b) {return -1}
+        if kind=="tasks"||kind=="tray" {for item in p.items {if item.kind==kind {return -1}}}
+        let w=WidgetInstance{id:p.next,kind:kind.clone(),zone:a,width:0,min_width:0,gap:c,align:0,option:option}
+        if !widget_live_valid(w) {return -1}
+        widget_record(mut p);widget_insert(mut p,w,b);p.next=p.next+1;return 1
+    }
+    if op==1 {return if widget_move(mut p,a,b,c) {1} else {-1}}
+    if op==2 {return if widget_remove(mut p,a) {1} else {-1}}
+    if op==6 {return if widget_undo(mut p) {1} else {-1}}
+    if op>=7&&op<=10 {
+        if op==7&&(b<0||b>2)||op==8&&(a<0||a>2)||op==9&&(b<0||b>12)||op==10&&(a<0||a>2||b<0||b>2||a==b) {return -1}
+        widget_record(mut p)
+        for i in 0..p.items.len() {
+            let k=p.items[i].kind
+            if op==7&&k=="language"&&p.items[i].option==a {p.items[i].option=b}
+            if op==8&&(k=="start"||k=="runner"||k=="tasks") {p.items[i].zone=a}
+            if op==9&&p.items[i].gap==a {p.items[i].gap=b}
+            if op==10&&(p.items[i].zone==a||p.items[i].zone==b) {p.items[i].zone=if p.items[i].zone==a {b} else {a}}
+        }
+        return 1
+    }
+    let index=widget_find(p.items.view_of(),a)
+    if index<0 {return -1}
+    let at=index.to_u64()
+    let w=widget_copy(p.items[at])
+    if op==3 {
+        let old=match b {0=>w.width,1=>w.min_width,2=>w.gap,3=>w.align,4=>w.option,_=>return -1}
+        if old==c {return 0}
+        match b {0=>{w.width=c},1=>{w.min_width=c},2=>{w.gap=c},3=>{w.align=c},_=>{w.option=c}}
+        if !widget_live_valid(w) {return -1}
+    } else if op==4 {
+        if b<0||b>2 {return -1}
+        if w.zone==b {return 0}
+        w.zone=b
+    } else if op==5 {
+        let to=index.to_i64()+b.to_i64()
+        if to<0||to>=p.items.len().to_i64() {return 0}
+        widget_record(mut p)
+        let target=to.to_u64();p.items[at]=widget_copy(p.items[target]);p.items[target]=w;return 1
+    } else {return -1}
+    widget_record(mut p);p.items[at]=w;1
+}
+
+@c_fn("sangui_shm_cfg_widget_apply")
+priv fn widget_native_apply(op:i32,a:i32,b:i32,c:i32,kind:[u8],option:i32,mut meta:[i32],mut fields:[i32],mut kinds:[u8])->i32 {
+    if meta.len()<3||fields.len()<448||kinds.len()<5120||meta[0]<0||meta[0]>32||meta[1]< -1||meta[1]>32||kind.len()>=80||meta[2]<1||meta[2]>WIDGET_ID_MAX {return -1}
+    let p=widget_panel();p.next=meta[2];p.has_undo=meta[1]>=0
+    for i in 0..meta[0].to_u64() {p.items.push(widget_native_unpack(i,fields,kinds))}
+    if p.has_undo {for i in 0..meta[1].to_u64() {p.undo.push(widget_native_unpack(32+i,fields,kinds))}}
+    let result=widget_live_change(mut p,op,a,b,c,std.text.from_utf8_lossy(kind),option)
+    if result>0 {
+        meta[0]=p.items.len().to_i32();meta[1]=if p.has_undo {p.undo.len().to_i32()} else {-1};meta[2]=p.next
+        for i in 0..p.items.len() {widget_native_record(p.items[i],i,mut fields,mut kinds)}
+        for i in 0..p.undo.len() {widget_native_record(p.undo[i],32+i,mut fields,mut kinds)}
+    }
+    result
+}

@@ -6,7 +6,7 @@ All 52 semantic roles have individually editable overrides. Built-in `rail` (def
 
 `src/semantic_icons.blood` defines the validated configuration model using stable registered role/asset strings; the existing C Settings host persists the same wire format and validates IDs against the generated native registry. `semantic_icon_roles` enumerates rows; `semantic_icon_choices(role)` enumerates the built-ins for the row. `semantic_icon_set_override` accepts only same-role registered IDs or `local:<same role>` after a successful import. `semantic_icon_override` returns the explicit selection or `""` (Inherited). `semantic_icon_set_pack` preserves explicit overrides. `semantic_icon_reset` removes one role and `semantic_icon_reset_all` only clears overrides. Persist `semantic_icon_encode` output as a bounded standalone value/file; `semantic_icon_decode` ignores unknown or mismatched rows and uses rail for unknown presets. The original JSON manifest and example describe the data, while the Blood model wire format is versioned tab-separated text. No raw image paths belong in this model.
 
-Native `semantic_icons_new` owns opaque per-session state. One `semantic_icons_free` releases cache and local masks. Link `native/semantic_icons.c` with the existing Cairo dependency. During config load, call `semantic_icons_load_local` only for configured local roles using a host-opened owner-only directory, and provide `semantic_icons_has_local` to `semantic_icon_resolve_available`. Thus missing/corrupt local slots inherit the **current preset**, do not erase explicit intent, and never disable controls. `semantic_icon_resolve` is appropriate when availability is not relevant, such as displaying the explicit selection.
+Native `semantic_icons_new` owns opaque per-session state. One `semantic_icons_free` releases cache and local masks. Link `native/semantic_icons.c` with the existing Cairo dependency and the production Blood icon policy. During config load, call `semantic_icons_load_local` only for configured local roles using a host-opened owner-only directory, and provide `semantic_icons_has_local` to `semantic_icon_resolve_available`. Thus missing/corrupt local slots inherit the **current preset**, do not erase explicit intent, and never disable controls. `semantic_icon_resolve` is appropriate when availability is not relevant, such as displaying the explicit selection.
 
 For drawing, determine the resolved asset and physical sizes needed when assembling the UI, after config/resize/scale changes or before showing a new view. Call `semantic_icons_prepare(ctx, role, asset, logical_size, scale)` outside animated/draw hot paths. Then use `semantic_icons_draw(ctx, cr, role, asset, x, y, logical_size, scale, color)` with the existing semantic theme color (0xRRGGBB). Cairo must already have the host's normal logical-coordinate scale applied. Color changes do not require new masks. Draw never decodes nor opens files, and returns false on a cache miss so the existing native glyph stays available. Defensive native invalid-ID resolution attempts the one registered rail default, then returns false if unavailable. Clear the cache on a config/scale change if appropriate. It holds at most 96 physical alpha masks, each at most 96×96; normalized imported masks are separately bounded to 52×96×96 and do not count as external image cache entries.
 
@@ -20,9 +20,7 @@ The checked-in static SVGs are author-owned; no runtime SVG parser or new runtim
 
 ```
 python3 tests/generate_semantic_icons.py
-cc -std=c17 -Wall -Wextra -Werror -I native $(pkg-config --cflags cairo) \
-   native/semantic_icons.c tests/semantic_icons_test.c $(pkg-config --libs cairo) -o /tmp/icon-test
-/tmp/icon-test
+sh tests/service_policy_native.sh
 blood test
 ```
 

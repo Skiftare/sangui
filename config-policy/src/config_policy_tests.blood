@@ -1,0 +1,87 @@
+namespace sangui_config
+
+test "native config names retain exact ASCII allowlists" {
+    assert config_name_allowed("Sangui Dark",0)&&!config_name_allowed("../evil",0)
+    assert config_name_allowed("hello_22",1)&&!config_name_allowed("2hello",1)
+    assert config_name_allowed("google",2)&&!config_name_allowed("chatgpt",2)&&!config_name_allowed("a.b",2)
+    assert config_name_allowed("DP-1",3)&&!config_name_allowed("all",3)&&!config_name_allowed("-DP-1",3)
+    assert config_name_allowed("home",4)&&config_name_allowed("custom-",4)&&!config_name_allowed("foo",4)
+    assert config_name_allowed("folder-download",5)&&!config_name_allowed("folder/download",5)
+    assert config_name_allowed("foo.desktop",6)&&!config_name_allowed("foo.desktop;",6)&&!config_name_allowed("p/foo.desktop",6)
+    assert config_name_allowed("Работа",7)&&!config_name_allowed("[Work]",7)
+}
+test "config exact hex palette and contrast policy survive invalid values" {
+    assert config_hex_color("#aBc123",0)==0xabc123
+    assert config_hex_color("#12345g",7)==7&&config_hex_color("123456",7)==7
+    assert config_mix_color(0x242735,0xf5f2f7,9)==0x363946
+    assert config_default_on_accent(0xffffff)==0x171820&&config_default_on_accent(0)==0xffffff
+    assert config_builtin_color(0,3)==0xf48fa4&&config_builtin_color(1,3)==0x90d9c0&&config_builtin_color(2,3)==0xa64157
+}
+test "config motion default style keys and durations retain native control semantics" {
+    assert config_motion_options(0)==3&&config_motion_options(3)==3&&config_motion_options(8)==2&&config_motion_options(-1)==0
+    assert config_motion_style(0,1)==4&&config_motion_style(0,2)==1&&config_motion_style(2,1)==2&&config_motion_style(4,1)==3
+    assert config_motion_style(1,1)==1&&config_motion_default(1)==0&&config_motion_default(3)==0
+    assert config_motion_duration(0)==110&&config_motion_duration(7)==160&&config_motion_duration(-1)==120
+    assert config_motion_read_duration(0,59)==110&&config_motion_read_duration(0,60)==60&&config_motion_read_duration(0,301)==110
+}
+test "image header policy bounds PNG, JPEG, and selected WebP without decoder side effects" {
+    let png:[u8;33]=[137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,40,0,0,0,20,8,2,0,0,0,0,0,0,0]
+    assert config_image_allowed(png,0)&&config_image_allowed(png,1)
+    png[16]=1;assert !config_image_allowed(png,0)&&!config_image_allowed(png,1)
+    png[16]=0;png[12]=0;assert !config_image_allowed(png,1)
+    let jpg:[u8;12]=[255,216,255,192,0,8,8,0,32,0,16,0]
+    assert config_image_allowed(jpg,0)&&config_image_allowed(jpg,1)
+    jpg[5]=20;assert !config_image_allowed(jpg,0)
+    let webp:[u8;30]=[82,73,70,70,0,0,0,0,87,69,66,80,86,80,56,88,0,0,0,0,0,0,0,0,15,0,0,31,0,0]
+    assert config_image_allowed(webp,1)&&!config_image_allowed(webp,0)
+    webp[26]=1;assert !config_image_allowed(webp,1)
+}
+test "runtime widget schema refuses unsupported kinds and stale option indexes" {
+    assert widget_decode_live("SANGUI-WIDGETS\t1\t2\t0\nI\t1\tcontrols\t0\t32\t12\t3\t0\t0\n") is .Some(_)
+    assert widget_decode_live("SANGUI-WIDGETS\t1\t2\t0\nI\t1\twifi\t0\t32\t12\t3\t0\t0\n") is .None
+    assert widget_decode_live("SANGUI-WIDGETS\t1\t2\t0\nI\t1\tplugin:example\t0\t32\t12\t3\t0\t1\n") is .None
+    assert widget_decode_live("SANGUI-WIDGETS\t1\t2\t0\nI\t1\tclock\t0\t32\t33\t3\t0\t0\n") is .None
+    let data="SANGUI-WIDGETS\t1\t3\t1\nI\t2\tclock\t0\t32\t12\t3\t0\t5\nU\t2\tclock\t1\t32\t12\t3\t0\t0\n"
+    let parsed=widget_decode_live(data)
+    assert parsed is .Some(_)
+    if parsed is .Some(p) {assert widget_encode(p)==data}
+}
+test "runtime widget ABI has atomic decode and exact serialized output" {
+    let text="SANGUI-WIDGETS\t1\t2\t1\nI\t1\tclock\t2\t32\t12\t3\t0\t5\nU\t1\tclock\t0\t32\t12\t3\t0\t1\n"
+    let raw=std.bytes.of_str(text)
+    let meta:[i32;3]=[-99;3];let fields:[i32;448]=[-99;448];let kinds:[u8;5120]=[0;5120]
+    assert widget_native_decode(raw,mut meta,mut fields,mut kinds)==1
+    assert meta[0]==1&&meta[1]==1&&meta[2]==2&&fields[1]==2&&fields[225]==0&&fields[230]==1
+    assert widget_native_valid(fields[0..7],kinds[0..5])==1
+    let out:[u8;16385]=[0;16385]
+    assert widget_native_encode(meta,fields,kinds,mut out)==text.len().to_i32()
+    assert std.text.from_utf8_lossy(out[0..text.len()])==text
+    let bad=std.bytes.of_str("SANGUI-WIDGETS\t1\t2\t0\nI\t1\tclock\t2\t32\t12\t3\t0\t6\n")
+    assert widget_native_decode(bad,mut meta,mut fields,mut kinds)==0
+    assert meta[0]==1&&meta[1]==1&&meta[2]==2&&fields[1]==2
+}
+test "native widget mutation owns live edits and single-instance restrictions" {
+    let p=widget_panel()
+    assert widget_live_change(mut p,0,2,0,4,"clock",5)==1
+    assert p.items[0].kind=="clock"&&p.items[0].zone==2&&p.items[0].gap==4&&p.items[0].option==5&&p.next==2
+    assert widget_live_change(mut p,0,0,0,2,"tray",0)==1
+    let before=widget_encode(p)
+    assert widget_live_change(mut p,0,2,0,2,"tray",0)== -1&&widget_encode(p)==before
+    assert widget_live_change(mut p,1,1,2,2,"",0)== -1&&widget_encode(p)==before
+    assert widget_live_change(mut p,3,1,4,6,"",0)== -1&&widget_encode(p)==before
+    assert widget_live_change(mut p,3,1,4,5,"",0)==0&&widget_encode(p)==before
+    assert widget_live_change(mut p,3,1,4,1,"",0)==1&&p.items[0].option==1
+    assert widget_live_change(mut p,6,0,0,0,"",0)==1&&p.items[0].option==5&&!p.has_undo
+    assert widget_live_change(mut p,1,1,0,2,"",0)==1&&p.items[0].zone==0
+    assert widget_live_change(mut p,5,1,1,0,"",0)==1&&p.items[1].id==1
+}
+test "widget config bulk changes retain order and create one undo snapshot" {
+    let p=widget_panel()
+    assert widget_live_change(mut p,0,2,0,2,"language",1)==1
+    assert widget_live_change(mut p,0,1,0,2,"start",0)==1
+    assert widget_live_change(mut p,7,1,2,0,"",0)==1&&p.items[0].option==2
+    assert widget_live_change(mut p,8,2,0,0,"",0)==1&&p.items[1].zone==2
+    assert widget_live_change(mut p,9,2,8,0,"",0)==1&&p.items[0].gap==8&&p.items[1].gap==8
+    assert widget_live_change(mut p,10,2,0,0,"",0)==1&&p.items[0].zone==0&&p.items[1].zone==0
+    assert widget_live_change(mut p,6,0,0,0,"",0)==1&&p.items[0].zone==2&&p.items[1].zone==2&&p.items[0].gap==8
+}

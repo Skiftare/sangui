@@ -1,0 +1,53 @@
+namespace pulselock
+test "lock preview accepts only bounded dimensions and numeric inputs" {
+    assert lock_parse_int(std.bytes.of_str("1920"))==1920
+    assert lock_parse_int(std.bytes.of_str("000001"))==1
+    assert lock_parse_int(std.bytes.of_str("-1"))==-1
+    assert lock_parse_int(std.bytes.of_str("1.2"))==-1
+    assert lock_parse_int(std.bytes.of_str("1234567"))==-1
+    assert lock_preview_valid(1920,1080,2)==1
+    assert lock_preview_valid(119,480,1)==0
+    assert lock_preview_valid(720,960,4)==0
+    assert lock_preview_valid(8192,8192,3)==0
+}
+test "lock field geometry preserves clipped password indicators" {
+    assert lock_dot_count(-1)==0
+    assert lock_dot_count(35)==24
+    assert lock_dot_x(40,2)==80
+    assert lock_center_y(10,33)==26.5
+    assert lock_clip_width(80)==0
+    assert lock_clip_width(320)==230
+    assert lock_arrow_x(40,320)==335
+    assert lock_blur_size(640,5)==239
+    assert lock_blur_size(1,5)==1
+}
+test "wallpaper box filter preserves edges and padding and averages RGB channels twice" {
+    let a:[u32;12]=[0xff000000,0xff000000,0xff000000,0xdeadbeef,0xff000000,0xfff09048,0xff000000,0xdeadbeef,0xff000000,0xff000000,0xff000000,0xdeadbeef]
+    let t:[u32;12]=[0;12]
+    assert lock_blur_rgb24(mut a,mut t,3,3,4)==1
+    assert a[0]==0xff000000 && a[3]==0xdeadbeef && a[7]==0xdeadbeef && a[11]==0xdeadbeef
+    assert a[5]==0xff020100
+    assert lock_blur_rgb24(mut a,mut t,3,3,2)==0
+    assert a[5]==0xff020100
+}
+test "lock profile accepts bounded PNG and JPEG header dimensions only" {
+    let png:[u8;24]=[137u8,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,64,0,0,0,32]
+    let dims:[u32;2]=[0;2]
+    assert lock_avatar_format(png,mut dims)==1 && dims[0]==64 && dims[1]==32
+    png[18]=16u8
+    assert lock_avatar_format(png,mut dims)==0
+    let jpg:[u8;12]=[255u8,216,255,192,0,8,8,0,12,0,20,3]
+    assert lock_avatar_format(jpg,mut dims)==2 && dims[0]==20 && dims[1]==12
+    assert lock_avatar_format(jpg[0..11],mut dims)==0
+    jpg[3]=218u8
+    assert lock_avatar_format(jpg,mut dims)==0
+}
+test "lock profile premultiply converts decoded RGB and RGBA without touching padding" {
+    let rgba:[u8;8]=[255u8,101,70,128,255,255,255,0]
+    let out:[u32;3]=[0xdeadbeef;3]
+    assert lock_avatar_pixels(rgba,mut out,2,1,4,8,3)==1
+    assert out[0]==0x80803323 && out[1]==0 && out[2]==0xdeadbeef
+    assert lock_avatar_pixels(rgba[0..7],mut out,2,1,4,8,3)==0
+    let rgb:[u8;3]=[24u8,16,8]
+    assert lock_avatar_pixels(rgb,mut out,1,1,3,3,3)==1 && out[0]==0xff181008
+}

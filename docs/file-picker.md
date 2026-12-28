@@ -22,4 +22,14 @@ The native overlay enumerates only the explicitly opened directory (maximum 4096
 
 Implemented consumers: profile avatar, static wallpaper, video file and poster, menu background, screenshot preference directory, Places directory and optional icon, Start and Quick Run shortcut icons, and Agent Hub project directory. Shortcut icon selection only edits the local field; Save field remains explicit. Agent Hub only updates the editable profile field after selection; Save profile remains explicit. Choose the provider in Settings → Tools & Services → Services. Save As and semantic icon import consumers use this same contract in future checkpoints. `FILE_CHOOSE_PNG` is intentionally distinct from the general app/Places icon filter, and the semantic slot importer still enforces stricter size/dimension/symlink rules.
 
-Link `native/file_chooser.c`, `native/file_picker.c` and existing `native/ui.c` with the already-required Cairo/GIO libraries. No new toolkit/dependency.
+The runtime extension table, URI/token grammar, keyboard dispatch, row reveal, scroll and hit geometry are implemented in `src/chooser_policy.blood`. The C adapter owns filesystem checks, GIO/portal lifetimes, UTF-8 validation and Cairo primitives. Standalone native fixtures link the real Blood policy:
+
+```sh
+sh tests/build_blood_test_abi.sh /tmp/sangui-chooser-policy.a "$PWD/src/chooser_policy.blood"
+cc -std=c17 -O2 -Inative tests/file_picker_native_test.c \
+  native/file_chooser.c native/file_picker.c native/ui.c /tmp/sangui-chooser-policy.a \
+  $(pkg-config --cflags --libs gio-unix-2.0 gdk-pixbuf-2.0 cairo) -lm -pthread -ldl -o /tmp/file-picker-test
+/tmp/file-picker-test
+```
+
+No new toolkit/dependency.

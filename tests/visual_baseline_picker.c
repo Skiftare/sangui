@@ -1,5 +1,6 @@
 /* Native chooser PNG fixture. Compile with file_chooser.c, file_picker.c, ui.c,
- * Cairo and GIO from the tree being compared. No session bus or private files. */
+ * Cairo and GIO from the tree being compared, plus chooser_policy.blood ABI
+ * built with tests/build_blood_test_abi.sh. No session bus or private files. */
 #include "file_chooser.h"
 #include <cairo/cairo.h>
 #include <stdio.h>

@@ -1,0 +1,75 @@
+namespace sangui
+
+@c_fn("sangui_shm_service_tray_score")
+priv fn service_tray_score(w:i32,h:i32,n:u64)->i32 {
+    if w<1||h<1||w>256||h>256||n!=w.to_u64()*h.to_u64()*4 {return -1}
+    (if w>24 {w-24} else {24-w})+(if h>24 {h-24} else {24-h})
+}
+@c_fn("sangui_shm_service_tray_pixels")
+priv fn service_tray_pixels(src:[u8],w:i32,h:i32,stride:u64,mut out:[u32])->i32 {
+    if service_tray_score(w,h,src.len())<0||stride<w.to_u64()||stride>out.len()/h.to_u64() {return 0}
+    for y in 0..h.to_u64() {
+        for x in 0..w.to_u64() {
+            let i=(y*w.to_u64()+x)*4;let a=src[i].to_u32()
+            out[y*stride+x]=(a<<24)|(((src[i+1].to_u32()*a+127)/255)<<16)|(((src[i+2].to_u32()*a+127)/255)<<8)|((src[i+3].to_u32()*a+127)/255)
+        }
+    }
+    1
+}
+@c_fn("sangui_shm_service_tray_hidden")
+priv fn service_tray_hidden(forced:i32,hidden:i32,passive:i32)->i32 {if forced!=0 {0} else if hidden!=0||passive!=0 {1} else {0}}
+// Stable ties preserve registration order. Native config supplies the ranks.
+@c_fn("sangui_shm_service_tray_order")
+priv fn service_tray_order(hidden:[i32],ranks:[i32],group:i32,mut out:[i32])->i32 {
+    if hidden.len()>32||ranks.len()!=hidden.len()||out.len()<hidden.len() {return -1}
+    let count=0u64
+    for i in 0..hidden.len() {
+        if hidden[i]!=group {continue}
+        let j=count
+        while j>0&&ranks[out[j-1].to_u64()]>ranks[i] {out[j]=out[j-1];j-=1}
+        out[j]=i.to_i32();count+=1
+    }
+    count.to_i32()
+}
+@c_fn("sangui_shm_service_tray_move")
+priv fn service_tray_move(ids:[i32],eligible:[i32],source:i32,to:i32,mut out:[i32])->i32 {
+    if ids.len()>32||eligible.len()!=ids.len()||out.len()<32||source<0||source>=32 {return -1}
+    let limit=ids.len().to_i32()
+    let target=if to<0||to>limit {limit} else {to}
+    let count=0u64
+    for i in 0..ids.len()+1 {
+        if i.to_i32()==target&&count<32 {out[count]=source;count+=1}
+        if i<ids.len()&&ids[i]!=source&&eligible[i]!=0&&count<32 {out[count]=ids[i];count+=1}
+    }
+    count.to_i32()
+}
+priv fn service_ascii_lower(b:u8)->u8 {if b>=65&&b<=90 {b+32} else {b}}
+priv fn service_ascii_equal(a:[u8],b:[u8])->bool {
+    if a.len()!=b.len() {return false}
+    for i in 0..a.len() {if service_ascii_lower(a[i])!=service_ascii_lower(b[i]) {return false}}
+    true
+}
+@c_fn("sangui_shm_service_tray_generic")
+priv fn service_tray_generic(s:[u8])->i32 {
+    if s.len()==0||s[0]==95||s[0]==58 {return 1}
+    for label in ["status","application","electron"] {if service_ascii_equal(s,std.bytes.of_str(label)) {return 1}}
+    for prefix in ["chrome_status_icon_","status_icon_","org.freedesktop.StatusNotifierItem-","org.kde.StatusNotifierItem-"] {if service_prefix(s,std.bytes.of_str(prefix)) {return 1}}
+    0
+}
+// 2 = object path supplied by sender; 1 = advertised service, with optional
+// @ delimiter and path. GLib still validates the actual bus name/path grammar.
+@c_fn("sangui_shm_service_tray_registration")
+priv fn service_tray_registration(s:[u8],mut out:[i32])->i32 {
+    if s.len()==0||s.len()>2147483647||out.len()<2 {return 0}
+    if s[0]==47 {return 2}
+    let slash=0u64
+    while slash<s.len()&&s[slash]!=47 {slash+=1}
+    let n=if slash>0&&s[slash-1]==64 {slash-1} else {slash}
+    out[0]=n.to_i32();out[1]=if slash<s.len() {slash.to_i32()} else {-1};1
+}
+@c_fn("sangui_shm_service_tray_retry")
+priv fn service_tray_retry(retry:i32)->i32 {if retry==0 {100} else if retry==1 {300} else if retry==2 {900} else {-1}}
+@c_fn("sangui_shm_service_tray_button")
+priv fn service_tray_button(button:i32,is_menu:i32)->i32 {
+    if button==273 {1|4} else if button==274 {2} else if button==272&&is_menu!=0 {4} else {0}
+}

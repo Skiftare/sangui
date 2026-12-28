@@ -1,0 +1,184 @@
+namespace sangui
+
+test "hyprland event classes preserve exact refresh routing" {
+    assert service_hypr_flags(std.bytes.of_str("custom>>sangui-layout"))==8
+    assert service_hypr_flags(std.bytes.of_str("custom>>sangui-layout-invalid"))==0
+    assert service_hypr_flags(std.bytes.of_str("workspacev2>>4,4"))==3
+    assert service_hypr_flags(std.bytes.of_str("monitorremoved>>DP-2"))==3
+    assert service_hypr_flags(std.bytes.of_str("activelayout>>keyboard,English (US)"))==4
+    assert service_hypr_flags(std.bytes.of_str("configreloaded>>"))==7
+    assert service_hypr_flags(std.bytes.of_str("windowtitlev2>>abab,title"))==1
+    assert service_hypr_flags(std.bytes.of_str("windowtitlev2"))==0
+    assert service_hypr_flags(std.bytes.of_str("someworkspace>>2"))==0
+}
+test "window addresses admit only bounded hexadecimal values" {
+    assert service_address_valid(std.bytes.of_str("0xAB31"))==1
+    assert service_address_valid(std.bytes.of_str("0x0"))==1
+    assert service_address_valid(std.bytes.of_str("0X1"))==0
+    assert service_address_valid(std.bytes.of_str("0x1;foo"))==0
+    assert service_address_valid(std.bytes.of_str("0x"))==0
+    assert service_address_valid(std.bytes.of_str("0x0123456789012345678901234567890123"))==0
+    assert service_address_equal(std.bytes.of_str("000aB"),std.bytes.of_str("0xAB"))==1
+    assert service_address_equal(std.bytes.of_str("0x000aB"),std.bytes.of_str("0xab"))==1
+    assert service_address_equal(std.bytes.of_str("0xz"),std.bytes.of_str("0xz"))==0
+    assert service_address_equal(std.bytes.of_str("0"),std.bytes.of_str("0x0000"))==1
+    assert service_address_equal(std.bytes.of_str("00000000000000000"),std.bytes.of_str("0x0"))==0
+}
+test "stable task ordering retains active and urgency semantics" {
+    let ranks:[i32;5]=[2,0,-1,-1,1]
+    let out:[i32;5]=[-1;5]
+    assert service_stable_order(ranks,mut out)==5
+    assert out[0]==1&&out[1]==4&&out[2]==0&&out[3]==2&&out[4]==3
+    assert service_task_urgent(1,1,1,1)==0
+    assert service_task_urgent(0,0,0,1)==1
+    assert service_task_urgent(0,1,0,1)==0
+}
+test "media capabilities gate all actions and rank playing first" {
+    let states:[i32;4]=[0,2,2,1]
+    let names:[u8;8]=[97,0,100,0,98,0,99,0]
+    assert service_media_selected(states,names,2)==2
+    assert service_media_selected([-1,-1],[97u8,98u8],1)==-1
+    assert service_media_bits(2,1,1,0)==15
+    assert service_media_command(2,1,1,1,2)==3
+    assert service_media_command(1,0,1,0,2)==2
+    assert service_media_command(2,0,0,1,2)==0
+    assert service_media_command(1,0,0,1,3)==4
+}
+
+test "kernel CPU totals accept optional counters and reject overflow" {
+    let out:[u64;2]=[0;2]
+    assert service_parse_cpu(std.bytes.of_str("cpu  10 2 3 40 5 6 7 8 100 200\ncpu0 0"),mut out)==1
+    assert out[0]==81&&out[1]==45
+    assert service_parse_cpu(std.bytes.of_str("cpu  1 2 3"),mut out)==0
+    assert service_parse_cpu(std.bytes.of_str("cpu0 1 2 3 4"),mut out)==0
+    assert service_parse_cpu(std.bytes.of_str("cpu 18446744073709551615 1 0 0"),mut out)==0
+    assert service_parse_cpu(std.bytes.of_str("cpu -1 0 0 0"),mut out)==0
+}
+test "memory and network parsing honor kernel labels and scope counters" {
+    let out:[u64;2]=[0;2]
+    assert service_parse_memory(std.bytes.of_str("MemTotal: 1000 kB\nMemFree: 100 kB\nMemAvailable: 600 kB\n"),mut out)==1
+    assert out[0]==1000&&out[1]==600
+    assert service_parse_memory(std.bytes.of_str("MemTotal: 1000 kB\nMemAvailable: 1001 kB\n"),mut out)==0
+    assert service_parse_memory(std.bytes.of_str("MemTotal: 1000 kB\n"),mut out)==0
+    assert service_parse_network(std.bytes.of_str("  lo: 600 0 0 0 0 0 0 0 800\neth0: 100 0 0 0 0 0 0 0 200\nwlan0: 50 0 0 0 0 0 0 0 75\n"),mut out)==1
+    assert out[0]==150&&out[1]==275
+    assert service_parse_network(std.bytes.of_str("eth0: 100\nwlan0: 0 0 0 0 0 0 0 0 75\n"),mut out)==0
+    assert service_parse_network(std.bytes.of_str("eth0: 18446744073709551615 0 0 0 0 0 0 0 0\nwlan0: 1 0 0 0 0 0 0 0 0\n"),mut out)==0
+}
+test "gpu load parser rejects out-of-range and trailing garbage" {
+    assert service_parse_gpu(std.bytes.of_str("67\n"))==67
+    assert service_parse_gpu(std.bytes.of_str("  +0 \t\r\n"))==0
+    assert service_parse_gpu(std.bytes.of_str("101\n"))==-1
+    assert service_parse_gpu(std.bytes.of_str("7x"))==-1
+    assert service_parse_gpu(std.bytes.of_str("-1"))==-1
+    assert service_parse_gpu(std.bytes.of_str("4294967296"))==-1
+}
+
+test "tray ARGB wire pixels are validated and converted with cairo stride" {
+    let src:[u8;8]=[255,255,0,0,128,0,255,0]
+    let out:[u32;3]=[0;3]
+    assert service_tray_score(2,1,8)==45
+    assert service_tray_score(-2147483648,1,8)==-1
+    assert service_tray_score(2,1,7)==-1
+    assert service_tray_pixels(src,2,1,3,mut out)==1
+    assert out[0]==4294901760u32&&out[1]==2147516416u32&&out[2]==0
+    assert service_tray_pixels(src,2,1,1,mut out)==0
+}
+test "tray visibility and stable ranks preserve explicit pin and hidden order" {
+    assert service_tray_hidden(1,1,1)==0
+    assert service_tray_hidden(0,1,0)==1
+    assert service_tray_hidden(0,0,1)==1
+    let hidden:[i32;5]=[0,1,0,1,0]
+    let rank:[i32;5]=[9999,3,1,3,1]
+    let out:[i32;32]=[-1;32]
+    assert service_tray_order(hidden,rank,0,mut out)==3
+    assert out[0]==2&&out[1]==4&&out[2]==0
+    assert service_tray_order(hidden,rank,1,mut out)==2&&out[0]==1&&out[1]==3
+    assert service_tray_move([0,2,4],[1,1,1],2,2,mut out)==3
+    assert out[0]==0&&out[1]==2&&out[2]==4
+}
+test "tray identifiers reject generic electron values and normalize registration spans" {
+    assert service_tray_generic(std.bytes.of_str("_status"))==1
+    assert service_tray_generic(std.bytes.of_str("STATUS"))==1
+    assert service_tray_generic(std.bytes.of_str("chrome_status_icon_12"))==1
+    assert service_tray_generic(std.bytes.of_str("Discord"))==0
+    let out:[i32;2]=[-1,-1]
+    assert service_tray_registration(std.bytes.of_str("org.example.App@/StatusNotifierItem"),mut out)==1
+    assert out[0]==15&&out[1]==16
+    assert service_tray_registration(std.bytes.of_str("/StatusNotifierItem"),mut out)==2
+    assert service_tray_registration(std.bytes.of_str("org.example.App"),mut out)==1
+    assert out[0]==15&&out[1]==-1
+}
+test "control center commands reject inactive devices and unavailable profiles" {
+    assert service_cc_command(0,20,1,-1,0,0)==0
+    assert service_cc_command(8,1,-1,7,0,0)==0
+    assert service_cc_command(5,100,0,7,0,0)==5
+    assert service_cc_command(7,0,1,7,0,1)==0
+    assert service_cc_command(7,50,1,7,0,1)==7
+    assert service_cc_command(2,2,1,3,0,0)==0
+    assert service_cc_command(2,2,1,7,0,0)==4
+}
+test "notification mute storage only accepts exact lowercase opaque digest keys" {
+    assert service_notice_mutes(std.bytes.of_str("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"))==1
+    assert service_notice_mutes(std.bytes.of_str("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n"))==0
+    assert service_notice_mutes(std.bytes.of_str("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"))==0
+    assert service_notice_mutes([])==1
+    assert service_notice_entry(std.bytes.of_str("org.example.App.desktop"))==1
+    assert service_notice_entry(std.bytes.of_str("../unsafe"))==0
+}
+
+test "semantic alpha RLE retains exact stride and rejects malformed spans" {
+    let mask:[u8;6]=[0;6]
+    assert icon_policy_rle([1u8,255,1,128,2,0],2,3,mut mask)==1
+    assert mask[0]==255&&mask[1]==128&&mask[2]==0&&mask[3]==0&&mask[4]==0&&mask[5]==0
+    assert icon_policy_rle([0u8,255,4,0],2,3,mut mask)==0
+    assert icon_policy_rle([5u8,255],2,3,mut mask)==0
+    assert icon_policy_rle([3u8,1],2,3,mut mask)==0
+}
+test "semantic PNG validation requires bounded known chunks and full data" {
+    // Signature, IHDR 1x1 RGBA, synthetic one-byte IDAT and IEND, with
+    // dummy CRCs (the native Cairo decoder remains responsible for CRC/data).
+    let png:[u8;58]=[137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,6,0,0,0,0,0,0,0,0,0,0,1,73,68,65,84,0,0,0,0,0,0,0,0,0,73,69,78,68,0,0,0,0]
+    assert icon_policy_png(png)==1
+    png[16]=1;assert icon_policy_png(png)==0;png[16]=0
+    png[37]=105;assert icon_policy_png(png)==0;png[37]=73
+    assert icon_policy_png(png[0..57])==0
+    assert icon_policy_png(png)==1
+}
+test "ACP ASCII normalization preserves literal quoted Unicode in strict JSON" {
+    let input=std.bytes.of_str("{\"s\":\"Привет😀\\\"x\"}")
+    let expected=std.bytes.of_str("{\"s\":\"\\u041f\\u0440\\u0438\\u0432\\u0435\\u0442\\ud83d\\ude00\\\"x\"}")
+    let out:[u8;256]=[0;256]
+    let n=agent_policy_ascii(input,mut out)
+    assert n==expected.len().to_i32()
+    assert service_equal(out[0..n.to_u64()],expected)
+    assert agent_policy_ascii(std.bytes.of_str("😀"),mut out)==-1
+    assert agent_policy_ascii([34u8,192,128,34],mut out)==-1
+    assert agent_policy_ascii([34u8,237,160,128,34],mut out)==-1
+    assert agent_policy_ascii([34u8,92,195,169,34],mut out)==-1
+}
+test "ACP envelope requires exclusive result or error and valid method identity" {
+    assert agent_policy_envelope(1,1,1,1,0,0)==1
+    assert agent_policy_envelope(0,0,1,1,0,0)==1
+    assert agent_policy_envelope(1,0,1,1,0,0)==0
+    assert agent_policy_envelope(1,1,0,0,1,0)==1
+    assert agent_policy_envelope(1,0,0,0,0,1)==1
+    assert agent_policy_envelope(1,2,0,0,1,0)==0
+    assert agent_policy_envelope(1,1,0,0,1,1)==0
+    assert agent_policy_envelope(0,0,0,0,1,0)==0
+}
+test "ACP stored profile arguments cannot include credentials or relative executable paths" {
+    assert agent_policy_profile_arg(std.bytes.of_str("/usr/bin/opencode"),1)==1
+    assert agent_policy_profile_arg(std.bytes.of_str("opencode"),1)==1
+    assert agent_policy_profile_arg(std.bytes.of_str("foo/bar"),1)==0
+    assert agent_policy_profile_arg(std.bytes.of_str("foo/bar"),0)==1
+    assert agent_policy_profile_arg(std.bytes.of_str("--API-KEY"),0)==0
+    assert agent_policy_profile_arg(std.bytes.of_str("https://example.com"),0)==0
+    assert agent_policy_profile_arg(std.bytes.of_str("VAR=value"),0)==0
+    assert agent_policy_profile_arg([10u8],0)==0
+    assert agent_policy_profile_arg([],0)==1
+    assert agent_policy_profile_arg([],1)==0
+    assert agent_policy_profile_path(std.bytes.of_str("/tmp/with space"))==1
+    assert agent_policy_profile_path(std.bytes.of_str("relative"))==0
+    assert agent_policy_profile_path(std.bytes.of_str("/tmp/line\nbreak"))==0
+}

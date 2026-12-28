@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "notifications_bus.h"
+#include "service_policy.h"
 #include <string.h>
 #include <glib/gstdio.h>
 #include <sys/stat.h>
@@ -41,7 +42,7 @@ bool notice_wire_decode(GVariant *payload,const char *sender,NoticeWire *out){
     if(!*out->app)g_strlcpy(out->app,"Application",sizeof out->app);
     /* A desktop-entry hint is a grouping label, never authentication or a file path. */
     const char *entry=NULL;
-    if(g_variant_lookup(hints,"desktop-entry","&s",&entry)&&entry&&*entry&&strlen(entry)<=127&&strspn(entry,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-")==strlen(entry)){
+    if(g_variant_lookup(hints,"desktop-entry","&s",&entry)&&entry&&sangui_shm_service_notice_entry((const uint8_t*)entry,strlen(entry))){
         char *fold=g_ascii_strdown(entry,-1),*tag=g_strconcat("desktop:",fold,NULL),*key=g_compute_checksum_for_string(G_CHECKSUM_SHA256,tag,-1);
         g_strlcpy(out->app_key,key,sizeof out->app_key);g_free(fold);g_free(tag);g_free(key);
     }else{
@@ -150,13 +151,7 @@ void sangui_shm_notice_signal(uint32_t id,int32_t reason,const uint8_t *sender,u
 // Only opaque per-app identity keys, never message text, are stored.
 #define MUTE_BYTES (128u*65u)
 static bool mute_data_valid(const uint8_t *text,size_t len){
-    if(len>MUTE_BYTES||len%65!=0||(!text&&len))return false;
-    for(size_t i=0;i<len;i++){
-        uint8_t c=text[i];
-        if(i%65==64){if(c!='\n')return false;}
-        else if(!((c>='0'&&c<='9')||(c>='a'&&c<='f')))return false;
-    }
-    return true;
+    return (!len||text)&&sangui_shm_service_notice_mutes(text?text:(const uint8_t*)"",len);
 }
 static char *mute_path(void){return g_build_filename(g_get_user_config_dir(),"sangui","notification-mutes",NULL);}
 int32_t sangui_shm_notice_mutes_read(uint8_t *out,uint64_t cap){
@@ -188,7 +183,7 @@ int32_t sangui_shm_notice_mutes_write(const uint8_t *text,uint64_t len){
 static GDBusProxy *login_session;
 static bool login_signal_locked,login_owner_invalidated,local_lock;
 bool notice_privacy_allowed(bool owner,bool active_known,bool active,bool lock_known,bool locked,bool signal_locked,bool local){
-    return owner&&active_known&&active&&lock_known&&!locked&&!signal_locked&&!local;
+    return sangui_shm_service_notice_privacy(owner,active_known,active,lock_known,locked,signal_locked,local);
 }
 static void login_signal(GDBusProxy*p,gchar*sender,gchar*name,GVariant*params,gpointer data){
     (void)p;(void)sender;(void)params;(void)data;

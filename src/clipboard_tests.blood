@@ -42,3 +42,37 @@ test "clipboard selection and thumbnail demand stay stable and bounded" {
  assert clip_policy_demand(0,2,5,2)==-1
  assert clip_policy_demand(0,2,5,3)==-1
 }
+
+test "clipboard hit plan retains painted row identity and hides controls until revealed" {
+    let rows:[i32;3]=[100,154,208]
+    let ids:[u64;3]=[10,20,30]
+    let pinned:[i32;3]=[0,0,1]
+    assert clip_policy_hit(360,300,30,1,1,0,ids,rows,pinned,0,10)==1
+    assert clip_policy_hit(360,330,30,1,1,0,ids,rows,pinned,0,10)==2
+    assert clip_policy_hit(360,20,65,1,1,0,ids,rows,pinned,0,10)==3
+    assert clip_policy_hit(360,302,175,1,1,0,ids,rows,pinned,0,10)==0
+    assert clip_policy_hit(360,302,175,1,1,0,ids,rows,pinned,20,10)==201
+    assert clip_policy_hit(360,335,175,1,1,0,ids,rows,pinned,20,10)==301
+    assert clip_policy_hit(360,302,230,1,1,0,ids,rows,pinned,0,10)==202
+    assert clip_policy_hit(360,100,120,1,1,1,ids,rows,pinned,0,10)==0
+    assert clip_policy_hit(260,230,30,0,0,0,[],[],[],0,0)==1
+}
+test "clipboard reorder origins follow stable row IDs and preserve animation endpoints" {
+    let out:[i32;3]=[0;3]
+    assert clip_policy_origins([10u64,20,30],[100,154,208],[30u64,10,40],1,mut out)==3
+    assert out[0]==208&&out[1]==100&&out[2]==216
+    assert clip_policy_origins([10u64,20,30],[100,154,208],[30u64,10,40],0,mut out)==3
+    assert out[0]==100&&out[1]==154&&out[2]==208
+    assert clip_policy_ease(100,100,140)==0.0
+    assert clip_policy_ease(240,100,140)==1.0
+    assert clip_policy_ease(170,100,140)==0.875
+}
+test "clipboard clear, restore, pin and delete plans fail closed on stale state" {
+    assert clip_policy_action(1,0,0,0,0)==1
+    assert clip_policy_action(2,1,1,0,0)==3
+    assert clip_policy_action(2,1,1,1,0)==4
+    assert clip_policy_action(5,1,1,0,0)==6
+    assert clip_policy_action(200,1,1,0,1)==8
+    assert clip_policy_action(300,1,1,0,0)==0
+    assert clip_policy_action(300,0,1,0,1)==0
+}

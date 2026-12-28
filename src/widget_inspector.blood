@@ -3,15 +3,15 @@ namespace sangui
 pub struct WidgetControl {code:i32,label:str,kind:i32,value:i32,low:i32,high:i32,rect:Rect}
 // Native control contract: kind=2 choice, kind=3 numeric, code stable per property.
 // A compact viewport clips whole rows. Scroll by requesting rows at an offset.
-priv fn widget_inspector(w:WidgetInstance,width:i32,height:i32)->Vec<WidgetControl> {
+priv fn widget_inspector(w:sangui_config.WidgetInstance,width:i32,height:i32)->Vec<WidgetControl> {
     widget_inspector_page(w,width,height,0)
 }
-priv fn widget_inspector_page(w:WidgetInstance,width:i32,height:i32,offset:i32)->Vec<WidgetControl> {
+priv fn widget_inspector_page(w:sangui_config.WidgetInstance,width:i32,height:i32,offset:i32)->Vec<WidgetControl> {
     let out:Vec<WidgetControl>=[]
     if width<100||height<32||offset<0 {return out}
     let labels=["Width (0 = auto)","Minimum width","Gap after","Alignment",if w.kind=="clock" {"Clock format"} else if w.kind=="language" {"Language display"} else {"Display mode"}]
     let values=[w.width,w.min_width,w.gap,w.align,w.option]
-    let high=[640i32,320,64,2,widget_option_count(w.kind)-1]
+    let high=[640i32,320,64,2,sangui_config.widget_option_count(w.kind)-1]
     let count=if high[4]>0 {5i32} else {4i32}
     let i=offset
     while i<count&&16+(i-offset+1)*40<=height {
@@ -23,7 +23,7 @@ priv fn widget_inspector_page(w:WidgetInstance,width:i32,height:i32,offset:i32)-
 }
 priv fn widget_choice_label(kind:str,code:i32,value:i32)->str {
     if code==4&&value>=0&&value<=2 {let labels=["Left","Center","Right"];return labels[value.to_u64()].clone()}
-    if code!=5||value<0||value>=widget_option_count(kind) {return ""}
+    if code!=5||value<0||value>=sangui_config.widget_option_count(kind) {return ""}
     let i=value.to_u64()
     if kind=="clock" {let labels=["HH:MM","HH:MM:SS","HH:MM DD.MM","DD.MM.YYYY","HH:MM DD Mon","HH:MM MM/DD"];return labels[i].clone()}
     if kind=="language" {let labels=["Full name","EN / RU","Flag"];return labels[i].clone()}
@@ -32,17 +32,17 @@ priv fn widget_choice_label(kind:str,code:i32,value:i32)->str {
     if kind=="cpu"||kind=="memory"||kind=="gpu"||kind=="disk"||kind=="network" {let labels=["Label and value","Value only"];return labels[i].clone()}
     "Default"
 }
-priv fn widget_change(mut p:WidgetPanel,id:i32,code:i32,value:i32)->bool {
-    let i=widget_find(p.items.view_of(),id)
+priv fn widget_change(mut p:sangui_config.WidgetPanel,id:i32,code:i32,value:i32)->bool {
+    let i=sangui_config.widget_find(p.items.view_of(),id)
     if i<0||code<1||code>5 {return false}
-    let w=widget_copy(p.items[i.to_u64()])
-    if code==5&&widget_option_count(w.kind)==1 {return false}
-    widget_edit(mut p,id,if code==1 {value} else {w.width},if code==2 {value} else {w.min_width},if code==3 {value} else {w.gap},if code==4 {value} else {w.align},if code==5 {value} else {w.option})
+    let w=sangui_config.widget_copy(p.items[i.to_u64()])
+    if code==5&&sangui_config.widget_option_count(w.kind)==1 {return false}
+    sangui_config.widget_edit(mut p,id,if code==1 {value} else {w.width},if code==2 {value} else {w.min_width},if code==3 {value} else {w.gap},if code==4 {value} else {w.align},if code==5 {value} else {w.option})
 }
-priv fn widget_drag_preview(p:WidgetPanel,id:i32,zone:i32,before:i32)->Option<Vec<WidgetInstance>> {
-    let copy=WidgetPanel{items:widget_copy_list(p.items.view_of()),next:p.next,undo:[],has_undo:false}
-    if !widget_move(mut copy,id,zone,before) {return .None}
-    .Some(widget_copy_list(copy.items.view_of()))
+priv fn widget_drag_preview(p:sangui_config.WidgetPanel,id:i32,zone:i32,before:i32)->Option<Vec<sangui_config.WidgetInstance>> {
+    let copy=sangui_config.WidgetPanel{items:sangui_config.widget_copy_list(p.items.view_of()),next:p.next,undo:[],has_undo:false}
+    if !sangui_config.widget_move(mut copy,id,zone,before) {return .None}
+    .Some(sangui_config.widget_copy_list(copy.items.view_of()))
 }
 priv fn widget_pad2(n:i32)->str {if n<10 {"0${n}"} else {"${n}"}}
 priv fn widget_clock_text(dt:std.time.DateTime,option:i32)->str {

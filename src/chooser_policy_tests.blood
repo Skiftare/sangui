@@ -1,0 +1,58 @@
+namespace sangui
+test "chooser kinds and file extensions preserve portal filter policy" {
+    assert chooser_kind(1)
+    assert chooser_kind(9)
+    assert !chooser_kind(0)
+    assert !chooser_kind(10)
+    assert chooser_extension_match(1,std.bytes.of_str("/tmp/a.JpEg"))
+    assert !chooser_extension_match(1,std.bytes.of_str("/tmp/.png"))
+    assert !chooser_extension_match(4,std.bytes.of_str("/tmp/abc.png/file"))
+    assert !chooser_extension_match(4,std.bytes.of_str("a.png.exe"))
+    assert chooser_extension_match(3,std.bytes.of_str("/tmp/folder.with.dot"))
+    assert chooser_extension_count(2)==7
+    assert chooser_extension_count(9)==5
+}
+test "chooser portal requests reject invalid syntax before GIO decoding" {
+    assert chooser_token(std.bytes.of_str("sangui_1_A"))
+    assert !chooser_token(std.bytes.of_str("x/y"))
+    assert !chooser_token(std.bytes.of_str(""))
+    assert chooser_uri(std.bytes.of_str("file:///tmp/a%20b.png"))
+    assert !chooser_uri(std.bytes.of_str("file:///tmp/a?foo"))
+    assert !chooser_uri(std.bytes.of_str("file:///tmp/a#bar"))
+    assert !chooser_uri(std.bytes.of_str("https://x"))
+    assert chooser_parent(std.bytes.of_str(""))
+    assert chooser_parent(std.bytes.of_str("wayland:abc"))
+    assert !chooser_parent(std.bytes.of_str("remote:abc"))
+}
+test "picker viewport and scroll bounds match compact layout" {
+    let v:[i32;9]=[0;9]
+    assert picker_layout(0,0,520,430,5,50,99,mut v)==1
+    assert v[0]==88 && v[1]==436 && v[2]==344 && v[3]==384
+    assert v[4]==88 && v[5]==336 && v[6]==8 && v[7]==42
+    assert picker_reveal(0,10,8,50)==3
+    assert picker_reveal(45,0,8,50)==0
+    assert picker_scroll(42,8,50,11)==42
+    assert picker_scroll(42,8,50,10)==39
+    assert picker_tab(2,1)==4
+    assert picker_tab(2,5)==3
+}
+test "picker click uses the rendered row and half-open hit regions" {
+    let v:[i32;9]=[0;9]
+    assert picker_layout(20,10,520,430,5,50,2,mut v)==1
+    assert picker_target(20,10,520,430,5,50,v,32,58)==1
+    assert picker_target(20,10,520,430,5,50,v,103,58)==2
+    assert picker_target(20,10,520,430,5,50,v,108,58)==3
+    assert picker_target(20,10,520,430,5,50,v,32,98)==102
+    assert picker_target(20,10,520,430,5,50,v,32,97)==0
+    assert picker_target(20,10,520,430,5,50,v,96,352)==5
+}
+test "picker Enter and key routing is independent of native filesystem effects" {
+    assert picker_key(4,0,false,5)==11
+    assert picker_key(13,0,false,5)==1
+    assert picker_key(5,0,false,5)==4
+    assert picker_key(5,1,true,5)==6
+    assert picker_key(5,1,false,5)==5
+    assert picker_key(15,0,false,5)==9
+    assert picker_key(17,1,true,5)==6
+    assert picker_key(7,1,false,5)==3
+}

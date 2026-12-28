@@ -1,63 +1,25 @@
 #define _POSIX_C_SOURCE 200809L
 #include "system_widgets.h"
-#include <inttypes.h>
-#include <ctype.h>
-#include <limits.h>
+#include "service_policy.h"
 #include <stdio.h>
 #include <string.h>
 #include <sys/statvfs.h>
 
-static bool add(uint64_t *total,uint64_t n) {
-    if (UINT64_MAX-*total<n) return false;
-    *total+=n;return true;
-}
 bool widget_parse_cpu(const char *text,uint64_t *total,uint64_t *idle) {
-    if (strncmp(text,"cpu ",4)!=0) return false;
-    uint64_t v[8]={0};
-    int n=sscanf(text,"cpu %" SCNu64 " %" SCNu64 " %" SCNu64 " %" SCNu64
-        " %" SCNu64 " %" SCNu64 " %" SCNu64 " %" SCNu64,
-        &v[0],&v[1],&v[2],&v[3],&v[4],&v[5],&v[6],&v[7]);
-    if(n<4) return false;
-    *total=0;*idle=v[3];
-    for(int i=0;i<n;i++) if(!add(total,v[i])) return false;
-    return add(idle,v[4])&&*idle<=*total;
+    uint64_t out[2];if(!text||!total||!idle||!sangui_shm_service_parse_cpu((const uint8_t*)text,strlen(text),out,2))return false;
+    *total=out[0];*idle=out[1];return true;
 }
 bool widget_parse_memory(const char *text,uint64_t *total,uint64_t *available) {
-    bool got_total=false,got_avail=false;
-    for(const char *line=text;*line;) {
-        if(sscanf(line,"MemTotal: %" SCNu64 " kB",total)==1) got_total=true;
-        if(sscanf(line,"MemAvailable: %" SCNu64 " kB",available)==1) got_avail=true;
-        const char *next=strchr(line,'\n');if(!next) break;line=next+1;
-    }
-    return got_total&&got_avail&&*total>0&&*available<=*total;
+    uint64_t out[2];if(!text||!total||!available||!sangui_shm_service_parse_memory((const uint8_t*)text,strlen(text),out,2))return false;
+    *total=out[0];*available=out[1];return true;
 }
 bool widget_parse_network(const char *text,uint64_t *rx,uint64_t *tx) {
-    bool got=false;*rx=0;*tx=0;
-    for(const char *line=text;*line;) {
-        const char *end=strchr(line,'\n');if(!end) end=line+strlen(line);
-        const char *colon=memchr(line,':',(size_t)(end-line));
-        if(colon) {
-            const char *name=line;while(*name==' '||*name=='\t')name++;
-            if(!(colon-name==2&&memcmp(name,"lo",2)==0)) {
-                uint64_t v[9]={0};int used=0;
-                int n=sscanf(colon+1,"%" SCNu64 " %" SCNu64 " %" SCNu64 " %" SCNu64 " %" SCNu64
-                    " %" SCNu64 " %" SCNu64 " %" SCNu64 " %" SCNu64 "%n",
-                    &v[0],&v[1],&v[2],&v[3],&v[4],&v[5],&v[6],&v[7],&v[8],&used);
-                if(n!=9||colon+1+used>end||!add(rx,v[0])||!add(tx,v[8]))return false;
-                got=true;
-            }
-        }
-        if(!*end) break;
-        line=end+1;
-    }
-    return got;
+    uint64_t out[2];if(!text||!rx||!tx||!sangui_shm_service_parse_network((const uint8_t*)text,strlen(text),out,2))return false;
+    *rx=out[0];*tx=out[1];return true;
 }
 bool widget_parse_gpu(const char *text,uint64_t *busy) {
-    unsigned n=0;int used=0;
-    if(sscanf(text,"%u%n",&n,&used)!=1||n>100)return false;
-    while(text[used]&&isspace((unsigned char)text[used]))used++;
-    if(text[used])return false;
-    *busy=n;return true;
+    if(!text||!busy)return false;int n=sangui_shm_service_parse_gpu((const uint8_t*)text,strlen(text));
+    if(n<0)return false;*busy=(uint64_t)n;return true;
 }
 static bool read_bounded(const char *path,char *buf,size_t cap,bool first_only) {
     FILE *f=fopen(path,"r");if(!f)return false;

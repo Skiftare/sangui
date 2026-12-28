@@ -73,8 +73,11 @@ existing services can continue providing data if another window uses them.
 ## Native integration
 
 The existing GKeyFile owner uses `native/widget_instance_config.inc` as a
-bounded native adapter to the Blood schema (the C event loop owns mutation and
-persistence, and Blood owns panel/UI drawing). The first migration interprets
+bounded transport adapter to `config-policy/src/widget_instances.blood`. The
+Blood schema validates and decodes the live payload, serializes it, and owns
+constructor edits, placement, ordering, bulk option changes and undo snapshots.
+The C adapter holds the GKeyFile and commits or restores bounded snapshots if
+a persistent write fails; Blood owns the panel/UI drawing. The first migration interprets
 legacy `[widget-width]` as a minimum, matching the old renderer's `MAX(natural,
 legacy-width)` behavior. Old date choices become clock modes 4 (day/month name),
 2 (numeric day/month), or 5 (US month/day); hidden dates become mode 0. Modes 1
@@ -90,7 +93,7 @@ native drag ownership and hit-target registry are single-panel interaction
 state; all other existing panel types can repeat, without creating additional
 service instances. Plugin manager/service lifetimes are not tied to placement.
 
-`tests/widget_instances_config.c`, `tests/widget_instances_ui.c`, and
+`tests/config_blood_native_test.c`, `tests/widget_instances_config.c`, `tests/widget_instances_ui.c`, and
 `tests/widget_instances_visual.py` cover migrated preferences, persisted undo,
 1×/2× native pointer add/move/cancel and independent clock rendering under
 narrow overflow. The fixture tests use isolated XDG configuration directories.

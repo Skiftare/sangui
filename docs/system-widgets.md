@@ -94,12 +94,9 @@ for an actual native preview regression.
 Run `blood check` and `blood test --engine vm`; on normal Linux dev hosts:
 
 ```sh
-cc -std=c17 -Wall -Wextra -Werror tests/system_widgets_test.c native/system_widgets.c -o /tmp/system-widgets-test
-/tmp/system-widgets-test
-cc -std=c17 -Wall -Wextra -Werror tests/media_widget_test.c native/media_widget.c $(pkg-config --cflags --libs gio-2.0) -o /tmp/media-widget-test
-/tmp/media-widget-test
-cc -std=c17 -Wall -Wextra -Werror tests/media_widget_bus_test.c native/media_widget.c $(pkg-config --cflags --libs gio-2.0) -o /tmp/media-bus-test
-dbus-run-session -- /tmp/media-bus-test
+sh tests/service_policy_native.sh
+# Optional private session bus test (requires AF_UNIX bind):
+sh tests/service_policy_native.sh --session
 ```
 
 The last test owns a fake MPRIS name in a disposable private session, exercises

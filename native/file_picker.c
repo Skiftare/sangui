@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "file_picker.h"
+#include "chooser_policy_abi.h"
 #include "ui.h"
 #include <dirent.h>
 #include <errno.h>
@@ -55,10 +56,7 @@ static bool reload(NativePicker *p,const char *directory){
     set_notice(p,truncated?"Directory list limited. Enter a full path.":"");focus(p,1);return true;
 }
 static PickerRow *selected(const NativePicker *p){return p->selected>=0&&(unsigned)p->selected<p->rows->len?g_ptr_array_index(p->rows,p->selected):NULL;}
-static void reveal(NativePicker *p){
-    int visible=MAX(1,p->visible);if(p->selected>=0){if(p->selected<p->offset)p->offset=p->selected;if(p->selected>=p->offset+visible)p->offset=p->selected-visible+1;}
-    p->offset=CLAMP(p->offset,0,MAX(0,(int)p->rows->len-visible));
-}
+static void reveal(NativePicker *p){p->offset=sangui_shm_picker_reveal(p->offset,p->selected,p->visible,p->rows->len);}
 static void choose_row(NativePicker *p,int row){
     p->selected=CLAMP(row,-1,(int)p->rows->len-1);PickerRow *r=selected(p);
     if(save_mode(p)&&r&&!r->dir){g_free(p->filename);p->filename=g_strdup(r->name);}
@@ -118,44 +116,24 @@ int picker_count(const NativePicker *p){return (int)p->rows->len;}
 int picker_truncated(const NativePicker *p){return p->truncated;}
 int picker_text_focus(const NativePicker *p){return p->focus==0||p->focus==3;}
 int picker_input(NativePicker *p,int action,const char *text){
-    if(action==FILE_PICK_ESCAPE)return 3;
-    if(action==FILE_PICK_OPEN)return open_selection(p);
-    if(action==FILE_PICK_BACK)return parent_dir(p);
-    if(action==FILE_PICK_HOME){reload(p,g_get_home_dir());return 1;}
-    if(action==FILE_PICK_HIDDEN){p->hidden=!p->hidden;reload(p,p->dir);return 1;}
-    if(action==FILE_PICK_TAB){int next=(p->focus+1)%6;if(next==3&&!save_mode(p))next=4;focus(p,next);return 1;}
-    if(action==FILE_PICK_ENTER){
-        if(p->focus==0){if(file_chooser_path_valid(FILE_CHOOSE_DIRECTORY,p->path_text)){reload(p,p->path_text);return 1;}return select_path(p,p->path_text);}
-        if(p->focus==2)return picker_input(p,FILE_PICK_HIDDEN,NULL);
-        if(p->focus==4)return 3;
-        if(p->focus==5||p->focus==3)return open_selection(p);
-        if(selected(p))return enter_row(p);
-        return open_selection(p);
+    switch(sangui_shm_picker_key(action,p->focus,selected(p)!=NULL,p->kind)){
+        case 1:reload(p,g_get_home_dir());return 1;
+        case 2:return parent_dir(p);
+        case 3:return 3;
+        case 4:if(file_chooser_path_valid(FILE_CHOOSE_DIRECTORY,p->path_text)){reload(p,p->path_text);return 1;}return select_path(p,p->path_text);
+        case 5:return open_selection(p);
+        case 6:return enter_row(p);
+        case 7:p->hidden=!p->hidden;reload(p,p->dir);return 1;
+        case 8:focus(p,sangui_shm_picker_tab(p->focus,p->kind));return 1;
+        case 9:return edit(p,action,text);
+        case 10:p->offset=sangui_shm_picker_scroll(p->offset,p->visible,p->rows->len,action);return 1;
+        case 11:choose_row(p,sangui_shm_picker_move(p->selected,p->visible,p->rows->len,action));return 1;
+        default:return 0;
     }
-    if(picker_text_focus(p)&&(action==FILE_PICK_TEXT||action==FILE_PICK_BACKSPACE||action==FILE_PICK_LEFT||action==FILE_PICK_RIGHT||action==FILE_PICK_SELECT_ALL))return edit(p,action,text);
-    if(action==FILE_PICK_SCROLL_UP||action==FILE_PICK_SCROLL_DOWN){p->offset=CLAMP(p->offset+(action==FILE_PICK_SCROLL_UP?-3:3),0,MAX(0,(int)p->rows->len-MAX(1,p->visible)));return 1;}
-    if(action==FILE_PICK_BACKSPACE||action==FILE_PICK_LEFT)return parent_dir(p);
-    if(action==FILE_PICK_RIGHT)return enter_row(p);
-    if(action==FILE_PICK_UP||action==FILE_PICK_DOWN||action==FILE_PICK_PAGE_UP||action==FILE_PICK_PAGE_DOWN){
-        int move=action==FILE_PICK_UP?-1:action==FILE_PICK_DOWN?1:action==FILE_PICK_PAGE_UP?-MAX(1,p->visible):MAX(1,p->visible);
-        choose_row(p,CLAMP(p->selected+move,0,MAX(0,(int)p->rows->len-1)));return 1;
-    }
-    return 0;
 }
-static bool in(int x,int y,int rx,int ry,int w,int h){return x>=rx&&y>=ry&&x<rx+w&&y<ry+h;}
 static int hit_action(const NativePicker *p,int x,int y){
-    if(p->w<300||p->h<300)return 0;
-    if(in(x,y,p->x+12,p->y+48,34,32))return 1;
-    if(in(x,y,p->x+50,p->y+48,34,32))return 2;
-    if(in(x,y,p->path_x,p->y+48,p->path_w,32))return 3;
-    if(in(x,y,p->hidden_x,p->y+48,72,32))return 4;
-    if(save_mode(p)&&in(x,y,p->x+76,p->footer-42,p->w-88,32))return 5;
-    if(in(x,y,p->x+p->w-184,p->footer,80,34))return 6;
-    if(in(x,y,p->x+p->w-96,p->footer,84,34))return 7;
-    if(in(x,y,p->x+12,p->body_top,p->w-24,p->visible*ROW_H)){
-        int row=p->offset+(y-p->body_top)/ROW_H;if((unsigned)row<p->rows->len)return 100+row;
-    }
-    return 0;
+    const int32_t layout[]={p->path_x,p->hidden_x,p->path_w,p->footer,p->body_top,p->body_bottom,p->visible,p->offset,p->rows->len};
+    return sangui_shm_picker_target(p->x,p->y,p->w,p->h,p->kind,p->rows->len,layout,9,x,y);
 }
 int picker_target(const NativePicker *p,int x,int y){return hit_action(p,x,y);}
 int picker_hit(const NativePicker *p,int x,int y){int hit=hit_action(p,x,y);return hit==3||hit==5?2:!!hit;}
@@ -187,9 +165,9 @@ static void field(cairo_t *cr,int x,int y,int w,int h,const char*text,bool focus
     if(focused&&!p->all){char *prefix=g_strndup(text,(size_t)CLAMP(p->caret,0,(int)strlen(text)));double at=MIN((double)(x+w-9),x+9+ui_width(cr,prefix,13,0));g_free(prefix);ui_fill(cr,at,y+8,1,h-16,0,c[5]);}
 }
 void picker_draw(NativePicker *p,cairo_t *cr,int x,int y,int w,int h,const uint32_t c[8]){
-    if(!cr||!c||w<300||h<300){p->w=p->h=0;return;}
-    p->x=x;p->y=y;p->w=w;p->h=h;p->path_x=x+88;p->hidden_x=x+w-84;p->path_w=p->hidden_x-p->path_x-4;p->footer=y+h-46;
-    p->body_top=y+88;p->body_bottom=p->footer-(save_mode(p)?48:8);p->visible=MAX(1,(p->body_bottom-p->body_top)/ROW_H);p->offset=CLAMP(p->offset,0,MAX(0,(int)p->rows->len-p->visible));
+    int32_t v[9];if(!cr||!c||!sangui_shm_picker_layout(x,y,w,h,p->kind,p->rows->len,p->offset,v,9)){p->w=p->h=0;return;}
+    p->x=x;p->y=y;p->w=w;p->h=h;p->path_x=v[0];p->hidden_x=v[1];p->path_w=v[2];p->footer=v[3];
+    p->body_top=v[4];p->body_bottom=v[5];p->visible=v[6];p->offset=v[7];
     cairo_save(cr);cairo_rectangle(cr,x,y,w,h);cairo_clip(cr);
     ui_fill(cr,x,y,w,h,10,c[0]);ui_outline(cr,x,y,w,h,10,1,c[2]);ui_text_fit(cr,p->title,x+14,y+5,w-28,34,18,1,c[3]);
     ui_fill(cr,x+12,y+48,34,32,6,c[1]);draw_glyph(cr,0,x+18,y+53,c[3]);ui_fill(cr,x+50,y+48,34,32,6,c[1]);draw_glyph(cr,1,x+56,y+53,c[3]);

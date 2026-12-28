@@ -1,0 +1,6 @@
+Package {
+    name: "sangui-config"
+    version: "0.1.0"
+    caps: []
+    ffi: .Some { value: Ffi { symbols: ["sangui_shm_cfg_*"] } }
+}

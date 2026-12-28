@@ -1,0 +1,51 @@
+namespace pulselock
+
+priv fn lock_parse_int(t:[u8])->i32 {
+    if t.len()==0||t.len()>6 {return -1}
+    let v=0i32
+    for b in t {
+        if b<48u8||b>57u8 {return -1}
+        v=v*10+(b-48u8).to_i32()
+    }
+    v
+}
+@c_fn("pulse_lock_preview_valid")
+priv fn lock_preview_valid(w:i32,h:i32,scale:i32)->i32 {
+    if w<120||h<180||w>8192||h>8192||scale<1||scale>3 {return 0}
+    if w.to_u64()*h.to_u64()*scale.to_u64()*scale.to_u64()>33554432u64 {0}else{1}
+}
+@c_fn("pulse_lock_blur_size")
+priv fn lock_blur_size(size:i32,radius:i32)->i32 {
+    let factor=1.0/(1.0+radius.to_f64()/3.0)
+    std.num.min(4096,std.num.max(1,(size.to_f64()*factor).to_i32()))
+}
+priv fn lock_dot_count(count:i32)->i32 {std.num.min(24,std.num.max(0,count))}
+priv fn lock_dot_x(x:i32,index:i32)->i32 {x+18+index*11}
+priv fn lock_center_y(y:i32,h:i32)->f64 {y.to_f64()+h.to_f64()/2.0}
+priv fn lock_clip_width(w:i32)->i32 {std.num.max(0,w-90)}
+priv fn lock_arrow_x(x:i32,w:i32)->i32 {x+w-25}
+
+@c_fn("pulse_lock_blur_rgb24")
+priv fn lock_blur_rgb24(mut data:[u32],mut scratch:[u32],w:i32,h:i32,stride:i32)->i32 {
+    if w<=0||h<=0||w>4096||h>4096||stride<w {return 0}
+    let s=stride.to_u64()
+    let n=s*h.to_u64()
+    if data.len()<n||scratch.len()<n {return 0}
+    for pass in 0..2u64 {
+        for i in 0..n {scratch[i]=data[i]}
+        for y in 1..h-1 {
+            for x in 1..w-1 {
+                let r=0u32;let g=0u32;let b=0u32
+                for j in 0..3i32 {
+                    let row=(y+j-1).to_u64()*s
+                    for i in 0..3i32 {
+                        let q=scratch[row+(x+i-1).to_u64()]
+                        r=r+((q>>16)&255);g=g+((q>>8)&255);b=b+(q&255)
+                    }
+                }
+                data[y.to_u64()*s+x.to_u64()]=0xff000000u32|((r/9)<<16)|((g/9)<<8)|(b/9)
+            }
+        }
+    }
+    1
+}

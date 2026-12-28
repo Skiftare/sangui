@@ -34,17 +34,27 @@ Live integration remains experimental. Check focus/grab, capture, input, output 
 ## Native policy fixtures
 
 For the pure Settings option/label/step ABI fixture, link the verbatim Blood
-policy library (also includes Start geometry, taskbar grouping and clipboard metadata for native host fixtures):
+policy library (also includes Start geometry, taskbar grouping, clipboard metadata and the shared runtime config policy used by native fixtures):
 
 ```sh
 sh tests/build_blood_test_abi.sh /tmp/libsangui-blood-abi.a
 cc tests/settings_policy_test.c native/{settings_controls,config}.c /tmp/libsangui-blood-abi.a $(pkg-config --cflags --libs glib-2.0) -lm -pthread -ldl -o /tmp/settings-policy-test
 /tmp/settings-policy-test
+cc tests/config_blood_native_test.c native/config.c /tmp/libsangui-blood-abi.a $(pkg-config --cflags --libs glib-2.0) -lm -pthread -ldl -o /tmp/config-policy-test
+/tmp/config-policy-test
 ```
 
 The stable control code-to-label/step mapping lives in
-`src/settings_policy.blood`; dynamic output, background and animation values,
-configuration reads/writes and provider validation remain native. No file
-picker default or configuration schema changes accompany that migration.
+`src/settings_policy.blood`; dynamic output and filesystem reads/writes remain
+native. The single local `config-policy` package shared by the shell and Pulse
+Lock owns exact identifier allowlists, image header bounds, palette math,
+animation preference metadata and widget payload/mutation policy. The GKeyFile,
+Unicode normalization, bounded file reads and persistent write/rollback remain
+native. The root workspace includes the two independent applications and this
+shared package; plain `blood test` covers all three. Both applications still
+build with their existing per-directory commands. No file-picker default or
+configuration schema changes accompany these migrations.
 
 See [native visual regression](design-review.md), [benchmarks](benchmarks.md) and [architecture](architecture.md) for reproducibility and remaining platform boundaries.
+
+Native fixtures that include `native/host.c` also need the rendering exports: `sh tests/build_blood_test_abi.sh /tmp/libsangui-host-abi.a --host`. Standalone policy and service fixtures can use the default archive.

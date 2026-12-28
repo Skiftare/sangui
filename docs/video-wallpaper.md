@@ -98,10 +98,13 @@ No compositor config edits are performed.
 blood check
 blood test --engine vm -k video
 python3 tests/video_wallpaper.py
-cc tests/video_config_test.c native/config.c $(pkg-config --cflags --libs glib-2.0) -o video-config-test
+sh tests/build_blood_test_abi.sh /tmp/libsangui-blood-abi.a
+cc tests/video_config_test.c native/config.c /tmp/libsangui-blood-abi.a $(pkg-config --cflags --libs glib-2.0) -lm -pthread -ldl -o video-config-test
 ./video-config-test
+sh tests/build_blood_test_abi.sh /tmp/libsangui-host-abi.a --host
 cc tests/video_integration_ui.c $(find native -maxdepth 1 -name '*.c' ! -name host.c) \
-  $(pkg-config --cflags --libs wayland-client wayland-cursor cairo xkbcommon gio-unix-2.0 json-c gdk-pixbuf-2.0) -lm -o video-ui-test
+  clipboard/native/{history,wayland,panel,thumbnail,ext-data-control-v1-protocol}.c \
+  /tmp/libsangui-host-abi.a $(pkg-config --cflags --libs wayland-client wayland-cursor cairo xkbcommon gio-unix-2.0 json-c gdk-pixbuf-2.0) -lm -pthread -ldl -o video-ui-test
 ./video-ui-test
 python3 tests/wallpaper.py ./sangui
 ./sangui --preview-video-settings video-settings.png

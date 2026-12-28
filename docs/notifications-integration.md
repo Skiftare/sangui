@@ -24,12 +24,9 @@ The notification daemon is opt-in. The module does not claim `org.freedesktop.No
 blood check
 blood test
 blood lint
-cc -std=c17 -Wall -Wextra -Werror $(pkg-config --cflags gio-2.0) -I native tests/notifications_bus_test.c native/notifications_bus.c $(pkg-config --libs gio-2.0) -o /tmp/sangui-notification-wire-test
-/tmp/sangui-notification-wire-test
-cc -std=c17 -Wall -Wextra -Werror $(pkg-config --cflags gio-2.0) -I native tests/notifications_peer_test.c $(pkg-config --libs gio-2.0) -o /tmp/sangui-notification-peer-test
-/tmp/sangui-notification-peer-test
-cc -std=c17 -Wall -Wextra -Werror $(pkg-config --cflags gio-2.0) -I native tests/notifications_session_test.c native/notifications_bus.c $(pkg-config --libs gio-2.0) -o /tmp/sangui-notification-session-test
-env -u DBUS_SESSION_BUS_ADDRESS dbus-run-session -- /tmp/sangui-notification-session-test --isolated-session
+sh tests/service_policy_native.sh
+# Optional isolated session-name ownership fixture:
+sh tests/service_policy_native.sh --session
 ```
 
 The peer test uses only an anonymous connected socketpair and synthetic GDBus messages/notifications. The session test creates its own disposable bus and verifies no name takeover, protocol methods, directed signals and release. A sandbox that disallows AF_UNIX bind cannot run the latter; never run it against a real user session as a workaround. Runtime Wayland placement, actual login/lock state observation and event loop integration must be smoke-tested on a real compositor after the coordinator integrates the module.
@@ -109,8 +106,7 @@ same new stack draw function. Test persistent mute storage only in a fixture's
 disposable XDG config directory:
 
 ```
-cc -std=c17 -Wall -Wextra -Werror $(pkg-config --cflags gio-2.0) -I native tests/notifications_mutes_test.c native/notifications_bus.c $(pkg-config --libs gio-2.0) -o /tmp/sangui-notification-mutes-test
-/tmp/sangui-notification-mutes-test
+sh tests/service_policy_native.sh
 ```
 
 ## Integrated shell runtime

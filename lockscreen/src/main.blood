@@ -12,14 +12,17 @@ priv extern service LockHost {
  fn color(i:i32)->u32 = "pulse_lock_color"
  fn samples(mut pixels:[u32])->i32 = "pulse_lock_samples"
  fn set_palette(pixels:[u32]) = "pulse_lock_set_palette"
- fn parse_int(t:[u8])->i32 = "pulse_lock_parse_int"
  fn preview(w:i32,h:i32,s:i32)->u64 = "pulse_lock_preview"
  fn close(h:u64) = "pulse_lock_close"
  fn width(h:u64)->i32 = "pulse_lock_width"
  fn height(h:u64)->i32 = "pulse_lock_height"
  fn background(h:u64)->i32 = "pulse_lock_background"
  fn text(h:u64,t:[u8],x:i32,y:i32,w:i32,ht:i32,sz:i32,bold:i32,c:u32,align:i32) = "pulse_lock_text"
- fn field(h:u64,x:i32,y:i32,w:i32,ht:i32,fill:u32,edge:u32,ink:u32,count:i32) = "pulse_lock_field"
+ fn field_box(h:u64,x:i32,y:i32,w:i32,ht:i32,fill:u32,edge:u32) = "pulse_lock_field_box"
+ fn field_clip(h:u64,x:i32,y:i32,w:i32,ht:i32,ink:u32) = "pulse_lock_field_clip"
+ fn field_dot(h:u64,x:i32,y:f64) = "pulse_lock_field_dot"
+ fn field_unclip(h:u64) = "pulse_lock_field_unclip"
+ fn field_arrow(h:u64,x:i32,y:f64,ink:u32) = "pulse_lock_field_arrow"
  fn save(h:u64,path:[u8])->i32 = "pulse_lock_save"
  fn auth_probe()->i32 = "pulse_lock_auth_probe"
  fn policy_status()->i32 = "pulse_lock_policy_status"
@@ -67,6 +70,14 @@ priv fn draw_profile(h:u64,r:LockLayout,greeting:str,avatar:bool,text:u32,panel:
  if av>0 {LockHost.profile_draw_avatar(h,x,r.profile_y+(r.profile_h-av)/2,av,panel,ink)}
  if tw>0 {LockHost.profile_text(h,std.bytes.of_str(greeting),x+av+gap,r.profile_y,tw,r.profile_h,size,text)}
 }
+priv fn draw_field(h:u64,x:i32,y:i32,w:i32,ht:i32,fill:u32,edge:u32,ink:u32,count:i32) needs {LockHost} {
+ LockHost.field_box(h,x,y,w,ht,fill,edge)
+ LockHost.field_clip(h,x+12,y,lock_clip_width(w),ht,ink)
+ let cy=lock_center_y(y,ht)
+ for i in 0..lock_dot_count(count) {LockHost.field_dot(h,lock_dot_x(x,i),cy)}
+ LockHost.field_unclip(h)
+ LockHost.field_arrow(h,lock_arrow_x(x,w),cy,ink)
+}
 priv fn draw(h:u64,clock:str,date:str,short_date:str,state:i32,count:i32,caps:bool,language:i32,elapsed:i32) needs {LockHost} {
  let greeting=local_greeting()
  let avatar=LockHost.profile_avatar()!=0
@@ -85,7 +96,7 @@ priv fn draw(h:u64,clock:str,date:str,short_date:str,state:i32,count:i32,caps:bo
  if r.date_h>0 {LockHost.text(h,std.bytes.of_str(if r.w<220 {short_date}else{date}),r.x,r.date_y,r.w,r.date_h,15,0,muted,0)}
  draw_profile(h,r,greeting,avatar,text,panel,ink)
  let offset=if state==3 {shake_offset(elapsed,LockHost.setting(7))}else{0}
- LockHost.field(h,r.x+offset,r.field_y,r.w,r.field_h,panel,if state==3{error}else{edge},ink,count)
+ draw_field(h,r.x+offset,r.field_y,r.w,r.field_h,panel,if state==3{error}else{edge},ink,count)
  if count==0 {LockHost.text(h,std.bytes.of_str(if state==2{"Checking…"}else{"Password"}),r.x+offset+16,r.field_y,std.num.max(0,r.w-90),r.field_h,14,0,placeholder,1)}
  LockHost.text(h,std.bytes.of_str(keyboard_group_label(language)),r.x+offset+r.w-76,r.field_y,38,r.field_h,12,1,placeholder,0)
  let status=if state==4 {"Authentication unavailable"} else if state==3 {if caps {"Incorrect password · Caps Lock"} else {"Incorrect password"}} else if caps {"Caps Lock is on"} else {""}
@@ -149,7 +160,7 @@ priv fn run() -> u8 needs {std.sys.Env,std.sys.Stdio,LockHost} {
     std.sys.Stdio.eprintln("sangui-lock: use --test-auth to test one password without locking, --check for prerequisites, --lock for secure session lock, or preview: sangui-lock --preview WIDTH HEIGHT SCALE idle|typing|caps|checking|error PATH")
     return 2u8
  }
- let w=LockHost.parse_int(std.bytes.of_str(args[1]));let h=LockHost.parse_int(std.bytes.of_str(args[2]));let s=LockHost.parse_int(std.bytes.of_str(args[3]))
+ let w=lock_parse_int(std.bytes.of_str(args[1]));let h=lock_parse_int(std.bytes.of_str(args[2]));let s=lock_parse_int(std.bytes.of_str(args[3]))
  let state:i32=if args[4]=="idle"||args[4]=="idle-ru"||args[4]=="idle-unknown"||args[4]=="idle-l2" {0}else if args[4]=="typing"||args[4]=="caps"{1}else if args[4]=="checking"{2}else if args[4]=="error"||args[4]=="error-mid"{3}else{-1}
  if state<0 {return 2u8}
  LockHost.config_open();defer LockHost.config_close()

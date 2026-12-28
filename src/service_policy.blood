@@ -1,0 +1,156 @@
+namespace sangui
+
+priv fn service_equal(a:[u8],b:[u8])->bool {
+    if a.len()!=b.len() {return false}
+    for i in 0..a.len() {if a[i]!=b[i] {return false}}
+    true
+}
+priv fn service_prefix(a:[u8],prefix:[u8])->bool {a.len()>=prefix.len()&&service_equal(a[0..prefix.len()],prefix)}
+priv fn service_hex(b:u8)->i32 {
+    if b>=48&&b<=57 {return b.to_i32()-48}
+    if b>=65&&b<=70 {return b.to_i32()-55}
+    if b>=97&&b<=102 {return b.to_i32()-87}
+    -1
+}
+@c_fn("sangui_shm_service_address_valid")
+priv fn service_address_valid(a:[u8])->i32 {
+    if a.len()<3||a.len()>35||a[0]!=48||a[1]!=120 {return 0}
+    for i in 2..a.len() {if service_hex(a[i])<0 {return 0}}
+    1
+}
+@c_fn("sangui_shm_service_address_equal")
+priv fn service_address_equal(wire:[u8],address:[u8])->i32 {
+    if service_address_valid(address)==0 {return 0}
+    let a=if wire.len()>=2&&wire[0]==48&&wire[1]==120 {2u64} else {0u64}
+    if wire.len()<=a||wire.len()-a>16 {return 0}
+    for i in a..wire.len() {if service_hex(wire[i])<0 {return 0}}
+    let b=2u64
+    while a+1<wire.len()&&wire[a]==48 {a+=1}
+    while b+1<address.len()&&address[b]==48 {b+=1}
+    if wire.len()-a!=address.len()-b {return 0}
+    for i in 0..wire.len()-a {if service_hex(wire[a+i])!=service_hex(address[b+i]) {return 0}}
+    1
+}
+priv const SERVICE_WORKSPACE_EVENTS:[str;17]=["activespecial","activespecialv2","workspace","workspacev2","focusedmon","focusedmonv2","createworkspace","createworkspacev2","destroyworkspace","destroyworkspacev2","moveworkspace","moveworkspacev2","renameworkspace","monitoradded","monitoraddedv2","monitorremoved","monitorremovedv2"]
+priv const SERVICE_TASK_EVENTS:[str;8]=["activewindow","activewindowv2","openwindow","closewindow","movewindow","movewindowv2","windowtitle","windowtitlev2"]
+@c_fn("sangui_shm_service_hypr_flags")
+priv fn service_hypr_flags(line:[u8])->i32 {
+    if service_equal(line,std.bytes.of_str("custom>>sangui-layout")) {return 8}
+    let end=0u64
+    while end+1<line.len() {
+        if line[end]==62&&line[end+1]==62 {break}
+        end+=1
+    }
+    if end+1>=line.len() {return 0}
+    let name=line[0..end]
+    if service_equal(name,std.bytes.of_str("activelayout")) {return 4}
+    if service_equal(name,std.bytes.of_str("configreloaded")) {return 7}
+    for event in SERVICE_WORKSPACE_EVENTS {if service_equal(name,std.bytes.of_str(event)) {return 3}}
+    for event in SERVICE_TASK_EVENTS {if service_equal(name,std.bytes.of_str(event)) {return 1}}
+    0
+}
+@c_fn("sangui_shm_service_layout_poll")
+priv fn service_layout_poll(now:u64,last:u64,hook:i32)->i32 {
+    if hook==0&&now>=last&&now-last>=3000 {1} else {0}
+}
+@c_fn("sangui_shm_service_task_urgent")
+priv fn service_task_urgent(active:i32,has_urgent:i32,urgent:i32,old_urgent:i32)->i32 {
+    if active!=0 {0} else if has_urgent!=0 {if urgent!=0 {1} else {0}} else if old_urgent!=0 {1} else {0}
+}
+// Native transport maps existing addresses to bounded previous indices. Retain
+// that order, then append new windows in compositor order without copying titles.
+@c_fn("sangui_shm_service_stable_order")
+priv fn service_stable_order(ranks:[i32],mut out:[i32])->i32 {
+    if ranks.len()>64||out.len()<ranks.len() {return -1}
+    let at=0u64
+    let slots:[i32;64]=[-1;64]
+    for i in 0..ranks.len() {
+        let rank=ranks[i]
+        if rank<0 {continue}
+        if rank>=64||slots[rank.to_u64()]>=0 {return -1}
+        slots[rank.to_u64()]=i.to_i32()
+    }
+    for index in slots {if index>=0 {out[at]=index;at+=1}}
+    for i in 0..ranks.len() {if ranks[i]<0 {out[at]=i.to_i32();at+=1}}
+    at.to_i32()
+}
+@c_fn("sangui_shm_service_ws_visible")
+priv fn service_ws_visible(selected:i32,owner:i32)->i32 {if selected<0||owner<0||selected==owner {1} else {0}}
+@c_fn("sangui_shm_service_ws_active")
+priv fn service_ws_active(selected:i32,global_active:i32,known:i32,id:i64,active:i64)->i32 {
+    if selected<0 {if global_active!=0 {1} else {0}} else if known!=0&&id==active {1} else {0}
+}
+@c_fn("sangui_shm_service_task_active")
+priv fn service_task_active(active:i32,selected:i32,owner:i32,focused:i32)->i32 {
+    if active==0 {0} else if selected<0||owner==selected||owner<0&&focused!=0 {1} else {0}
+}
+priv fn service_name_less(a:[u8],b:[u8])->bool {
+    for i in 0..std.num.min(a.len(),b.len()) {
+        if a[i]!=b[i] {return a[i]<b[i]}
+        if a[i]==0 {return false}
+    }
+    a.len()<b.len()
+}
+// -1 denotes a missing/non-ready proxy. The adapter supplies the stable
+// D-Bus service names as fixed-width, zero-padded records.
+@c_fn("sangui_shm_service_media_selected")
+priv fn service_media_selected(states:[i32],names:[u8],width:u64)->i32 {
+    if states.len()>8||width==0||width>256||names.len()!=states.len()*width {return -1}
+    let selected=-1
+    for i in 0..states.len() {
+        if states[i]<0 {continue}
+        if selected<0||states[i]>states[selected.to_u64()] {selected=i.to_i32();continue}
+        let s=selected.to_u64()
+        if states[i]==states[s]&&service_name_less(names[i*width..(i+1)*width],names[s*width..(s+1)*width]) {selected=i.to_i32()}
+    }
+    selected
+}
+@c_fn("sangui_shm_service_media_status")
+priv fn service_media_status(status:[u8])->i32 {
+    if service_equal(status,std.bytes.of_str("Playing")) {2} else if service_equal(status,std.bytes.of_str("Paused")) {1} else {0}
+}
+@c_fn("sangui_shm_service_media_bits")
+priv fn service_media_bits(status:i32,previous:i32,toggle:i32,next:i32)->i32 {
+    1|(if status==2 {2} else {0})|(if previous!=0 {4} else {0})|(if toggle!=0 {8} else {0})|(if next!=0 {16} else {0})
+}
+// Only four method identifiers are allowed; the C adapter owns the bus call.
+@c_fn("sangui_shm_service_media_command")
+priv fn service_media_command(status:i32,previous:i32,toggle:i32,next:i32,action:i32)->i32 {
+    if action==1&&previous!=0 {1} else if action==2&&toggle!=0 {if status==2 {3} else {2}} else if action==3&&next!=0 {4} else {0}
+}
+
+// C owns actual D-Bus/local tool execution. Blood alone maps available
+// fields to the fixed, bounded methods, failing closed for unknown values.
+@c_fn("sangui_shm_service_cc_command")
+priv fn service_cc_command(field:i32,value:i32,available:i32,profiles:i32,bluetooth:i32,backlight:i32)->i32 {
+    if available<0 {return 0}
+    let binary=value==0||value==1
+    if field==4&&binary {1}
+    else if field==8&&binary {2}
+    else if field==9&&bluetooth!=0&&binary {3}
+    else if field==2&&value>=0&&value<=2&&profiles>0&&(profiles&(1<<value))!=0 {4}
+    else if field==5&&value>=0&&value<=100 {5}
+    else if field==6&&binary {6}
+    else if field==7&&value>=1&&value<=100&&backlight!=0 {7}
+    else {0}
+}
+@c_fn("sangui_shm_service_notice_entry")
+priv fn service_notice_entry(s:[u8])->i32 {
+    if s.len()==0||s.len()>127 {return 0}
+    for b in s {if !(b>=48&&b<=57||b>=65&&b<=90||b>=97&&b<=122||b==46||b==95||b==45) {return 0}}
+    1
+}
+@c_fn("sangui_shm_service_notice_mutes")
+priv fn service_notice_mutes(s:[u8])->i32 {
+    if s.len()>8320||s.len()%65!=0 {return 0}
+    for i in 0..s.len() {
+        let b=s[i]
+        if i%65==64 {if b!=10 {return 0}}
+        else if !(b>=48&&b<=57||b>=97&&b<=102) {return 0}
+    }
+    1
+}
+@c_fn("sangui_shm_service_notice_privacy")
+priv fn service_notice_privacy(owner:i32,active_known:i32,active:i32,lock_known:i32,locked:i32,signal_locked:i32,local:i32)->i32 {
+    if owner!=0&&active_known!=0&&active!=0&&lock_known!=0&&locked==0&&signal_locked==0&&local==0 {1} else {0}
+}

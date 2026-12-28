@@ -1,10 +1,8 @@
-name: Arch headless CI
+name: Ubuntu 24.04 installer experiment
 
 'on':
   push:
-    branches: [main, 'ci/**']
-  pull_request:
-  workflow_dispatch:
+    branches: [ci/ubuntu-installer]
 
 permissions:
   contents: read
@@ -12,7 +10,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    container: archlinux:base
+    container: ubuntu:24.04
     timeout-minutes: 45
     defaults:
       run:
@@ -20,15 +18,18 @@ jobs:
     steps:
       - name: Install build dependencies (disposable container)
         run: |
-          pacman -Syu --noconfirm --needed base-devel clang lld git pkgconf curl python \
-            wayland cairo libxkbcommon glib2 json-c gdk-pixbuf2 librsvg ttf-dejavu \
-            hicolor-icon-theme pam
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential clang lld git pkg-config libwayland-dev libcairo2-dev \
+            libxkbcommon-dev libglib2.0-dev libjson-c-dev libgdk-pixbuf-2.0-dev \
+            librsvg2-common fonts-dejavu-core fonts-dejavu-mono hicolor-icon-theme \
+            libpam0g-dev curl ca-certificates python3 util-linux passwd
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Check, test and build as an unprivileged user
+      - name: Install and verify as an unprivileged user
         run: |
           set -euo pipefail
           useradd --create-home --shell /bin/bash sangui-ci
@@ -56,9 +57,41 @@ jobs:
 
           cd "$WORKSPACE"
           git rev-parse HEAD
+          . /etc/os-release
+          test "$ID" = ubuntu
+          test "$VERSION_ID" = 24.04
+          pkg-config --cflags gio-unix-2.0 gdk-pixbuf-2.0
+
+          export XDG_DATA_HOME="$HOME/xdg-data"
+          bash ./install.sh --dry-run
+          bash ./install.sh --skip-deps
+          exe="$HOME/.local/bin/sangui"
+          test -O "$exe"
+          test -s "$exe"
+          test -x "$exe"
+          cmp assets/sangui.settings.desktop "$XDG_DATA_HOME/applications/sangui.settings.desktop"
+          cmp assets/sangui.agent-hub.desktop "$XDG_DATA_HOME/applications/sangui.agent-hub.desktop"
+          cmp assets/sangui-settings.svg "$XDG_DATA_HOME/icons/hicolor/scalable/apps/sangui-settings.svg"
+          cmp assets/sangui-agent-hub.svg "$XDG_DATA_HOME/icons/hicolor/scalable/apps/sangui-agent-hub.svg"
+          cmp assets/pulse.jpg "$XDG_DATA_HOME/sangui/wallpapers/pulse.jpg"
+          cmp assets/pulse-angular.jpg "$XDG_DATA_HOME/sangui/wallpapers/pulse-angular.jpg"
+          readelf -h "$exe"
+          linked=$(ldd "$exe")
+          printf '%s\n' "$linked"
+          if grep -F 'not found' <<< "$linked"; then exit 1; fi
+
+          # Direct Blood commands need the same multiarch include flags as the installer.
+          cat >"$work/ci-clang" <<'WRAPPER'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          flags=$(pkg-config --cflags gio-unix-2.0 gdk-pixbuf-2.0)
+          read -r -a includes <<< "$flags"
+          exec /usr/bin/clang "${includes[@]}" "$@"
+          WRAPPER
+          chmod 755 "$work/ci-clang"
+          export BLOOD_CC="$work/ci-clang"
           blood check
           blood test
-          blood build --release -o ./sangui
           sh tests/service_policy_native.sh
           bash tests/install_test.sh
           SCRIPT

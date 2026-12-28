@@ -31,6 +31,10 @@ run idle-engine tests/idle_engine_test.c native/idle_engine.c
 python3 tests/mock_idle_notifier.py "$work/idle-notifier"
 run ipc tests/ipc_test.c $json
 run shortcuts tests/shortcuts_test.c native/shortcuts.c $json $gio
+"$CC" $flags tests/display_snapshot_test.c native/display_snapshot.c native/wlr-output-management-unstable-v1-protocol.c $(pkg-config --cflags --libs wayland-client wayland-server glib-2.0) -o "$work/display-snapshot"
+"$work/display-snapshot"
+"$CC" $flags tests/display_guardian_test.c native/display_guardian.c $(pkg-config --cflags wayland-client) -o "$work/display-guardian"
+"$work/display-guardian"
 "$CC" $flags tests/input_snapshot_test.c native/input_snapshot.c $json $gio -lm -o "$work/input-snapshot"
 "$work/input-snapshot"
 run paste-policy tests/paste_transport_test.c native/paste_transport.c $clip

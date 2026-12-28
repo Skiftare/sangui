@@ -35,6 +35,12 @@ The [machine-readable comparison](regression/comparison.json) preserves the two 
 
 Reproduce the matrix with `python3 tests/visual_baseline.py --help` and the same release builds, lock preview binary, native chooser fixture, fixture assets and revision labels. The comparison command reports changed pixels and produces a triptych for any difference.
 
+## Follow-up migration result
+
+The second migration from `8470912` to `2529e47` moves additional settings and shortcut drawing, native picker painting/editing, configuration, shared widget constructor rules, service transport policies and lockscreen rendering policy into Blood. The same 193 native fixture images were rendered again with the same bundled assets and configuration; **all 193 are byte-identical** (132,904,812 pixels, zero changed RGBA channels). Additional independent Start (27) and Settings (51) cases also match. All 203 workspace Blood tests were executed without cached verdicts, including shell/config/lockscreen tests. The subsequent taskbar drag/preview fix (`1d4f2df`) independently passed the real native Wayland mock and preserved all 193 images. This demonstrates renderer parity, not a live compositor test.
+
+[Machine-readable comparison](regression/followup-comparison.json) records exact fixture and binary identities for both checkpoints.
+
 ## Limits
 
 The isolated environment cannot certify live compositor behavior, login PAM, session-bus ownership, hardware display scaling/capture or real video playback. Those require target-session smoke tests. Unknown capabilities are shown as unavailable. Plugins require a locally successful sandbox probe and explicit per-capability approval; Quick Run plugin dispatch and per-plugin editable settings remain separate integration work. Clipboard history remains bounded and RAM-only. The missing registration issue for some tray applications remains a deferred target-session diagnostic. Headless measurements are not live idle CPU, PSS or input latency.

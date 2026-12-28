@@ -96,3 +96,25 @@ python3 benchmarks/refactor_compare.py /path/to/before/sangui /path/to/after/san
 ```
 
 The [live process-tree sampler](../benchmarks/live-compare/README.md) is supplied for future real-session measurements with matched workloads. No real comparative desktop-shell benchmark, actual compositor frame pacing, or live idle PSS has been measured here.
+
+## Follow-up native policy migration
+
+Verified on the same cloud test environment (Blood 0.0.25, Clang 19.1.7), from `8470912` to `2529e47`. Generated protocol/icon masks, tests and development helpers are excluded from handwritten runtime counts. The new shared config package is counted once.
+
+| Handwritten runtime | Before | After |
+| --- | ---: | ---: |
+| Blood physical lines | 9,698 | 11,505 |
+| C / headers / include lines | 11,987 | 11,662 |
+| Blood share | 44.72% | 49.66% |
+| Release ELF bytes | 1,716,848 | 1,800,544 |
+
+Across 30 native cases × 15 alternated new processes per binary (900 measured renders), median per-case CPU ratio **−1.30%**, wall **−0.07%**, peak RSS **+0.73%**. CPU ratios range from −13.84% to +11.10%; RSS ratios +0.18% to +1.96%, with at most +132 KiB in individual case medians. These timings include startup, font/catalog load, native rendering and PNG encoding; noisy shared-environment measurements do not establish an interactive speedup. The ELF grew 4.87%, and normalized dynamic library sets are identical.
+
+| Representative 1× case | CPU median before → after, ms | Peak RSS median before → after, KiB |
+| --- | ---: | ---: |
+| Panel | 25.424 → 23.592 | 10,588 → 10,624 |
+| Start Home | 47.048 → 50.641 | 12,372 → 12,444 |
+| Quick Run results | 34.764 → 35.948 | 10,960 → 11,000 |
+| Settings search | 54.153 → 50.643 | 11,684 → 11,792 |
+
+[Raw interleaved samples](../benchmarks/followup-refactor.json) and [exact native comparison](regression/followup-comparison.json) record the source and executable identities. Large generic GdkPixbuf pixel premultiplication remains in its optimized C primitive after a synthetic Blood implementation measured slower; no unused duplicate is shipped. No live compositor FPS, frame pacing, or actual idle PSS is claimed.

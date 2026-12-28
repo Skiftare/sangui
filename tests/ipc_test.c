@@ -29,5 +29,25 @@ int main(void){
  assert(hypr_refresh_flags("activelayout>>keyboard,English (US)")==4);
  assert(hypr_refresh_flags("configreloaded>>")==7);
  assert(layout_poll_due(3000,0,false)&&!layout_poll_due(2999,0,false)&&!layout_poll_due(6000,0,true));
+ {
+  /* Workspace IDs are stable; idx is the current position within each output. */
+  assert(niri_event("{\"WorkspacesChanged\":{\"workspaces\":["
+   "{\"id\":12,\"idx\":1,\"output\":\"eDP-1\",\"is_active\":true,\"is_focused\":true},"
+   "{\"id\":20,\"idx\":1,\"output\":\"DP-2\",\"is_active\":true,\"is_focused\":false},"
+   "{\"id\":8,\"idx\":2,\"output\":\"eDP-1\",\"is_active\":false,\"is_focused\":false}]}}"));
+  assert(count==3&&workspaces[0].id==20&&workspaces[1].id==12&&workspaces[2].id==8);
+  assert(!strcmp(workspaces[1].label,"1")&&!strcmp(workspaces[2].label,"2")&&workspaces[1].active);
+  assert(niri_event("{\"WorkspacesChanged\":{\"workspaces\":["
+   "{\"id\":12,\"idx\":2,\"output\":\"eDP-1\",\"is_active\":true,\"is_focused\":true},"
+   "{\"id\":8,\"idx\":1,\"output\":\"eDP-1\",\"is_active\":false,\"is_focused\":false},"
+   "{\"id\":20,\"idx\":1,\"output\":\"DP-2\",\"is_active\":true,\"is_focused\":false}]}}"));
+  assert(workspaces[0].id==20&&workspaces[1].id==8&&workspaces[2].id==12);
+  assert(!strcmp(workspaces[1].label,"1")&&!strcmp(workspaces[2].label,"2")&&workspaces[2].active);
+  assert(niri_event("{\"WorkspacesChanged\":{\"workspaces\":[{\"id\":12,\"idx\":1,\"output\":null},{\"id\":8,\"idx\":2,\"output\":null}]}}"));
+  assert(count==2&&workspaces[0].id==12&&workspaces[1].id==8);
+  struct json_object*a=json_tokener_parse("[{\"id\":4,\"monitor\":\"DP-2\"},{\"id\":2,\"monitor\":\"eDP-1\"}]");
+  read_ws(a,4,false);assert(count==2&&workspaces[0].id==2&&workspaces[1].id==4&&workspaces[1].active);json_object_put(a);
+  ipc_close();
+ }
  puts("PASS: Niri events and Hyprland workspace/task snapshot parser");
 }

@@ -37,7 +37,14 @@ def records(content, fields):
 
 
 def product_path(path):
-    if path.lower().endswith(('.md','.rst')):
+    parts=pathlib.PurePosixPath(path).parts
+    test_dirs={'test','tests','__tests__','fixture','fixtures','mock','mocks'}
+    # Blood keeps *_tests.blood beside runtime files; several source packages
+    # also contain explicit *_fixture helpers. Test-only fixes must not allocate.
+    stem=pathlib.PurePosixPath(path).stem.lower()
+    test_stem=r'^(tests?|fixtures?|mocks?)([_.-]|$)|[_.-](tests?|fixtures?|mocks?)$'
+    if (path.lower().endswith(('.md','.rst')) or
+        any(part.lower() in test_dirs for part in parts[:-1]) or re.search(test_stem,stem)):
         return False
     return path in {'install.sh','package.blood','workspace.blood','scripts/local-release-install.py',
                     'packaging/arch/PKGBUILD.in','lockscreen/install-pam-arch.sh','lockscreen/package.blood','config-policy/package.blood',

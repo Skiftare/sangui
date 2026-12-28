@@ -42,6 +42,12 @@ with tempfile.TemporaryDirectory() as work:
     expect(plan())
     commit('fix(docs): correct example','docs/example.md','docs')
     expect(plan())
+    # Blood tests live beside runtime sources, not only in tests/ directories.
+    for path in ('src/settings_tests.blood','lockscreen/src/model_tests.blood',
+                 'config-policy/src/config_policy_tests.blood','plugin-sdk/runtime/src/policy_tests.blood',
+                 'src/agent_hub_fixture.blood','native/example_test.c','native/fixtures/sample.c'):
+        commit('fix(tests): correct fixture',path,'fixture')
+        expect(plan())
     feat=commit('feat(panel): add widget','src/main.blood','feature')
     expect(plan(),'v0.0.1')
     # A concurrent initial reservation blocks bootstrap, even before upload.
@@ -56,7 +62,7 @@ with tempfile.TemporaryDirectory() as work:
     expect(plan())
     commit('chore: tidy implementation','src/main.blood','chore')
     expect(plan())
-    fix=commit('fix(panel): update widget','native/panel.c','fix')
+    fix=commit('fix(tests): repair actual widget implementation','native/panel.c','fix')
     expect(plan(),'v0.0.2')
     published('v0.1.0',fix) # explicit larger release resets patch series
     expect(plan())

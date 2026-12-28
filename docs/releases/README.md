@@ -25,8 +25,8 @@ ordinary push to the trusted project's `main` branch may publish the next
 patch prerelease. It looks for a conventional `feat:` / `fix:` commit
 (including scoped or breaking forms) that changes shipped code, assets or
 installation/packaging functionality and still contributes a product file
-change since the last release. Documentation, tests, CI and chores alone do
-not release. The activation commit itself is the initial boundary, so it
+change since the last release. Documentation, tests (including Blood `*_tests.blood` and fixture files
+beside runtime sources), CI and chores alone do not release. The activation commit itself is the initial boundary, so it
 does not publish historical changes or the workflow installation. If no
 numeric tag/release exists, the next qualifying push starts at `v0.0.1`.
 

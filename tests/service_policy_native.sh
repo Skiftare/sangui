@@ -107,3 +107,6 @@ if [ "${WORKSPACE:-}" = "$root" ]; then
         python3 tests/agenda_preview.py "$daemon"
     fi
 fi
+
+# Verify opaque lock surfaces, output identity/focus and hotplug with fixture-only authentication.
+python3 lockscreen/tests/multi_output_protocol.py "$(command -v blood)"

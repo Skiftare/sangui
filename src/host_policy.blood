@@ -1,0 +1,235 @@
+namespace sangui
+
+@derive(Copy)
+priv struct HostRect {x:i32,y:i32,w:i32,h:i32}
+
+priv fn host_clamp(value:i32,lo:i32,hi:i32)->i32 {std.num.max(lo,std.num.min(value,hi))}
+priv fn host_in(r:HostRect,x:i32,y:i32)->bool {
+    x>=r.x&&y>=r.y&&x.to_i64()-r.x.to_i64()<r.w.to_i64()&&y.to_i64()-r.y.to_i64()<r.h.to_i64()
+}
+priv fn host_hit(x:i32,y:i32,rx:i32,ry:i32,w:i32,h:i32)->bool {host_in(HostRect{x:rx,y:ry,w:w,h:h},x,y)}
+
+// Settings page IDs and hit targets are part of the native host ABI.
+@c_fn("sangui_shm_host_settings_origin")
+priv fn host_settings_origin_abi(w:i32)->i32 {host_settings_origin(w)}
+priv fn host_settings_origin(w:i32)->i32 {if w>=780 {180+(w-780)/2} else {(w-600)/2}}
+priv fn host_settings_search_rect(w:i32)->HostRect {
+    let x=if w>=780 {w-298} else {host_settings_origin(w)+288}
+    HostRect{x:x,y:12,w:if w>=780 {244} else {std.num.min(260,w-x-52)},h:34}
+}
+@c_fn("sangui_shm_host_search_rect")
+priv fn host_search_rect_abi(w:i32,mut out:[i32]) {
+    if out.len()<4 {return}
+    let r=host_settings_search_rect(w);out[0]=r.x;out[1]=r.y;out[2]=r.w;out[3]=r.h
+}
+@c_fn("sangui_shm_host_search_visible")
+priv fn host_search_visible_abi(h:i32)->i32 {host_search_visible(h)}
+priv fn host_search_visible(h:i32)->i32 {std.num.max(1,(h-160)/50)}
+@c_fn("sangui_shm_host_wallpaper_height")
+priv fn host_wallpaper_height_abi(h:i32)->i32 {host_wallpaper_height(h)}
+priv fn host_wallpaper_height(h:i32)->i32 {host_clamp(h-456,130,224)}
+
+priv fn host_settings_nav(w:i32,h:i32,page:i32,group_count:i32,menu:bool,search:bool,count:i32,scroll:i32,pages:[i32],x:i32,y:i32)->i32 {
+    let groups=if group_count<=0 {6} else {group_count}
+    if host_hit(x,y,w-44,8,36,36) {return 20500}
+    if host_in(host_settings_search_rect(w),x,y) {return 20300}
+    let ox=host_settings_origin(w)
+    if w>=780 {
+        for i in 0..groups {if host_hit(x,y,10,84+i*48,160,42) {return 20100+i}}
+    } else if host_hit(x,y,ox+20,12,250,34) {return 20000}
+    if menu {
+        for i in 0..groups {if host_hit(x,y,ox+20,116+i*46,560,40) {return 20100+i}}
+        return -1
+    }
+    if search {
+        let visible=std.num.min(host_search_visible(h),std.num.max(0,count-scroll))
+        for j in 0..visible {if host_hit(x,y,ox+20,116+j*50,560,44) {return 20400+j+scroll}}
+        return -1
+    }
+    let n=pages.len().to_i32()
+    if n>1 {
+        let step=560/n
+        for i in 0..n {if host_hit(x,y,ox+20+i*step,70,step-5,34) {return 20200+pages[i.to_u64()]}}
+    }
+    if x<ox+20||x>=ox+580 {return -1}
+    let delta=host_wallpaper_height(h)-224
+    if (page==13&&y>=248&&y<280)||(page==8&&y>=382&&y<414)||(page==17&&y>=282&&y<314)||(page==7&&y>=498+delta&&y<530+delta) {return 20600}
+    -1
+}
+@c_fn("sangui_shm_host_settings_nav")
+priv fn host_settings_nav_abi(w:i32,h:i32,page:i32,groups:i32,menu:i32,search:i32,count:i32,scroll:i32,pages:[i32],x:i32,y:i32)->i32 {
+    host_settings_nav(w,h,page,groups,menu!=0,search!=0,count,scroll,pages,x,y)
+}
+priv fn host_y_row(y:i32,start:i32,end:i32,step:i32,visible:i32)->bool {y>=start&&y<end&&(y-start)%step<visible}
+priv fn host_settings_body(page:i32,advanced:bool,y:i32)->i32 {
+    if page==8 {
+        if y>=116&&y<154 {return 8}
+        if y>=156&&y<194 {return 9}
+        if host_y_row(y,216,372,40,36) {return (y-216)/40}
+        if advanced&&host_y_row(y,416,572,40,36) {return 4+(y-416)/40}
+    } else if page==10 {
+        if host_y_row(y,224,384,56,48) {return (y-224)/56}
+    } else if page==12||page==11||page==13 {
+        if host_y_row(y,128,232,56,48) {return (y-128)/56}
+        if page==12&&host_y_row(y,240,582,38,34) {return 2+2*((y-240)/38)}
+        if page==13&&advanced&&host_y_row(y,288,448,56,48) {return 2+(y-288)/56}
+    } else if page==14 {
+        if y>=128&&y<176 {return 0};if y>=184&&y<232 {return 2};if y>=260&&y<308 {return 1}
+    } else if page==15 {
+        if y>=128&&y<176 {return 0};if y>=184&&y<232 {return 1};if y>=268&&y<324 {return 2};if y>=336&&y<392 {return 3}
+    } else if page==17 {
+        if y>=146&&y<186 {return 0};if y>=190&&y<230 {return 2};if y>=234&&y<274 {return 1}
+        if advanced&&host_y_row(y,322,450,44,40) {return 3+(y-322)/44}
+    } else if page==9&&host_y_row(y,128,352,56,48) {return (y-128)/56}
+    -1
+}
+@c_fn("sangui_shm_host_settings_body")
+priv fn host_settings_body_abi(page:i32,advanced:i32,y:i32)->i32 {host_settings_body(page,advanced!=0,y)}
+priv fn host_settings_advanced(page:i32,row:i32)->bool {
+    (page==13&&row>=2)||(page==8&&row>=4&&row<=7)||(page==17&&row>=3&&row<=5)
+}
+@c_fn("sangui_shm_host_settings_advanced")
+priv fn host_settings_advanced_abi(page:i32,row:i32)->i32 {if host_settings_advanced(page,row) {1} else {0}}
+@c_fn("sangui_shm_host_settings_rows")
+priv fn host_settings_rows_abi(page:i32,h:i32)->i32 {host_settings_rows(page,h)}
+priv fn host_settings_rows(page:i32,h:i32)->i32 {host_clamp((h-(if page==1 {202} else {164})-56)/40,1,16)}
+priv fn host_settings_total(page:i32,advanced:bool,plugins:i32,themes:i32)->i32 {
+    match page {
+        11=>2,10=>3,12=>20,13=>if advanced {5} else {2},14=>3,15=>4,
+        0=>19+plugins,1=>themes+1,2=>10,3=>3,4=>1,5=>1+plugins,6=>6,8=>10,9=>4,17=>7,_=>6
+    }
+}
+@c_fn("sangui_shm_host_settings_total")
+priv fn host_settings_total_abi(page:i32,advanced:i32,plugins:i32,themes:i32)->i32 {host_settings_total(page,advanced!=0,plugins,themes)}
+@c_fn("sangui_shm_host_settings_fallback")
+priv fn host_settings_fallback(page:i32,h:i32,x:i32,y:i32,scroll:i32,themes:i32)->i32 {
+    if page==1&&host_y_row(y,202,202+host_settings_rows(page,h)*40,40,36)&&scroll+(y-202)/40<themes {return 320+(y-202)/40}
+    if page==1&&y>=116&&y<156 {return 319}
+    if page==2&&host_y_row(y,128,588,46,44) {return 370+(y-128)/46}
+    if page==3&&host_y_row(y,168,372,68,56) {return 390+(y-168)/68}
+    if page==4&&y>=232&&y<280 {return 395}
+    if (page==7||page==17)&&y>=112&&y<142&&x>=440 {return 396}
+    -1
+}
+@c_fn("sangui_shm_host_settings_scroll")
+priv fn host_settings_scroll(page:i32,total:i32,rows:i32,scroll:i32,delta:i32)->i32 {
+    let reserved=if page==1||page==5 {1} else {0}
+    host_clamp(scroll+delta,0,std.num.max(0,total-rows-reserved))
+}
+
+@c_fn("sangui_shm_host_places_visible")
+priv fn host_places_visible_abi(h:i32)->i32 {host_places_visible(h)}
+priv fn host_places_visible(h:i32)->i32 {host_clamp((h-248)/50,1,7)}
+priv fn host_places_hit(h:i32,form:bool,count:i32,scroll:i32,custom:u32,x:i32,y:i32)->i32 {
+    if x<20||x>=580 {return -1}
+    if form {
+        if y>=132&&y<180 {return 24075}
+        if y>=188&&y<236 {return if x>=530&&x<564&&y>=196&&y<228 {24086} else {24076}}
+        if y>=244&&y<292 {return if x>=530&&x<564&&y>=252&&y<284 {24087} else {24077}}
+        if y>=322&&y<358&&x<154 {return 24003}
+        if y>=322&&y<358&&x>=166&&x<300 {return 24004}
+        return -1
+    }
+    if y>=116&&y<160 {return 24000}
+    if y>=167&&y<197&&count<12 {
+        if x>=440 {return 24001};if x<220 {return 24002}
+    }
+    if y<204 {return -1}
+    let local=(y-204)/50;let rem=(y-204)%50
+    if local>=host_places_visible(h)||rem>=46 {return -1}
+    let i=scroll+local
+    if i<0||i>=count||i>=12 {return -1}
+    if rem>=7&&rem<39 {
+        if x>=540&&x<572 {return 24100+i*4+3}
+        if x>=504&&x<536&&i+1<count {return 24100+i*4+2}
+        if x>=468&&x<500&&i>0 {return 24100+i*4+1}
+    }
+    if x<460&&(custom&(1u32<<i.to_u32()))!=0 {return 24100+i*4}
+    -1
+}
+@c_fn("sangui_shm_host_places_hit")
+priv fn host_places_hit_abi(h:i32,form:i32,count:i32,scroll:i32,custom:u32,x:i32,y:i32)->i32 {host_places_hit(h,form!=0,count,scroll,custom,x,y)}
+
+priv fn host_context_rect(w:i32,h:i32,mode:i32,ax:i32,ay:i32)->HostRect {
+    let cw=std.num.max(1,std.num.min(if mode==1 {236} else {320},w-16))
+    let ch=std.num.max(1,std.num.min(if mode==1 {152} else {300},h-16))
+    let x=if ax+cw>w-8 {ax-cw} else {ax};let y=if ay+ch>h-8 {ay-ch} else {ay}
+    HostRect{x:host_clamp(x,8,std.num.max(8,w-8-cw)),y:host_clamp(y,8,std.num.max(8,h-8-ch)),w:cw,h:ch}
+}
+@c_fn("sangui_shm_host_context_rect")
+priv fn host_context_rect_abi(w:i32,h:i32,mode:i32,ax:i32,ay:i32,mut out:[i32]) {
+    if out.len()<4 {return};let r=host_context_rect(w,h,mode,ax,ay);out[0]=r.x;out[1]=r.y;out[2]=r.w;out[3]=r.h
+}
+@c_fn("sangui_shm_host_context_row")
+priv fn host_context_row_abi(h:i32,mode:i32)->i32 {host_context_row(h,mode)}
+priv fn host_context_row(h:i32,mode:i32)->i32 {std.num.max(1,(h-(if mode==1 {40} else {94}))/4)}
+priv fn host_context_pick(r:HostRect,mode:i32,x:i32,y:i32)->i32 {
+    let row=host_context_row(r.h,mode);let start=if mode==1 {32} else {36}
+    if host_hit(x,y,r.x,r.y+start,r.w,4*row) {(y-r.y-start)/row} else {-1}
+}
+@c_fn("sangui_shm_host_context_pick")
+priv fn host_context_pick_abi(rx:i32,ry:i32,w:i32,h:i32,mode:i32,x:i32,y:i32)->i32 {host_context_pick(HostRect{x:rx,y:ry,w:w,h:h},mode,x,y)}
+priv fn host_context_field(r:HostRect,field:i32)->HostRect {
+    let row=host_context_row(r.h,2);let yy=r.y+36+field*row;let compact=row<40
+    let ix=r.x+(if compact {76} else {12});let iy=yy+(if compact {1} else {19})
+    HostRect{x:ix,y:iy,w:r.x+r.w-12-ix,h:if compact {std.num.max(18,row-2)} else {std.num.min(25,row-20)}}
+}
+@c_fn("sangui_shm_host_context_field")
+priv fn host_context_field_abi(rx:i32,ry:i32,w:i32,h:i32,field:i32,mut out:[i32]) {
+    if out.len()<4 {return};let r=host_context_field(HostRect{x:rx,y:ry,w:w,h:h},field);out[0]=r.x;out[1]=r.y;out[2]=r.w;out[3]=r.h
+}
+priv fn host_context_browse(r:HostRect,mode:i32,x:i32,y:i32)->bool {
+    if mode!=2||r.w<180 {return false};let f=host_context_field(r,1)
+    host_hit(x,y,r.x+r.w-42,f.y,30,f.h)
+}
+@c_fn("sangui_shm_host_context_browse")
+priv fn host_context_browse_abi(rx:i32,ry:i32,w:i32,h:i32,mode:i32,x:i32,y:i32)->i32 {if host_context_browse(HostRect{x:rx,y:ry,w:w,h:h},mode,x,y) {1} else {0}}
+
+@c_fn("sangui_shm_host_motion_sample")
+priv fn host_motion_sample_abi(from:f64,target:f64,age:u64,duration:i32)->f64 {host_motion_sample(from,target,age,duration)}
+priv fn host_motion_sample(from:f64,target:f64,age:u64,duration:i32)->f64 {
+    if duration<=0||age>=duration.to_u64() {return target}
+    let v=1.0-age.to_f64()/duration.to_f64()
+    from+(target-from)*(1.0-v*v*v)
+}
+@c_fn("sangui_shm_host_drag_sample")
+priv fn host_drag_sample(from:i32,target:i32,age:u64,duration:i32)->i32 {
+    if duration<=0||age>=duration.to_u64()||from==target {return target}
+    let delta=host_motion_sample(0.0,(target-from).to_f64(),age,duration)
+    from+(if delta>=0.0 {(delta+0.5).to_i32()} else {(delta-0.5).to_i32()})
+}
+@c_fn("sangui_shm_host_blend")
+priv fn host_blend(a:u32,b:u32,t:f64)->u32 {
+    let color=0u32
+    for j in 0..3u32 {let shift=j*8;let c=((a>>shift&255).to_f64()*(1.0-t)+(b>>shift&255).to_f64()*t).to_u32();color=color|(c<<shift)}
+    color
+}
+@c_fn("sangui_shm_host_open_component")
+priv fn host_open_component(mode:i32)->i32 {
+    match mode {1=>0,2=>1,4|6|8|72|74|75|76|80|82|83=>3,_=>-1}
+}
+
+// The XKB keysym constants below are stable protocol values, not keycodes.
+@c_fn("sangui_shm_host_nav_key")
+priv fn host_nav_key(mode:i32,sym:u32)->i32 {
+    match sym {0xff0d|0xff8d=>1,0xff52=>2,0xff54=>3,0xff51=>4,0xff53=>5,0xff09=>6,0x20=>if mode==3||mode==5||mode==6 {7} else {0},_=>0}
+}
+priv fn host_text_action(sym:u32,ctrl:bool)->i32 {
+    if ctrl&&(sym==0x61||sym==0x41||sym==0x06c6||sym==0x06e6) {return 8}
+    match sym {0xff08=>if ctrl {3} else {2},0xff51=>if ctrl {11} else {4},0xff53=>if ctrl {12} else {5},0xff50=>6,0xff57=>7,0xffff=>if ctrl {0} else {9},_=>0}
+}
+@c_fn("sangui_shm_host_text_action")
+priv fn host_text_action_abi(sym:u32,ctrl:i32)->i32 {host_text_action(sym,ctrl!=0)}
+priv fn host_paste_key(sym:u32,ctrl:bool,alt:bool,logo:bool)->bool {ctrl&&!alt&&!logo&&(sym==0x76||sym==0x56||sym==0x06cd||sym==0x06ed)}
+@c_fn("sangui_shm_host_paste_key")
+priv fn host_paste_key_abi(sym:u32,ctrl:i32,alt:i32,logo:i32)->i32 {if host_paste_key(sym,ctrl!=0,alt!=0,logo!=0) {1} else {0}}
+priv fn host_picker_key(sym:u32,text:bool,ctrl:bool)->i32 {
+    match sym {
+        0xff52=>1,0xff54=>2,0xff55=>3,0xff56=>4,0xff0d|0xff8d=>5,
+        0xff08=>if text {15} else {6},0xff1b=>7,0xff09=>8,0xff51=>16,0xff53=>17,
+        0x68|0x48=>if ctrl {9} else {0},0x61|0x41=>if ctrl {18} else {0},
+        0xff50=>if !text {13} else {0},_=>0
+    }
+}
+@c_fn("sangui_shm_host_picker_key")
+priv fn host_picker_key_abi(sym:u32,text:i32,ctrl:i32)->i32 {host_picker_key(sym,text!=0,ctrl!=0)}

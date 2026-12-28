@@ -1,0 +1,71 @@
+namespace sangui
+
+test "settings layout uses the same margins on both sides of wide breakpoint" {
+    assert host_settings_origin(600)==0
+    assert host_settings_origin(779)==89
+    assert host_settings_origin(780)==180
+    assert host_settings_origin(900)==240
+    assert host_settings_nav(900,680,10,0,false,false,0,0,[10],20,90)==20100
+    assert host_settings_nav(900,680,10,0,false,false,0,0,[10],880,12)==20500
+    assert host_settings_nav(600,620,15,0,true,false,0,0,[15,9],40,306)==20104
+    assert host_settings_nav(900,680,10,0,false,true,14,2,[10],270,166)==20403
+    assert host_settings_nav(900,680,10,0,false,true,14,2,[10],270,160)==-1
+    assert host_settings_nav(900,680,12,0,false,false,0,0,[1,12,6,7,18],380,80)==20212
+    assert host_settings_nav(900,680,8,0,false,false,0,0,[8,5],300,382)==20600
+}
+
+test "settings rows exclude inter-row gaps and hidden advanced controls" {
+    assert host_settings_body(8,false,116)==8&&host_settings_body(8,false,154)==-1
+    assert host_settings_body(8,false,416)==-1&&host_settings_body(8,true,416)==4
+    assert host_settings_body(12,false,240)==2&&host_settings_body(12,false,277)==-1
+    assert host_settings_body(14,false,184)==2&&host_settings_body(14,false,260)==1
+    assert host_settings_body(17,false,190)==2&&host_settings_body(17,true,410)==5
+    assert host_settings_advanced(17,5)&&!host_settings_advanced(17,6)
+    assert host_settings_rows(1,620)==9&&host_settings_rows(10,350)==3
+    assert host_settings_total(13,false,2,2)==2&&host_settings_total(13,true,2,2)==5
+}
+
+test "Places hit mapping excludes gaps and cannot reorder beyond first or last item" {
+    assert host_places_visible(680)==7&&host_places_visible(250)==1
+    assert host_places_hit(680,false,3,0,4,50,116)==24000
+    assert host_places_hit(680,false,3,0,4,450,180)==24001
+    assert host_places_hit(680,false,12,0,4,450,180)==-1
+    assert host_places_hit(680,false,3,0,4,480,214)==-1
+    assert host_places_hit(680,false,3,0,4,510,314)==-1
+    assert host_places_hit(680,false,3,0,4,80,312)==24108
+    assert host_places_hit(680,false,3,0,4,550,312)==24111
+    assert host_places_hit(680,false,3,0,4,80,300)==-1
+    assert host_places_hit(680,true,3,0,4,531,196)==24086
+    assert host_places_hit(680,true,3,0,4,529,196)==24076
+}
+
+test "shortcut context fits a screen and maintains edit and browse hit geometry" {
+    let r=host_context_rect(600,400,1,580,390)
+    assert r.x==344&&r.y==238&&r.w==236&&r.h==152
+    let e=host_context_rect(300,220,2,290,210)
+    assert e.x==8&&e.y==8&&e.w==284&&e.h==204
+    assert host_context_pick(r,1,350,270)==0&&host_context_pick(r,1,350,269)==-1
+    assert host_context_pick(r,1,350,381)==3&&host_context_pick(r,1,580,270)==-1
+    assert host_context_browse(e,2,252,73)&&!host_context_browse(e,2,249,73)
+    let f=host_context_field(e,1)
+    assert f.x==84&&f.y==72&&f.h==25
+}
+
+test "host motion preserves rounded drag displacement and fractional fades" {
+    assert host_drag_sample(0,100,50,100)==88&&host_drag_sample(100,0,50,100)==12
+    assert host_drag_sample(0,100,100,100)==100
+    assert host_motion_sample(0.0,1.0,50,100)==0.875
+    assert host_blend(0x102030u32,0x405060u32,0.5)==0x283848u32
+    assert host_open_component(1)==0&&host_open_component(2)==1&&host_open_component(83)==3&&host_open_component(0)==-1
+}
+
+test "host key policy gates modifiers and preserves Russian layout edit shortcuts" {
+    assert host_text_action(0x06c6,true)==8&&host_text_action(0x06e6,true)==8
+    assert host_text_action(0xff08,true)==3&&host_text_action(0xff08,false)==2
+    assert host_text_action(0xff51,true)==11&&host_text_action(0xff53,false)==5
+    assert host_text_action(0xffff,true)==0&&host_text_action(0xffff,false)==9
+    assert host_paste_key(0x06cd,true,false,false)&&!host_paste_key(0x76,true,true,false)
+    assert host_nav_key(3,0x20)==7&&host_nav_key(1,0x20)==0
+    assert host_picker_key(0xff08,true,false)==15&&host_picker_key(0xff08,false,false)==6
+    assert host_picker_key(0x6c,true,true)==0
+}

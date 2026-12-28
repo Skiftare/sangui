@@ -20,6 +20,7 @@
 #include "control_center.h"
 #include "settings_controls.h"
 #include "settings_groups.h"
+#include "host_policy_abi.h"
 #include "semantic_icons_settings.h"
 #include "plugin_settings.h"
 /* Picker backend is provided by the shared chooser feature. Weak declarations
@@ -318,14 +319,14 @@ static void paste_step(struct host*s){
 }
 static int transition_component(struct host*s){return s->mode==1&&s->home_folder_anim_view>=1000?MOTION_FOLDER:MOTION_HOVER;}
 static void transition(struct host*s){if(s->mode==1&&s->animating&&s->home_folder_anim_view>=1000)return;if(s->display&&s->mode!=2&&cfg_animation_enabled(MOTION_HOVER)){s->animation_start=millis();s->animating=true;}else s->animating=false;}
-static double motion_progress(struct host*s){int c=transition_component(s);if(!s->animating||!cfg_animation_enabled(c))return 1;double t=(millis()-s->animation_start)/(double)cfg_animation_ms(c);if(t>=1)return 1;double v=1-t;return 1-v*v*v;}
-static int opening_component(struct host*s){if(s->mode==1)return MOTION_START;if(s->mode==2)return MOTION_RUNNER_OPEN;if(s->mode==4||s->mode==6||s->mode==8||s->mode==72||s->mode==74||s->mode==75||s->mode==76||s->mode==80||s->mode==82||s->mode==83)return MOTION_POPUP;return -1;}
+static double motion_progress(struct host*s){int c=transition_component(s);return !s->animating||!cfg_animation_enabled(c)?1:sangui_shm_host_motion_sample(0,1,millis()-s->animation_start,cfg_animation_ms(c));}
+static int opening_component(struct host*s){return sangui_shm_host_open_component(s->mode);}
 static void opening_step(struct host*s){
  int c=opening_component(s);uint64_t now=millis();s->open_alpha=1.0;s->open_group=false;int shift=0;
  if(!s->open_started){s->open_started=true;s->open_component=c;s->open_style=cfg_animation_style(c);s->open_duration=cfg_animation_ms(c);s->open_time=now;s->open_animating=s->display&&c>=0&&cfg_animation_enabled(c);}
  uint64_t age=s->open_preview?(uint64_t)s->open_preview_age:now-s->open_time;
  if(s->open_animating&&cfg_animation_enabled(c)&&age<(uint64_t)s->open_duration){
-   double t=age/(double)s->open_duration,v=1.0-t,p=1.0-v*v*v;
+   double p=sangui_shm_host_motion_sample(0,1,age,s->open_duration);
    if(s->open_style==2||c==MOTION_RUNNER_OPEN)s->open_alpha=.35+.65*p;
    else shift=(int)round(10*(1.0-p));
  }else s->open_animating=false;
@@ -336,7 +337,7 @@ static void opening_step(struct host*s){
 void sangui_shm_preview_open(uint64_t h,int32_t age){struct host*s=host(h);int c=opening_component(s);s->open_started=true;s->open_preview=true;s->open_preview_age=CLAMP(age,0,1000);s->open_component=c;s->open_style=cfg_animation_style(c);s->open_duration=cfg_animation_ms(c);s->open_time=millis();s->open_animating=c>=0&&cfg_animation_enabled(c);}
 int32_t sangui_shm_animation_enabled(int32_t c){return cfg_animation_enabled(c);}
 int32_t sangui_shm_animation_ms(int32_t c){return cfg_animation_ms(c);}
-static uint32_t blend(uint32_t a,uint32_t b,double t){uint32_t c=0;for(int j=0;j<24;j+=8)c|=((uint32_t)((a>>j&255)*(1-t)+(b>>j&255)*t))<<j;return c;}
+static uint32_t blend(uint32_t a,uint32_t b,double t){return sangui_shm_host_blend(a,b,t);}
 static bool feedback_mode(struct host*s){return s->mode==7||s->mode==71||s->mode==74||s->mode==76||s->mode==80||s->mode==81||s->mode==83;}
 static bool control_equal(struct control_rect a,struct control_rect b){return a.x==b.x&&a.y==b.y&&a.w==b.w&&a.h==b.h&&a.role==b.role;}
 static struct control_rect control_at(struct host*s,int x,int y){
@@ -344,10 +345,7 @@ static struct control_rect control_at(struct host*s,int x,int y){
  for(int i=s->cursor_hit_count-1;i>=0;i--){struct control_rect r=s->cursor_hits[i];if(x>=r.x&&x-r.x<r.w&&y>=r.y&&y-r.y<r.h)return r.role==POINTER_HAND?r:(struct control_rect){0};}
  return (struct control_rect){0};
 }
-static double feedback_sample(struct control_feedback*f,uint64_t now){
- if(!f->duration||now-f->at>=(uint64_t)f->duration)return f->to;
- double v=1-(now-f->at)/(double)f->duration;return f->from+(f->to-f->from)*(1-v*v*v);
-}
+static double feedback_sample(struct control_feedback*f,uint64_t now){return sangui_shm_host_motion_sample(f->from,f->to,now-f->at,f->duration);}
 static void feedback_target(struct host*s,struct control_feedback*f,double target,uint64_t now){
  if(f->to==target)return;double from=feedback_sample(f,now);f->from=from;f->to=target;f->at=now;
  f->duration=s->display&&cfg_animation_enabled(MOTION_HOVER)?(target>1||from>1?MAX(60,cfg_animation_ms(MOTION_HOVER)*3/4):cfg_animation_ms(MOTION_HOVER)):0;
@@ -391,7 +389,7 @@ static void control_tip_draw(struct host*s){
  ui_fill(s->cr,x,y,w,ht,6,cfg_color(C_CARD));ui_outline(s->cr,x,y,w,ht,6,1,cfg_color(C_LINE));ui_text_fit(s->cr,s->control_tip,x+10,y,w-20,ht,12,0,cfg_color(C_TEXT));
 }
 static int reorder_slot(int i,int source,int target){if(source<0||target<0||source==target)return i;if(i==source)return target;if(source<target&&i>source&&i<=target)return i-1;if(source>target&&i>=target&&i<source)return i+1;return i;}
-static int drag_sample(int from,int to,uint64_t at,uint64_t now,int duration){if(now-at>=(uint64_t)duration||from==to)return to;double v=1-(now-at)/(double)duration;return from+(int)round((to-from)*(1-v*v*v));}
+static int drag_sample(int from,int to,uint64_t at,uint64_t now,int duration){return sangui_shm_host_drag_sample(from,to,now-at,duration);}
 static void drag_visual_position(struct host*s,uint64_t id,int bx,int by,int gx,int gy,bool dragging,int*x,int*y){
  *x=gx;*y=gy;if(!id)return;
  int index=-1,empty=-1;for(int i=0;i<64;i++){if(s->drag_visuals[i].id==id){index=i;break;}if(!s->drag_visuals[i].id)empty=i;}
@@ -516,7 +514,7 @@ static void grab_cleared(void*d,struct wl_proxy*g){(void)g;struct host*s=d;if(!s
 static int task_hit_at(struct host*s,int x){
  for(int i=0;i<s->task_hit_count;i++)if(x>=s->task_hits[i].x&&x<s->task_hits[i].x+s->task_hits[i].w)return i;return -1;
 }
-static int settings_origin(struct host*s){return s->width>=780?180+(s->width-780)/2:(s->width-600)/2;}
+static int settings_origin(struct host*s){return sangui_shm_host_settings_origin(s->width);}
 static int wallpaper_preview_height(struct host*s);
 static int settings_page(struct host*s){return s->settings_tab==SG_WALLPAPER&&s->video_settings?SG_VIDEO:s->settings_tab;}
 static bool settings_picker_native(struct host*s){
@@ -626,7 +624,7 @@ static bool settings_places_available(void){
  return cfg_start_places_enabled&&cfg_start_places_ids&&cfg_start_place_label&&cfg_start_place_path&&cfg_start_place_icon&&
     cfg_start_places_set_enabled&&cfg_start_places_set_ids&&cfg_start_place_set&&cfg_start_place_remove;
 }
-static int settings_places_visible(struct host*s){return CLAMP((s->height-204-44)/50,1,7);}
+static int settings_places_visible(struct host*s){return sangui_shm_host_places_visible(s->height);}
 static bool settings_place_is_custom(const char*id){return id&&g_str_has_prefix(id,"custom-");}
 static void settings_places_snapshot(struct host*s){
  s->settings_place_count=0;if(!settings_places_available())return;
@@ -636,83 +634,22 @@ static void settings_places_snapshot(struct host*s){
 }
 static int settings_place_hit(struct host*s,int x,int y){
  if(!settings_places_available()||s->settings_tab!=SG_PLACES)return -1;
- x-=settings_origin(s);if(x<20||x>=580)return -1;
- if(s->settings_place_form){
-   if(y>=132&&y<180)return 24075;if(y>=188&&y<236)return x>=530&&x<564&&y>=196&&y<228?24086:24076;if(y>=244&&y<292)return x>=530&&x<564&&y>=252&&y<284?24087:24077;
-   if(y>=322&&y<358&&x>=20&&x<154)return 24003;if(y>=322&&y<358&&x>=166&&x<300)return 24004;
-   return -1;
- }
- if(y>=116&&y<160)return 24000;
- if(y>=167&&y<197&&x>=440&&s->settings_place_count<12)return 24001;
- if(y>=167&&y<197&&x>=20&&x<220&&s->settings_place_count<12)return 24002;
- int local=(y-204)/50;if(y<204||local>=settings_places_visible(s)||(y-204)%50>=46)return -1;
- int i=s->settings_place_scroll+local;if(i>=s->settings_place_count)return -1;
- if((y-204)%50>=7&&(y-204)%50<39){
-   if(x>=540&&x<572)return 24100+i*4+3;
-   if(x>=504&&x<536&&i+1<s->settings_place_count)return 24100+i*4+2;
-   if(x>=468&&x<500&&i>0)return 24100+i*4+1;
- }
- if(x>=20&&x<460&&settings_place_is_custom(s->settings_place_ids[i]))return 24100+i*4;
- return -1;
+ uint32_t custom=0;for(int i=0;i<s->settings_place_count&&i<12;i++)if(settings_place_is_custom(s->settings_place_ids[i]))custom|=1u<<i;
+ return sangui_shm_host_places_hit(s->height,s->settings_place_form,s->settings_place_count,s->settings_place_scroll,custom,x-settings_origin(s),y);
 }
 static bool settings_content_hidden(struct host*s){return s->settings_group_menu||settings_searching(s)||settings_picker_native(s);}
-static int settings_search_visible(struct host*s){return MAX(1,(s->height-116-44)/50);}
-static int settings_search_rect(struct host*s,int*x,int*y,int*w,int*h){
- *x=s->width>=780?s->width-298:settings_origin(s)+288;*y=12;*w=s->width>=780?244:MIN(260,s->width-*x-52);*h=34;
- return *w>0;
-}
-static bool sg_in(int x,int y,int rx,int ry,int w,int h){return x>=rx&&x<rx+w&&y>=ry&&y<ry+h;}
+static int settings_search_visible(struct host*s){return sangui_shm_host_search_visible(s->height);}
+static int settings_search_rect(struct host*s,int*x,int*y,int*w,int*h){int32_t r[4]={0};sangui_shm_host_search_rect(s->width,r,4);*x=r[0];*y=r[1];*w=r[2];*h=r[3];return *w>0;}
 /* 20000 group selector, 20100.. groups, 20200.. pages, 20300 search,
  * 20400.. search results, 20500 close, 20600 advanced switch. */
 static int settings_nav_hit(struct host*s,int x,int y){
- int sx,sy,sw,sh;settings_search_rect(s,&sx,&sy,&sw,&sh);
- if(sg_in(x,y,s->width-44,8,36,36))return 20500;
- if(sg_in(x,y,sx,sy,sw,sh))return 20300;
- int ox=settings_origin(s),g=settings_group(s);
- if(s->width>=780){
-   for(int i=0;i<settings_group_count();i++)if(sg_in(x,y,10,84+i*48,160,42))return 20100+i;
- }else if(sg_in(x,y,ox+20,12,250,34))return 20000;
- if(s->settings_group_menu){
-   for(int i=0;i<settings_group_count();i++)if(sg_in(x,y,ox+20,116+i*46,560,40))return 20100+i;
-   return -1;
- }
- if(settings_searching(s)){
-   int n=settings_search_refresh(s),visible=settings_search_visible(s);
-   for(int j=0;j<visible&&j+s->settings_search_scroll<n;j++)
-     if(sg_in(x,y,ox+20,116+j*50,560,44))return 20400+j+s->settings_search_scroll;
-   return -1;
- }
- int count=settings_group_page_count(g),step=count?560/count:0;
- for(int i=0;i<(count>1?count:0);i++)if(sg_in(x,y,ox+20+i*step,70,step-5,34))return 20200+settings_group_page(g,i);
- if(x<ox+20||x>=ox+580)return -1;
- int a=settings_page(s);if((a==SG_PANEL_BEHAVIOR&&y>=248&&y<280)||
- (a==SG_LOCK&&y>=382&&y<414)||(a==SG_VIDEO&&y>=282&&y<314)||(a==SG_WALLPAPER&&y>=498+wallpaper_preview_height(s)-224&&y<530+wallpaper_preview_height(s)-224))return 20600;
- return -1;
+ int group=settings_group(s);return sangui_shm_host_settings_nav(s->width,s->height,settings_page(s),settings_group_count(),s->settings_group_menu,settings_searching(s),settings_search_refresh(s),s->settings_search_scroll,sg_groups[group].pages,settings_group_page_count(group),x,y);
 }
-static int settings_body_row(struct host*s,int y){
- if(s->settings_tab==SG_LOCK){
-   if(y>=116&&y<154)return 8;if(y>=156&&y<194)return 9;
-   if(y>=216&&y<372&&(y-216)%40<36)return (y-216)/40;
-   if(s->settings_advanced&&y>=416&&y<572&&(y-416)%40<36)return 4+(y-416)/40;
- }else if(s->settings_tab==SG_PROFILE){if(y>=224&&y<384&&(y-224)%56<48)return (y-224)/56;}
- else if(s->settings_tab==SG_STYLE||s->settings_tab==SG_DISPLAYS||s->settings_tab==SG_PANEL_BEHAVIOR){
-   if(y>=128&&y<232&&(y-128)%56<48)return (y-128)/56;
-   if(s->settings_tab==SG_STYLE&&y>=240&&y<582&&(y-240)%38<34)return 2+2*((y-240)/38);
-   if(s->settings_tab==SG_PANEL_BEHAVIOR&&s->settings_advanced&&y>=288&&y<448&&(y-288)%56<48)return 2+(y-288)/56;
- }else if(s->settings_tab==SG_LAUNCHER){if(y>=128&&y<176)return 0;if(y>=184&&y<232)return 2;if(y>=260&&y<308)return 1;}
- else if(s->settings_tab==SG_SERVICES){if(y>=128&&y<176)return 0;if(y>=184&&y<232)return 1;if(y>=268&&y<324)return 2;if(y>=336&&y<392)return 3;}
- else if(s->settings_tab==SG_WALLPAPER&&s->video_settings){if(y>=146&&y<186)return 0;if(y>=190&&y<230)return 2;if(y>=234&&y<274)return 1;if(s->settings_advanced&&y>=322&&y<450&&(y-322)%44<40)return 3+(y-322)/44;}
- else if(s->settings_tab==SG_SCREENSHOT){if(y>=128&&y<352&&(y-128)%56<48)return (y-128)/56;}
- return -1;
-}
-static bool setting_advanced_row(struct host*s,int row){
- return (s->settings_tab==SG_PANEL_BEHAVIOR&&row>=2)||(s->settings_tab==SG_LOCK&&row>=4&&row<=7)||(s->settings_tab==SG_WALLPAPER&&s->video_settings&&row>=3&&row<=5);
-}
-static int settings_rows(struct host*s){int n=(s->height-(s->settings_tab==1?202:164)-56)/40;return n<1?1:n>16?16:n;}
-static int wallpaper_preview_height(struct host*s){int h=s->height-456;return h<130?130:h>224?224:h;}
-static int settings_total(struct host*s){
- return s->settings_tab==SG_DISPLAYS?2:s->settings_tab==SG_PROFILE?3:s->settings_tab==SG_STYLE?20:s->settings_tab==SG_PANEL_BEHAVIOR?(s->settings_advanced?5:2):s->settings_tab==SG_LAUNCHER?3:s->settings_tab==SG_SERVICES?4:s->settings_tab==0?19+cfg_plugin_count():s->settings_tab==1?cfg_theme_count()+1:s->settings_tab==2?10:s->settings_tab==3?3:s->settings_tab==4?1:s->settings_tab==5?1+cfg_plugin_count():s->settings_tab==6?6:s->settings_tab==8?10:s->settings_tab==9?4:s->settings_tab==7&&s->video_settings?7:6;
-}
+static int settings_body_row(struct host*s,int y){return sangui_shm_host_settings_body(settings_page(s),s->settings_advanced,y);}
+static bool setting_advanced_row(struct host*s,int row){return sangui_shm_host_settings_advanced(settings_page(s),row)!=0;}
+static int settings_rows(struct host*s){return sangui_shm_host_settings_rows(settings_page(s),s->height);}
+static int wallpaper_preview_height(struct host*s){return sangui_shm_host_wallpaper_height(s->height);}
+static int settings_total(struct host*s){return sangui_shm_host_settings_total(settings_page(s),s->settings_advanced,cfg_plugin_count(),cfg_theme_count());}
 static int widget_hit_at(struct host*s,int x,int y){
  for(int i=0;i<s->widget_hits_count;i++){struct widget_hit*r=&s->widget_hits[i];if(x>=r->x&&x<r->x+r->w&&y>=r->y&&y<r->y+r->h)return i;}return -1;
 }
@@ -771,29 +708,14 @@ static int setting_popup_pick(struct host*s,int x,int y){
  int i=s->setting_dropdown_scroll+(y-s->setting_popup_y-4)/28;return i<setting_options(s->setting_dropdown)?i:-1;
 }
 static void context_place(struct host*s){
- if(!s->app_context)return;
- s->context_w=MAX(1,MIN(s->app_context==1?236:320,s->width-16));
- s->context_h=MAX(1,MIN(s->app_context==1?152:300,s->height-16));
- int x=s->context_anchor_x,y=s->context_anchor_y;
- if(x+s->context_w>s->width-8)x-=s->context_w;
- if(y+s->context_h>s->height-8)y-=s->context_h;
- s->context_x=CLAMP(x,8,MAX(8,s->width-8-s->context_w));
- s->context_y=CLAMP(y,8,MAX(8,s->height-8-s->context_h));
+ if(!s->app_context)return;int32_t r[4]={0};sangui_shm_host_context_rect(s->width,s->height,s->app_context,s->context_anchor_x,s->context_anchor_y,r,4);
+ s->context_x=r[0];s->context_y=r[1];s->context_w=r[2];s->context_h=r[3];
 }
-static int context_menu_row(struct host*s){return MAX(1,(s->context_h-40)/4);}
-static int context_pick(struct host*s,int x,int y){
- x-=s->context_x;y-=s->context_y;int row=context_menu_row(s);
- return x>=0&&x<s->context_w&&y>=32&&y<32+4*row?(y-32)/row:-1;
-}
-static int context_field_row(struct host*s){return MAX(1,(s->context_h-94)/4);}
-static int context_edit_pick(struct host*s,int x,int y){
- x-=s->context_x;y-=s->context_y;int row=context_field_row(s);
- return x>=0&&x<s->context_w&&y>=36&&y<36+4*row?(y-36)/row:-1;
-}
-static bool context_icon_browse(struct host*s,int x,int y){
- if(s->app_context!=2||s->context_w<180)return false;int row=context_field_row(s),yy=s->context_y+36+row,iy=yy+(row<40?1:19),ih=row<40?MAX(18,row-2):MIN(25,row-20);
- return x>=s->context_x+s->context_w-42&&x<s->context_x+s->context_w-12&&y>=iy&&y<iy+ih;
-}
+static int context_menu_row(struct host*s){return sangui_shm_host_context_row(s->context_h,1);}
+static int context_pick(struct host*s,int x,int y){return sangui_shm_host_context_pick(s->context_x,s->context_y,s->context_w,s->context_h,1,x,y);}
+static int context_field_row(struct host*s){return sangui_shm_host_context_row(s->context_h,2);}
+static int context_edit_pick(struct host*s,int x,int y){return sangui_shm_host_context_pick(s->context_x,s->context_y,s->context_w,s->context_h,2,x,y);}
+static bool context_icon_browse(struct host*s,int x,int y){return sangui_shm_host_context_browse(s->context_x,s->context_y,s->context_w,s->context_h,s->app_context,x,y)!=0;}
 static int alias_remove_at(struct host*s,int x,int y){
  if(s->app_context!=2||s->edit_field==3)return -1;
  for(int i=0;i<s->alias_hit_count;i++){int l=s->alias_hits[i].x,t=s->alias_hits[i].y;if(x>=l&&x<l+s->alias_hits[i].w&&y>=t&&y<t+s->alias_hits[i].h)return s->alias_hits[i].index;}
@@ -897,13 +819,7 @@ static int zone(struct host*s,int x,int y){
    x-=settings_origin(s);if(x<20||x>=580)return -1;
    if(s->settings_tab==SG_PLUGINS)return plugin_settings_hit(s->plugin_settings,x,y,s->height);
    int row=settings_body_row(s,y);if(row>=0){struct setting_hit*r=setting_by_row(s,row);return r&&!setting_enabled(r->code)?-1:23000+row;}
-   if(s->settings_tab==SG_THEMES&&y>=202&&y<202+settings_rows(s)*40&&(y-202)%40<36&&s->settings_scroll+(y-202)/40<cfg_theme_count())return 320+(y-202)/40;
-   if(s->settings_tab==SG_THEMES&&y>=116&&y<156)return 319;
-   if(s->settings_tab==SG_LEGACY&&y>=128&&y<588&&(y-128)%46<44)return 370+(y-128)/46;
-   if(s->settings_tab==SG_LANGUAGE&&y>=168&&y<372&&(y-168)%68<56)return 390+(y-168)/68;
-   if(s->settings_tab==SG_TRAY&&y>=232&&y<280)return 395;
-   if(s->settings_tab==SG_WALLPAPER&&s->video_settings&&y>=112&&y<142&&x>=440)return 396;
-   if(s->settings_tab==SG_WALLPAPER&&!s->video_settings&&y>=112&&y<142&&x>=440)return 396;
+   return sangui_shm_host_settings_fallback(settings_page(s),s->height,x,y,s->settings_scroll,cfg_theme_count());
  }else if(s->mode==4){
    int t=tray_menu_pick(s,x,y);if(t>=0)return 400+t;
  }else if(s->mode==6){
@@ -981,9 +897,8 @@ static int pointer_role(struct host*s){
    if(context_icon_browse(s,x,y))return POINTER_HAND;
    if(alias_remove_at(s,x,y)>=0)return POINTER_HAND;
    int field=context_edit_pick(s,x,y);
-   if(field>=0){int row=context_field_row(s),yy=s->context_y+36+field*row;bool compact=row<40;
-     int ix=s->context_x+(compact?76:12),iy=yy+(compact?1:19);
-     if(in_rect(x,y,ix,iy,s->context_x+s->context_w-12-ix,compact?MAX(18,row-2):MIN(25,row-20)))return POINTER_TEXT;
+   if(field>=0){int32_t r[4];sangui_shm_host_context_field(s->context_x,s->context_y,s->context_w,s->context_h,field,r,4);
+     if(in_rect(x,y,r[0],r[1],r[2],r[3]))return POINTER_TEXT;
      return POINTER_HAND;
    }
    return zone(s,x,y)==924?POINTER_HAND:POINTER_DEFAULT;
@@ -1213,7 +1128,7 @@ static void pointer_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t axi
    s->pending|=REDRAW;return;
  }
  if(s->mode==3&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){
-   int max=settings_total(s)-settings_rows(s)-(s->settings_tab==1||s->settings_tab==SG_PLUGINS);if(max<0)max=0;s->settings_scroll+=(value>0?1:-1);if(s->settings_scroll<0)s->settings_scroll=0;if(s->settings_scroll>max)s->settings_scroll=max;s->pending|=REDRAW;
+   s->settings_scroll=sangui_shm_host_settings_scroll(settings_page(s),settings_total(s),settings_rows(s),s->settings_scroll,value>0?1:-1);s->pending|=REDRAW;
  }
  if(s->mode==4&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL){s->tray_menu_offset=CLAMP(s->tray_menu_offset+(value>0?1:-1),0,MAX(0,tray_menu_count()-12));s->pending|=REDRAW;}
  if(s->mode==6&&axis==WL_POINTER_AXIS_VERTICAL_SCROLL&&!s->pressed_tray){int cols=overflow_cols(s),rows=(s->height-2*TRAY_PAD)/TRAY_CELL,max=((tray_group_count(1)+cols-1)/cols-rows)*cols;if(max<0)max=0;s->tray_scroll[1]+=(value>0?cols:-cols);if(s->tray_scroll[1]<0)s->tray_scroll[1]=0;if(s->tray_scroll[1]>max)s->tray_scroll[1]=max;s->pending|=REDRAW;}
@@ -1260,14 +1175,7 @@ static void queue_edit(struct host*s,int field,int action,bool extend,int point,
 }
 static bool text_key(struct host*s,int field,xkb_keysym_t sym,uint32_t key,bool ctrl,bool shift){
  if(xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_ALT,XKB_STATE_MODS_EFFECTIVE)>0||xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_LOGO,XKB_STATE_MODS_EFFECTIVE)>0)return false;
- int action=0;
- if(ctrl&&(sym==XKB_KEY_a||sym==XKB_KEY_A||sym==XKB_KEY_Cyrillic_ef||sym==XKB_KEY_Cyrillic_EF))action=8;
- else if(sym==XKB_KEY_BackSpace)action=ctrl?3:2;
- else if(sym==XKB_KEY_Left)action=ctrl?11:4;
- else if(sym==XKB_KEY_Right)action=ctrl?12:5;
- else if(sym==XKB_KEY_Home)action=6;
- else if(sym==XKB_KEY_End)action=7;
- else if(sym==XKB_KEY_Delete&&!ctrl)action=9;
+ int action=sangui_shm_host_text_action(sym,ctrl);
  if(action){queue_edit(s,field,action,shift,0,NULL,0);return true;}
  if(ctrl||sym==XKB_KEY_Return||sym==XKB_KEY_KP_Enter||sym==XKB_KEY_Tab||sym==XKB_KEY_Up||sym==XKB_KEY_Down||sym==XKB_KEY_Escape)return false;
  char utf[16];int len=xkb_state_key_get_utf8(s->keys,key+8,utf,sizeof utf);
@@ -1296,20 +1204,10 @@ static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,
  s->keycode=0;s->notice[0]=0;
  bool ctrl=xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_CTRL,XKB_STATE_MODS_EFFECTIVE)>0;
  bool shift=xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_SHIFT,XKB_STATE_MODS_EFFECTIVE)>0;
- bool paste_key=ctrl&&(sym==XKB_KEY_v||sym==XKB_KEY_V||sym==XKB_KEY_Cyrillic_em||sym==XKB_KEY_Cyrillic_EM)&&
-   xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_ALT,XKB_STATE_MODS_EFFECTIVE)<=0&&xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_LOGO,XKB_STATE_MODS_EFFECTIVE)<=0;
+ bool paste_key=sangui_shm_host_paste_key(sym,ctrl,xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_ALT,XKB_STATE_MODS_EFFECTIVE)>0,xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_LOGO,XKB_STATE_MODS_EFFECTIVE)>0);
  if(settings_picker_native(s)&&!paste_key){
-   int action=0;bool plain=!ctrl&&xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_ALT,XKB_STATE_MODS_EFFECTIVE)<=0&&xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_LOGO,XKB_STATE_MODS_EFFECTIVE)<=0;
-   if(sym==XKB_KEY_Up)action=FILE_PICK_UP;else if(sym==XKB_KEY_Down)action=FILE_PICK_DOWN;
-   else if(sym==XKB_KEY_Page_Up)action=FILE_PICK_PAGE_UP;else if(sym==XKB_KEY_Page_Down)action=FILE_PICK_PAGE_DOWN;
-   else if(sym==XKB_KEY_Return||sym==XKB_KEY_KP_Enter)action=FILE_PICK_ENTER;
-   else if(sym==XKB_KEY_BackSpace)action=settings_native_text(s)?FILE_PICK_BACKSPACE:FILE_PICK_BACK;
-   else if(sym==XKB_KEY_Escape)action=FILE_PICK_ESCAPE;else if(sym==XKB_KEY_Tab)action=FILE_PICK_TAB;
-   else if(sym==XKB_KEY_Left)action=FILE_PICK_LEFT;else if(sym==XKB_KEY_Right)action=FILE_PICK_RIGHT;
-   else if(ctrl&&(sym==XKB_KEY_h||sym==XKB_KEY_H))action=FILE_PICK_HIDDEN;
-   else if(ctrl&&(sym==XKB_KEY_a||sym==XKB_KEY_A))action=FILE_PICK_SELECT_ALL;
-   /* Ctrl+L is deliberately not Open: selecting a file requires explicit Enter/click. */
-   else if(sym==XKB_KEY_Home&&!settings_native_text(s))action=FILE_PICK_HOME;
+   bool plain=!ctrl&&xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_ALT,XKB_STATE_MODS_EFFECTIVE)<=0&&xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_LOGO,XKB_STATE_MODS_EFFECTIVE)<=0;
+   int action=sangui_shm_host_picker_key(sym,settings_native_text(s),ctrl);
    if(action)settings_native_input(s,action,NULL);
    else if(plain&&settings_native_text(s)){char utf[16];int n=xkb_state_key_get_utf8(s->keys,key+8,utf,sizeof utf);if(n>0&&n<(int)sizeof utf&&g_utf8_validate(utf,n,NULL)&&!g_unichar_iscntrl(g_utf8_get_char(utf)))settings_native_input(s,FILE_PICK_TEXT,utf);}
    return;
@@ -1390,8 +1288,7 @@ static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,
    text_key(s,1,sym,key,ctrl,shift);return;
  }
  if(s->mode==3&&(sym==XKB_KEY_Page_Up||sym==XKB_KEY_Page_Down)){
-   int rows=settings_rows(s),max=settings_total(s)-rows-(s->settings_tab==1||s->settings_tab==SG_PLUGINS);if(max<0)max=0;s->settings_scroll+=sym==XKB_KEY_Page_Up?-rows:rows;
-   s->settings_scroll=CLAMP(s->settings_scroll,0,max);s->pending|=REDRAW;return;
+   int rows=settings_rows(s);s->settings_scroll=sangui_shm_host_settings_scroll(settings_page(s),settings_total(s),rows,s->settings_scroll,sym==XKB_KEY_Page_Up?-rows:rows);s->pending|=REDRAW;return;
  }
  if(sym==XKB_KEY_Escape){if(s->mode==4&&!tray_menu_back()){s->selected=0;s->tray_menu_offset=0;s->pending|=REDRAW|KEY;return;}if(s->folder[0]){s->folder[0]=0;s->selected=0;start_scroll_reset(s);s->pending|=REDRAW;return;}if(s->mode==1){home_view_set(s,0);return;}s->pending|=CLOSED;return;}
  if(s->mode==72){
@@ -1410,14 +1307,7 @@ static void key_event(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t time,
  if(s->mode==1&&!s->entry_focus&&!ctrl&&xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_ALT,XKB_STATE_MODS_EFFECTIVE)<=0&&xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_LOGO,XKB_STATE_MODS_EFFECTIVE)<=0&&(sym==XKB_KEY_Page_Up||sym==XKB_KEY_Page_Down||sym==XKB_KEY_Home||sym==XKB_KEY_End)){s->keycode=sym==XKB_KEY_Page_Up?8:sym==XKB_KEY_Page_Down?9:sym==XKB_KEY_Home?10:11;s->pending|=KEY|REDRAW;return;}
  if(search&&(s->entry_focus||!(sym==XKB_KEY_Left||sym==XKB_KEY_Right))&&text_key(s,0,sym,key,ctrl,shift)){s->entry_focus=true;return;}
  if(ctrl||xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_ALT,XKB_STATE_MODS_EFFECTIVE)||xkb_state_mod_name_is_active(s->keys,XKB_MOD_NAME_LOGO,XKB_STATE_MODS_EFFECTIVE))return;
- if(sym==XKB_KEY_Return||sym==XKB_KEY_KP_Enter)s->keycode=1;
- else if(sym==XKB_KEY_Up)s->keycode=2;
- else if(sym==XKB_KEY_Down)s->keycode=3;
- else if(sym==XKB_KEY_Left)s->keycode=4;
- else if(sym==XKB_KEY_Right)s->keycode=5;
- else if(sym==XKB_KEY_Tab)s->keycode=6;
- else if(sym==XKB_KEY_space&&(s->mode==3||s->mode==5||s->mode==6))s->keycode=7;
- else return;
+ s->keycode=sangui_shm_host_nav_key(s->mode,sym);if(!s->keycode)return;
  s->pending|=KEY|REDRAW;
 }
 static void mods(void*d,struct wl_keyboard*k,uint32_t serial,uint32_t dep,uint32_t lat,uint32_t lock,uint32_t group){(void)k;(void)serial;struct host*s=d;if(s->keys)xkb_state_update_mask(s->keys,dep,lat,lock,0,0,group);}
@@ -2299,7 +2189,7 @@ static void draw_app_context(struct host*s){
    const char*fields[]={"Name","Icon","Command","Aliases"};
    int row=context_field_row(s),button_y=y+h-36;
    for(int j=0;j<4;j++){int yy=y+36+j*row;bool active=j==s->edit_field;char*v=active?NULL:cfg_shortcut_field(s->context_id,j);
-     bool compact=row<40;int ix=compact?x+76:x+12,iy=compact?yy+1:yy+19,iw=x+w-12-ix,ih=compact?MAX(18,row-2):MIN(25,row-20);
+     bool compact=row<40;int32_t r[4];sangui_shm_host_context_field(x,y,w,h,j,r,4);int ix=r[0],iy=r[1],iw=r[2],ih=r[3];
      ui_text_fit(s->cr,fields[j],x+14,yy,compact?58:w-28,compact?row:19,12,1,muted);
      bool browse=j==1&&w>=180;if(browse)iw=MAX(20,iw-34);
      ui_fill(s->cr,ix,iy,iw,ih,5,active?cfg_color(C_SELECTED):cfg_color(C_CARD));

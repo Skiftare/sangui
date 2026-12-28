@@ -28,6 +28,11 @@ int main(int argc,char **argv){
  assert(file_chooser_native_click(c,100,60));assert(file_chooser_native_text_focus(c));assert(file_chooser_native_input(c,FILE_PICK_SELECT_ALL,NULL));assert(!file_chooser_native_input(c,FILE_PICK_TEXT,"\n"));assert(file_chooser_native_input(c,FILE_PICK_TEXT,image));assert(file_chooser_native_input(c,FILE_PICK_ENTER,NULL));assert(file_chooser_state(c)==FILE_CHOOSE_SELECTED&&!strcmp(file_chooser_path(c),image));file_chooser_free(c);
  c=file_chooser_begin_native(FILE_CHOOSE_DIRECTORY,dir,"Choose project directory","");preview(c,NULL,1,dark);assert(file_chooser_native_input(c,FILE_PICK_DOWN,NULL));assert(file_chooser_native_input(c,FILE_PICK_OPEN,NULL));assert(!strcmp(file_chooser_path(c),album));file_chooser_free(c);
  c=file_chooser_begin_native(FILE_CHOOSE_SAVE_PNG,save,"Save screenshot as","");preview(c,argc>2?argv[2]:NULL,2,light);assert(file_chooser_native_input(c,FILE_PICK_OPEN,NULL));assert(!strcmp(file_chooser_path(c),save));assert(access(save,F_OK));file_chooser_free(c);
+ c=file_chooser_begin_native(FILE_CHOOSE_ANY,dir,"Edit UTF-8","");preview(c,NULL,1,dark);assert(file_chooser_native_click(c,100,60));
+ assert(file_chooser_native_input(c,FILE_PICK_SELECT_ALL,NULL));assert(file_chooser_native_input(c,FILE_PICK_TEXT,"aё🦊"));
+ assert(file_chooser_native_input(c,FILE_PICK_LEFT,NULL));assert(file_chooser_native_input(c,FILE_PICK_BACKSPACE,NULL));assert(!strcmp(file_chooser_native_text(c),"a🦊"));
+ assert(file_chooser_native_input(c,FILE_PICK_RIGHT,NULL));assert(file_chooser_native_input(c,FILE_PICK_BACKSPACE,NULL));assert(!strcmp(file_chooser_native_text(c),"a"));
+ file_chooser_free(c);
  c=file_chooser_begin_native(FILE_CHOOSE_IMAGE,dir,"Cancel","");assert(file_chooser_native_input(c,FILE_PICK_ESCAPE,NULL));assert(file_chooser_state(c)==FILE_CHOOSE_CANCELLED&&!file_chooser_path(c));file_chooser_free(c);
  char many[512];snprintf(many,sizeof many,"%s/Many",dir);assert(!mkdir(many,0700));for(int i=0;i<530;i++){char p[640];snprintf(p,sizeof p,"%s/%03d.png",many,i);touch(p);}probe=picker_new(FILE_CHOOSE_PNG,many,"Cap");assert(picker_count(probe)==512&&picker_truncated(probe));picker_free(probe);
  for(int i=0;i<530;i++){char p[640];snprintf(p,sizeof p,"%s/%03d.png",many,i);unlink(p);}assert(!rmdir(many));

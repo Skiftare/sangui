@@ -1,5 +1,5 @@
 /* Native chooser PNG fixture. Compile with file_chooser.c, file_picker.c, ui.c,
- * Cairo and GIO from the tree being compared, plus chooser_policy.blood ABI
+ * Cairo and GIO from the tree being compared, plus chooser_policy.blood and chooser_paint.blood ABI
  * built with tests/build_blood_test_abi.sh. No session bus or private files. */
 #include "file_chooser.h"
 #include <cairo/cairo.h>
@@ -8,7 +8,7 @@
 #include <string.h>
 
 int main(int argc,char **argv){
-    if(argc!=5)return 2;
+    if(argc!=5&&argc!=6)return 2;
     int scale=atoi(argv[2]);if(scale<1||scale>2)return 2;
     int kind;const char *title;char *path;
     const char *home=g_getenv("HOME");if(!home||!*home)return 2;
@@ -22,8 +22,16 @@ int main(int argc,char **argv){
     if(!c||!file_chooser_is_native(c)){file_chooser_free(c);return 2;}
     cairo_surface_t *image=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,520*scale,430*scale);
     cairo_t *cr=cairo_create(image);cairo_scale(cr,scale,scale);
-    file_chooser_native_draw(c,cr,0,0,520,430,!strcmp(argv[3],"Paper")?light:dark);
+    const uint32_t *colors=!strcmp(argv[3],"Paper")?light:dark;
+    file_chooser_native_draw(c,cr,0,0,520,430,colors);
+    if(argc==6){
+        if(!strcmp(argv[4],"caret")){file_chooser_native_click(c,100,60);file_chooser_native_input(c,FILE_PICK_SELECT_ALL,NULL);file_chooser_native_input(c,FILE_PICK_TEXT,"/tmp/Ünicode/а🦊");file_chooser_native_input(c,FILE_PICK_LEFT,NULL);}
+        else if(!strcmp(argv[4],"select-all")){file_chooser_native_click(c,100,60);file_chooser_native_input(c,FILE_PICK_SELECT_ALL,NULL);}
+        else if(!strcmp(argv[4],"scroll")){for(int i=0;i<18;i++)file_chooser_native_input(c,FILE_PICK_DOWN,NULL);}
+        else return 2;
+        file_chooser_native_draw(c,cr,0,0,520,430,colors);
+    }
     int ok=cairo_status(cr)==CAIRO_STATUS_SUCCESS;
-    cairo_destroy(cr);ok=ok&&cairo_surface_write_to_png(image,argv[4])==CAIRO_STATUS_SUCCESS;
+    cairo_destroy(cr);ok=ok&&cairo_surface_write_to_png(image,argv[argc-1])==CAIRO_STATUS_SUCCESS;
     cairo_surface_destroy(image);file_chooser_free(c);return ok?0:2;
 }

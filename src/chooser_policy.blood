@@ -150,3 +150,42 @@ priv fn picker_key(action:i32,focus:i32,selected:bool,kind:i32)->i32 {
 
 @c_fn("sangui_shm_picker_key")
 priv fn picker_key_abi(action:i32,focus:i32,selected:i32,kind:i32)->i32 {picker_key(action,focus,selected!=0,kind)}
+
+priv fn picker_prev(field:[u8],at:i32)->i32 {
+    let i=at
+    if i<=0 {return 0}
+    i=i-1
+    while i>0&&(field[i.to_u64()]&192u8)==128u8 {i=i-1}
+    i
+}
+priv fn picker_next(field:[u8],at:i32)->i32 {
+    let i=at
+    if i>=field.len().to_i32() {return field.len().to_i32()}
+    i=i+1
+    while i<field.len().to_i32()&&(field[i.to_u64()]&192u8)==128u8 {i=i+1}
+    i
+}
+// Output: replacement start/end, new byte caret, select-all flag.
+// C retains UTF-8/filename validation and ownership of the edited string.
+priv fn picker_edit_plan(field:[u8],caret:i32,all:bool,action:i32,insert_len:i32,limit:i32,mut out:[i32])->i32 {
+    if out.len()<4||limit<0||field.len()>4095 {return 0}
+    let len=field.len().to_i32();let pos=picker_clamp(caret,0,len)
+    out[0]=pos;out[1]=pos;out[2]=pos;out[3]=if all {1}else{0}
+    if action==18 {out[3]=1;return 1}
+    if action==16||action==17 {
+        out[2]=if action==16 {picker_prev(field,pos)} else {picker_next(field,pos)}
+        out[3]=0;return 1
+    }
+    let from=if all {0}else{pos};let end=if all {len}else{pos}
+    if action==15&&!all {from=picker_prev(field,from)}
+    if insert_len<0||insert_len>limit||len-end+from>limit-insert_len {return 0}
+    out[0]=from;out[1]=end;out[2]=from+insert_len;out[3]=0;2
+}
+@c_fn("sangui_shm_picker_edit_plan")
+priv fn picker_edit_plan_abi(field:[u8],caret:i32,all:i32,action:i32,insert_len:i32,limit:i32,mut out:[i32])->i32 {picker_edit_plan(field,caret,all!=0,action,insert_len,limit,mut out)}
+priv fn picker_scrollbar(visible:i32,rows:i32,offset:i32,mut out:[i32])->i32 {
+    if visible<=0||rows<=visible||out.len()<2 {return 0}
+    let track=visible*29
+    let thumb=std.num.max(12,track*visible/rows)
+    out[0]=thumb;out[1]=(track-thumb)*offset/std.num.max(1,rows-visible);1
+}

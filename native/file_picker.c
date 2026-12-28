@@ -91,15 +91,12 @@ static int open_selection(NativePicker *p){
 static int parent_dir(NativePicker *p){char *parent=g_path_get_dirname(p->dir);reload(p,parent);g_free(parent);return 1;}
 static int edit(NativePicker *p,int action,const char *text){
     char **field=p->focus==3?&p->filename:&p->path_text;size_t limit=p->focus==3?255:PATH_LIMIT;
-    int len=(int)strlen(*field);p->caret=CLAMP(p->caret,0,len);
-    if(action==FILE_PICK_SELECT_ALL){p->all=true;return 1;}
-    if(action==FILE_PICK_LEFT){if(p->caret>0)p->caret=(int)(g_utf8_find_prev_char(*field,*field+p->caret)-*field);p->all=false;return 1;}
-    if(action==FILE_PICK_RIGHT){if(p->caret<len)p->caret=(int)(g_utf8_next_char(*field+p->caret)-*field);p->all=false;return 1;}
-    int start=p->all?0:p->caret,end=p->all?len:p->caret;
-    if(action==FILE_PICK_BACKSPACE&&!p->all&&start>0)start=(int)(g_utf8_find_prev_char(*field,*field+start)-*field);
-    const char *insert=action==FILE_PICK_TEXT?text:"";
-    if(!text_ok(insert,limit)||(p->focus==3&&strchr(insert,'/'))||(size_t)(len-end+start)+strlen(insert)>limit)return 0;
-    char *prefix=g_strndup(*field,(size_t)start),*result=g_strconcat(prefix,insert,*field+end,NULL);g_free(prefix);g_free(*field);*field=result;p->all=false;p->caret=start+(int)strlen(insert);return 1;
+    const char *insert=action==FILE_PICK_TEXT?text:"";int len=(int)strlen(*field);p->caret=CLAMP(p->caret,0,len);
+    if(action==FILE_PICK_TEXT&&(!text_ok(insert,limit)||(p->focus==3&&strchr(insert,'/'))))return 0;
+    int32_t v[4];int plan=sangui_shm_picker_edit_plan((const uint8_t*)*field,len,p->caret,p->all,action,strlen(insert),limit,v,4);
+    if(!plan)return 0;
+    if(plan==2){char *prefix=g_strndup(*field,(size_t)v[0]),*result=g_strconcat(prefix,insert,*field+v[1],NULL);g_free(prefix);g_free(*field);*field=result;}
+    p->caret=v[2];p->all=v[3]!=0;return 1;
 }
 NativePicker *picker_new(int kind,const char *current,const char *title){
     NativePicker *p=g_new0(NativePicker,1);p->kind=kind;p->title=g_strdup(title);p->rows=g_ptr_array_new_with_free_func(free_row);p->dir=g_strdup("/");p->path_text=g_strdup("/");p->filename=g_strdup("Sangui.png");p->selected=-1;
@@ -155,34 +152,24 @@ static void draw_glyph(cairo_t*cr,int kind,int x,int y,uint32_t color){
     else {cairo_move_to(cr,x+5,y+3);cairo_line_to(cr,x+14,y+3);cairo_line_to(cr,x+19,y+8);cairo_line_to(cr,x+19,y+19);cairo_line_to(cr,x+5,y+19);cairo_close_path(cr);cairo_move_to(cr,x+14,y+3);cairo_line_to(cr,x+14,y+8);cairo_line_to(cr,x+19,y+8);}
     cairo_stroke(cr);cairo_restore(cr);
 }
-static void button(cairo_t *cr,int x,int y,int w,int h,const char*label,bool primary,bool focused,const uint32_t c[8]){
-    ui_fill(cr,x,y,w,h,6,primary?c[5]:c[1]);if(focused)ui_outline(cr,x,y,w,h,6,1.4,c[5]);ui_center(cr,label,x,y,w,h,13,1,primary?c[6]:c[3]);
+static cairo_t *paint_cr(uint64_t h){return (cairo_t*)(uintptr_t)h;}
+static NativePicker *paint_picker(uint64_t p){return (NativePicker*)(uintptr_t)p;}
+void sangui_shm_picker_paint_clip(uint64_t h,int x,int y,int w,int ht){cairo_t*c=paint_cr(h);cairo_save(c);cairo_rectangle(c,x,y,w,ht);cairo_clip(c);}
+void sangui_shm_picker_paint_restore(uint64_t h){cairo_restore(paint_cr(h));}
+void sangui_shm_picker_paint_fill(uint64_t h,double x,int y,int w,int ht,int r,uint32_t color){ui_fill(paint_cr(h),x,y,w,ht,r,color);}
+void sangui_shm_picker_paint_outline(uint64_t h,int x,int y,int w,int ht,int r,double line,uint32_t color){ui_outline(paint_cr(h),x,y,w,ht,r,line,color);}
+void sangui_shm_picker_paint_center(uint64_t h,const uint8_t*t,uint64_t n,int x,int y,int w,int ht,int size,int bold,uint32_t color){if(n>128)return;char b[129];memcpy(b,t,n);b[n]=0;ui_center(paint_cr(h),b,x,y,w,ht,size,bold,color);}
+void sangui_shm_picker_paint_text(uint64_t h,const uint8_t*t,uint64_t n,int x,int y,int ht,int size,int bold,uint32_t color){if(n>128)return;char b[129];memcpy(b,t,n);b[n]=0;ui_text(paint_cr(h),b,x,y,ht,size,bold,color);}
+static const char *paint_string(NativePicker*p,int role,int row){
+    switch(role){case 0:return p->title;case 1:return p->path_text;case 2:return p->filename;case 3:return ((PickerRow*)g_ptr_array_index(p->rows,row))->name;case 4:return p->notice[0]?p->notice:"Tab · arrows · Enter";default:return "";}
 }
-static void field(cairo_t *cr,int x,int y,int w,int h,const char*text,bool focused,const NativePicker*p,const uint32_t c[8]){
-    ui_fill(cr,x,y,w,h,6,c[1]);ui_outline(cr,x,y,w,h,6,focused?1.5:1,focused?c[5]:c[2]);
-    if(focused&&p->all)ui_fill(cr,x+6,y+5,w-12,h-10,3,c[7]);
-    ui_text_fit(cr,text,x+9,y,w-18,h,13,0,c[3]);
-    if(focused&&!p->all){char *prefix=g_strndup(text,(size_t)CLAMP(p->caret,0,(int)strlen(text)));double at=MIN((double)(x+w-9),x+9+ui_width(cr,prefix,13,0));g_free(prefix);ui_fill(cr,at,y+8,1,h-16,0,c[5]);}
-}
-void picker_draw(NativePicker *p,cairo_t *cr,int x,int y,int w,int h,const uint32_t c[8]){
-    int32_t v[9];if(!cr||!c||!sangui_shm_picker_layout(x,y,w,h,p->kind,p->rows->len,p->offset,v,9)){p->w=p->h=0;return;}
-    p->x=x;p->y=y;p->w=w;p->h=h;p->path_x=v[0];p->hidden_x=v[1];p->path_w=v[2];p->footer=v[3];
-    p->body_top=v[4];p->body_bottom=v[5];p->visible=v[6];p->offset=v[7];
-    cairo_save(cr);cairo_rectangle(cr,x,y,w,h);cairo_clip(cr);
-    ui_fill(cr,x,y,w,h,10,c[0]);ui_outline(cr,x,y,w,h,10,1,c[2]);ui_text_fit(cr,p->title,x+14,y+5,w-28,34,18,1,c[3]);
-    ui_fill(cr,x+12,y+48,34,32,6,c[1]);draw_glyph(cr,0,x+18,y+53,c[3]);ui_fill(cr,x+50,y+48,34,32,6,c[1]);draw_glyph(cr,1,x+56,y+53,c[3]);
-    field(cr,p->path_x,y+48,p->path_w,32,p->path_text,p->focus==0,p,c);
-    button(cr,p->hidden_x,y+48,72,32,p->hidden?"Hidden: on":"Hidden",false,p->focus==2,c);
-    ui_fill(cr,x+12,p->body_top,w-24,p->visible*ROW_H,6,c[1]);
-    for(int i=0;i<p->visible&&p->offset+i<(int)p->rows->len;i++){
-        int row=p->offset+i,yy=p->body_top+i*ROW_H;PickerRow *r=g_ptr_array_index(p->rows,row);
-        if(row==p->selected){ui_fill(cr,x+14,yy+1,w-28,ROW_H-2,5,c[7]);if(p->focus==1)ui_outline(cr,x+14,yy+1,w-28,ROW_H-2,5,1,c[5]);}
-        draw_glyph(cr,r->dir?2:3,x+21,yy+4,r->dir?c[5]:c[4]);ui_text_fit(cr,r->name,x+50,yy,w-80,ROW_H,13,0,c[3]);
-        if(r->dir)draw_glyph(cr,4,x+w-34,yy+4,c[4]);
-    }
-    if(!p->rows->len)ui_center(cr,"No matching files",x+12,p->body_top,w-24,p->visible*ROW_H,13,0,c[4]);
-    if((int)p->rows->len>p->visible){int track=p->visible*ROW_H,thumb=MAX(12,track*p->visible/(int)p->rows->len);int top=(track-thumb)*p->offset/MAX(1,(int)p->rows->len-p->visible);ui_fill(cr,x+w-16,p->body_top+top,3,thumb,2,c[4]);}
-    if(save_mode(p)){ui_text(cr,"Filename",x+12,p->footer-42,32,12,0,c[4]);field(cr,x+76,p->footer-42,w-88,32,p->filename,p->focus==3,p,c);}
-    const char*status=p->notice[0]?p->notice:"Tab · arrows · Enter";ui_text_fit(cr,status,x+12,p->footer,MAX(0,w-206),34,11,0,c[4]);
-    button(cr,x+w-184,p->footer,80,34,"Cancel",false,p->focus==4,c);button(cr,x+w-96,p->footer,84,34,save_mode(p)?"Save":"Open",true,p->focus==5,c);cairo_restore(cr);
+void sangui_shm_picker_paint_fit(uint64_t h,uint64_t p,int role,int row,int x,int y,int w,int ht,int size,int bold,uint32_t color){ui_text_fit(paint_cr(h),paint_string(paint_picker(p),role,row),x,y,w,ht,size,bold,color);}
+double sangui_shm_picker_paint_prefix(uint64_t h,uint64_t p,int role){NativePicker*k=paint_picker(p);const char*t=paint_string(k,role,0);char *prefix=g_strndup(t,(size_t)CLAMP(k->caret,0,(int)strlen(t)));double w=ui_width(paint_cr(h),prefix,13,0);g_free(prefix);return w;}
+void sangui_shm_picker_paint_glyph(uint64_t h,int kind,int x,int y,uint32_t color){draw_glyph(paint_cr(h),kind,x,y,color);}
+int sangui_shm_picker_paint_directory(uint64_t p,int row){return ((PickerRow*)g_ptr_array_index(paint_picker(p)->rows,row))->dir;}
+void picker_draw(NativePicker *p,cairo_t *cr,int x,int y,int w,int h,const uint32_t colors[8]){
+    int32_t v[9];if(!cr||!colors||!sangui_shm_picker_layout(x,y,w,h,p->kind,p->rows->len,p->offset,v,9)){p->w=p->h=0;return;}
+    p->x=x;p->y=y;p->w=w;p->h=h;p->path_x=v[0];p->hidden_x=v[1];p->path_w=v[2];p->footer=v[3];p->body_top=v[4];p->body_bottom=v[5];p->visible=v[6];p->offset=v[7];
+    const int32_t state[]={p->focus,p->selected,p->all,p->hidden};
+    sangui_shm_picker_paint((uint64_t)(uintptr_t)cr,(uint64_t)(uintptr_t)p,x,y,w,h,p->kind,v,9,state,4,colors,8);
 }

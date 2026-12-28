@@ -57,4 +57,4 @@ configuration schema changes accompany these migrations.
 
 See [native visual regression](design-review.md), [benchmarks](benchmarks.md) and [architecture](architecture.md) for reproducibility and remaining platform boundaries.
 
-Native fixtures that include `native/host.c` also need the rendering exports: `sh tests/build_blood_test_abi.sh /tmp/libsangui-host-abi.a --host`. Standalone policy and service fixtures can use the default archive.
+Native fixtures that include `native/host.c` also need the rendering exports: `sh tests/build_blood_test_abi.sh /tmp/libsangui-host-abi.a --host`. Standalone chooser fixtures can use `--chooser`; policy and service fixtures can use the default archive.

@@ -240,3 +240,111 @@ priv fn host_context_button(r:HostRect,x:i32,y:i32)->i32 {
 }
 @c_fn("sangui_shm_host_context_button")
 priv fn host_context_button_abi(rx:i32,ry:i32,w:i32,h:i32,x:i32,y:i32)->i32 {host_context_button(HostRect{x:rx,y:ry,w:w,h:h},x,y)}
+
+@derive(Copy)
+priv struct HostSelection {selected:i32,scroll:i32}
+priv fn host_visible_scroll(index:i32,scroll:i32,rows:i32)->i32 {
+    if index<0 {return scroll}
+    if index<scroll {index} else if index>=scroll+rows {index-rows+1} else {scroll}
+}
+priv fn host_selection_move(index:i32,scroll:i32,delta:i32,count:i32,rows:i32)->HostSelection {
+    let next=host_clamp(index+delta,0,std.num.max(0,count-1))
+    HostSelection{selected:next,scroll:host_visible_scroll(next,scroll,rows)}
+}
+@c_fn("sangui_shm_host_selection_move")
+priv fn host_selection_move_abi(index:i32,scroll:i32,delta:i32,count:i32,rows:i32,mut out:[i32]) {
+    if out.len()<2 {return};let r=host_selection_move(index,scroll,delta,count,rows);out[0]=r.selected;out[1]=r.scroll
+}
+priv fn host_advanced_selection(page:i32,advanced:bool,selected:i32)->i32 {
+    if !advanced&&(host_settings_advanced(page,selected)||(page==7&&(selected==3||selected==4))) {0} else {selected}
+}
+@c_fn("sangui_shm_host_advanced_selection")
+priv fn host_advanced_selection_abi(page:i32,advanced:i32,selected:i32)->i32 {host_advanced_selection(page,advanced!=0,selected)}
+priv fn host_ordered_selection(order:[i32],n:i32,selected:i32,delta:i32)->i32 {
+    let index=0i32
+    while index<n&&order[index.to_u64()]!=selected {index=index+1}
+    order[host_clamp(index+delta,0,n-1).to_u64()]
+}
+priv fn host_settings_selection(page:i32,advanced:bool,index:i32,total:i32,rows:i32,scroll:i32,delta:i32)->HostSelection {
+    if page==8 {return HostSelection{selected:host_ordered_selection([8,9,0,1,2,3,4,5,6,7],if advanced {10} else {6},index,delta),scroll:scroll}}
+    if page==17 {return HostSelection{selected:host_ordered_selection([0,2,1,6,3,4,5],if advanced {7} else {4},index,delta),scroll:scroll}}
+    if page==7 {return HostSelection{selected:host_ordered_selection([0,1,2,5,3,4],if advanced {6} else {4},index,delta),scroll:scroll}}
+    if total<1 {return HostSelection{selected:0,scroll:scroll}}
+    let next=host_clamp(index+delta,0,total-1);let actual=next-(if page==1||page==5 {1} else {0})
+    HostSelection{selected:next,scroll:host_visible_scroll(actual,scroll,rows)}
+}
+@c_fn("sangui_shm_host_settings_selection")
+priv fn host_settings_selection_abi(page:i32,advanced:i32,index:i32,total:i32,rows:i32,scroll:i32,delta:i32,mut out:[i32]) {
+    if out.len()<2 {return};let r=host_settings_selection(page,advanced!=0,index,total,rows,scroll,delta);out[0]=r.selected;out[1]=r.scroll
+}
+@derive(Copy)
+priv struct HostPlacesKey {selected:i32,scroll:i32,action:i32,handled:bool}
+priv fn host_places_key(form:bool,index:i32,count:i32,scroll:i32,rows:i32,key:i32)->HostPlacesKey {
+    let r=HostPlacesKey{selected:index,scroll:scroll,action:-1,handled:false}
+    if key==2||key==3 {
+        let next=host_clamp(index+(if key==2 {-1} else {1}),0,if form {4} else {2+count})
+        r.selected=next;r.handled=true
+        if !form {r.scroll=host_visible_scroll(next-3,scroll,rows)}
+    } else if key==1 {
+        if form {r.action=if index<3 {24075+index} else if index==3 {24003} else {24004}}
+        else if index<3 {r.action=24000+index}
+        else {r.action=24100+(index-3)*4}
+    } else if !form&&index>=3&&(key==4||key==5||key==9) {
+        r.action=24100+(index-3)*4+(if key==4 {1} else if key==5 {2} else {3})
+    }
+    r
+}
+@c_fn("sangui_shm_host_places_key")
+priv fn host_places_key_abi(form:i32,index:i32,count:i32,scroll:i32,rows:i32,key:i32,mut out:[i32])->i32 {
+    if out.len()<3 {return 0};let r=host_places_key(form!=0,index,count,scroll,rows,key);out[0]=r.selected;out[1]=r.scroll;out[2]=r.action;if r.handled {1} else {0}
+}
+@derive(Copy)
+priv struct HostSettingAction {kind:i32,index:i32}
+priv fn host_act(kind:i32,index:i32)->HostSettingAction {HostSettingAction{kind:kind,index:index}}
+priv fn host_settings_click(page:i32,ht:i32,advanced:bool,x:i32,py:i32,scroll:i32,theme_count:i32)->HostSettingAction {
+    let y=py
+    if page==1&&y>=116&&y<156 {return host_act(2,0)}
+    if page==1&&y>=202&&y<202+host_settings_rows(page,ht)*40 {
+        let i=(y-202)/40+scroll;if i<theme_count {return host_act(3,i)}
+    }
+    if page==2&&y>=128&&y<588 {return host_act(2,(y-128)/46)}
+    if page==3&&y>=168&&y<372 {let i=(y-168)/68;if i<3 {return host_act(4,i)}}
+    if page==4&&y>=232&&y<280 {return host_act(6,0)}
+    if page==9&&y>=128&&y<352 {return host_act(2,(y-128)/56)}
+    if page==7||page==17 {
+        if y>=112&&y<142&&x>=440&&x<580 {return host_act(5,0)}
+        if page==17 {let i=host_settings_body(page,advanced,y);return if i>=0 {host_act(1,i)} else {host_act(0,0)}}
+        y=y-host_wallpaper_height(ht)+224
+        if y>=378&&y<414 {return host_act(2,0)}
+        if y>=422&&y<498 {return if (y-422)/38==0 {host_act(8,1)} else {host_act(2,2)}}
+        if advanced&&y>=532&&y<566 {return host_act(7,3)}
+        if advanced&&y>=572&&y<604&&x<300 {return host_act(9,4)}
+    }
+    if page==6&&y>=156&&y<200 {return host_act(2,0)}
+    if page==6&&y>=212&&y<492 {return host_act(12,(y-212)/56+1)}
+    if page==8||page==10||page==11||page==12||page==13||page==14||page==15 {
+        let row=host_settings_body(page,advanced,y);if row>=0&&x>=20&&x<580 {return host_act(1,row)}
+    }
+    host_act(0,0)
+}
+priv fn host_settings_enter(page:i32,advanced:bool,selected:i32)->HostSettingAction {
+    if page==1&&selected>0 {return host_act(3,selected-1)}
+    if page==3 {return host_act(4,selected)}
+    if page==4 {return host_act(6,0)}
+    if page==17&&selected==6 {return host_act(10,5)}
+    if page==7 {
+        if selected==5 {return host_act(11,0)}
+        if selected==1 {return host_act(8,1)}
+        if advanced&&selected==3 {return host_act(7,3)}
+        if advanced&&selected==4 {return host_act(9,4)}
+    }
+    host_act(0,0)
+}
+@c_fn("sangui_shm_host_settings_click")
+priv fn host_settings_click_abi(page:i32,h:i32,advanced:i32,x:i32,y:i32,scroll:i32,themes:i32,mut out:[i32])->i32 {
+    if out.len()<1 {return 0};let r=host_settings_click(page,h,advanced!=0,x,y,scroll,themes);out[0]=r.index;r.kind
+}
+@c_fn("sangui_shm_host_settings_enter")
+priv fn host_settings_enter_abi(page:i32,advanced:i32,selected:i32,mut out:[i32])->i32 {
+    if out.len()<1 {return 0};let r=host_settings_enter(page,advanced!=0,selected);out[0]=r.index;r.kind
+}

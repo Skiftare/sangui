@@ -1,0 +1,64 @@
+namespace sangui
+
+priv extern service PickerPaint {
+ fn clip(h:u64,x:i32,y:i32,w:i32,ht:i32) = "sangui_shm_picker_paint_clip"
+ fn restore(h:u64) = "sangui_shm_picker_paint_restore"
+ fn fill(h:u64,x:f64,y:i32,w:i32,ht:i32,r:i32,color:u32) = "sangui_shm_picker_paint_fill"
+ fn outline(h:u64,x:i32,y:i32,w:i32,ht:i32,r:i32,line:f64,color:u32) = "sangui_shm_picker_paint_outline"
+ fn center(h:u64,t:[u8],x:i32,y:i32,w:i32,ht:i32,size:i32,bold:i32,color:u32) = "sangui_shm_picker_paint_center"
+ fn text(h:u64,t:[u8],x:i32,y:i32,ht:i32,size:i32,bold:i32,color:u32) = "sangui_shm_picker_paint_text"
+ fn fit(h:u64,p:u64,role:i32,row:i32,x:i32,y:i32,w:i32,ht:i32,size:i32,bold:i32,color:u32) = "sangui_shm_picker_paint_fit"
+ fn prefix(h:u64,p:u64,role:i32)->f64 = "sangui_shm_picker_paint_prefix"
+ fn glyph(h:u64,kind:i32,x:i32,y:i32,color:u32) = "sangui_shm_picker_paint_glyph"
+ fn directory(p:u64,row:i32)->i32 = "sangui_shm_picker_paint_directory"
+}
+priv fn picker_fill(h:u64,x:i32,y:i32,w:i32,ht:i32,r:i32,color:u32) needs {PickerPaint} {PickerPaint.fill(h,x.to_f64(),y,w,ht,r,color)}
+priv fn paint_picker_button(h:u64,x:i32,y:i32,w:i32,ht:i32,label:str,primary:bool,focused:bool,c:[u32]) needs {PickerPaint} {
+    picker_fill(h,x,y,w,ht,6,if primary {c[5]}else{c[1]})
+    if focused {PickerPaint.outline(h,x,y,w,ht,6,1.4,c[5])}
+    PickerPaint.center(h,std.bytes.of_str(label),x,y,w,ht,13,1,if primary {c[6]}else{c[3]})
+}
+priv fn paint_picker_field(h:u64,p:u64,x:i32,y:i32,w:i32,ht:i32,role:i32,focused:bool,all:bool,c:[u32]) needs {PickerPaint} {
+    picker_fill(h,x,y,w,ht,6,c[1]);PickerPaint.outline(h,x,y,w,ht,6,if focused {1.5}else{1.0},if focused {c[5]}else{c[2]})
+    if focused&&all {picker_fill(h,x+6,y+5,w-12,ht-10,3,c[7])}
+    PickerPaint.fit(h,p,role,0,x+9,y,w-18,ht,13,0,c[3])
+    if focused&&!all {
+        let at=std.num.min((x+w-9).to_f64(),(x+9).to_f64()+PickerPaint.prefix(h,p,role))
+        PickerPaint.fill(h,at,y+8,1,ht-16,0,c[5])
+    }
+}
+@c_fn("sangui_shm_picker_paint")
+priv fn paint_picker(h:u64,p:u64,x:i32,y:i32,w:i32,ht:i32,kind:i32,v:[i32],s:[i32],c:[u32]) needs {PickerPaint} {
+    if w<300||ht<300||v.len()<9||s.len()<4||c.len()<8 {return}
+    let saved=kind==5;let focus=s[0];let selected=s[1];let all=s[2]!=0
+    let px=v[0];let hx=v[1];let pw=v[2];let footer=v[3];let top=v[4];let visible=v[6];let offset=v[7];let count=v[8]
+    PickerPaint.clip(h,x,y,w,ht)
+    picker_fill(h,x,y,w,ht,10,c[0]);PickerPaint.outline(h,x,y,w,ht,10,1.0,c[2])
+    PickerPaint.fit(h,p,0,0,x+14,y+5,w-28,34,18,1,c[3])
+    picker_fill(h,x+12,y+48,34,32,6,c[1]);PickerPaint.glyph(h,0,x+18,y+53,c[3])
+    picker_fill(h,x+50,y+48,34,32,6,c[1]);PickerPaint.glyph(h,1,x+56,y+53,c[3])
+    paint_picker_field(h,p,px,y+48,pw,32,1,focus==0,all,c)
+    paint_picker_button(h,hx,y+48,72,32,if s[3]!=0 {"Hidden: on"}else{"Hidden"},false,focus==2,c)
+    picker_fill(h,x+12,top,w-24,visible*29,6,c[1])
+    for i in 0..std.num.max(0,std.num.min(visible,count-offset)) {
+        let row=offset+i;let yy=top+i*29;let dir=PickerPaint.directory(p,row)!=0
+        if row==selected {
+            picker_fill(h,x+14,yy+1,w-28,27,5,c[7])
+            if focus==1 {PickerPaint.outline(h,x+14,yy+1,w-28,27,5,1.0,c[5])}
+        }
+        PickerPaint.glyph(h,if dir {2}else{3},x+21,yy+4,if dir {c[5]}else{c[4]})
+        PickerPaint.fit(h,p,3,row,x+50,yy,w-80,29,13,0,c[3])
+        if dir {PickerPaint.glyph(h,4,x+w-34,yy+4,c[4])}
+    }
+    if count==0 {PickerPaint.center(h,std.bytes.of_str("No matching files"),x+12,top,w-24,visible*29,13,0,c[4])}
+    let scrollbar:[i32;2]=[0;2]
+    if picker_scrollbar(visible,count,offset,mut scrollbar)!=0 {picker_fill(h,x+w-16,top+scrollbar[1],3,scrollbar[0],2,c[4])}
+    if saved {
+        PickerPaint.text(h,std.bytes.of_str("Filename"),x+12,footer-42,32,12,0,c[4])
+        paint_picker_field(h,p,x+76,footer-42,w-88,32,2,focus==3,all,c)
+    }
+    PickerPaint.fit(h,p,4,0,x+12,footer,std.num.max(0,w-206),34,11,0,c[4])
+    paint_picker_button(h,x+w-184,footer,80,34,"Cancel",false,focus==4,c)
+    paint_picker_button(h,x+w-96,footer,84,34,if saved {"Save"}else{"Open"},true,focus==5,c)
+    PickerPaint.restore(h)
+}

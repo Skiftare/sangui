@@ -37,6 +37,16 @@ int main(int argc,char**argv){
  s->px=700;s->py=420;pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_PRESSED);
  s->px=20;s->py=90;s->pending=0;pointer_button(s,NULL,0,0,0x110,WL_POINTER_BUTTON_STATE_RELEASED);
  assert(!(s->pending&CLICK)&&s->settings_tab==SG_PANEL_BEHAVIOR);
+ // Native event routing consumes the Blood ordered selection and fallback action policy.
+ settings_navigate(s,SG_LOCK,3);s->keycode=3;assert(sangui_shm_settings_event(handle,KEY)==1&&s->selected==3);
+ s->settings_advanced=true;s->keycode=3;assert(sangui_shm_settings_event(handle,KEY)==1&&s->selected==4);
+ s->keycode=7;assert(sangui_shm_settings_event(handle,KEY)==1&&!s->settings_advanced&&s->selected==0);
+ settings_navigate(s,SG_WALLPAPER,0);click(s,settings_origin(s)+450,125);assert(s->video_settings&&s->selected==0);
+ s->selected=6;s->keycode=1;assert(sangui_shm_settings_event(handle,KEY)==1&&!s->video_settings&&s->selected==5);
+ s->keycode=1;assert(sangui_shm_settings_event(handle,KEY)==1&&s->video_settings&&s->selected==0);
+ settings_navigate(s,SG_LANGUAGE,0);click(s,settings_origin(s)+36,238);assert(s->selected==1&&cfg_lang_mode()==1);
+ assert(cfg_set_runner_position(RUNNER_TOP)==0);setting_open_dropdown(s,SET_RUNNER);s->keycode=2;assert(sangui_shm_settings_event(handle,KEY)==0&&s->setting_dropdown_selected==RUNNER_BOTTOM);
+ s->keycode=1;assert(sangui_shm_settings_event(handle,KEY)==1&&!s->setting_dropdown&&cfg_runner_position()==RUNNER_BOTTOM);
  if(settings_places_available()){
    settings_navigate(s,SG_PLACES,0);settings_places_snapshot(s);int n=s->settings_place_count;
    assert(settings_place_change(s,24001));assert(s->settings_place_form);

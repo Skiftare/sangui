@@ -20,12 +20,19 @@ static long denied_syscall(long number, ...) {
 #include "../native/video_process.c"
 #undef syscall
 
-static pid_t owned_child;
+static volatile sig_atomic_t owned_child;
 static void timed_out(int sig) {
     (void)sig;
-    if (owned_child>0) {
-        (void)kill(owned_child,SIGKILL);
-        while (waitpid(owned_child,NULL,0)<0&&errno==EINTR) {}
+    pid_t pid=(pid_t)owned_child;
+    if (pid>0) {
+        pid_t result;
+        do result=waitpid(pid,NULL,WNOHANG); while (result<0&&errno==EINTR);
+        /* In this single-threaded fixture, a live child remains ours until
+           reaped. ECHILD (or an already-dead child) must never be signalled. */
+        if (result==0) {
+            (void)kill(pid,SIGKILL);
+            while (waitpid(pid,NULL,0)<0&&errno==EINTR) {}
+        }
     }
     _exit(124);
 }
@@ -68,6 +75,17 @@ static int exercise(int error) {
 }
 int main(void) {
     signal(SIGALRM,timed_out);
+    /* Simulate a live reused PID that is not a child, safely using the
+       probe's own PID. A broken watchdog would SIGKILL only the probe. */
+    pid_t probe=fork();
+    assert(probe>=0);
+    if (!probe) {
+        owned_child=getpid();
+        timed_out(SIGALRM);
+    }
+    int status;
+    assert(waitpid(probe,&status,0)==probe);
+    assert(WIFEXITED(status)&&WEXITSTATUS(status)==124);
     if (!exercise(EPERM)||!exercise(ENOSYS)) return 0;
     puts("PASS: denied pidfd signal falls back to owned-child signals and reaps child");
     return 0;

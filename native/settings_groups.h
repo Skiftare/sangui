@@ -154,6 +154,7 @@ static const struct sg_item sg_items[]={
  {SG_CLOCK,3,"Clock seconds","show time ticks"},
  {SG_CLOCK,4,"Clock locale","date language calendar region weekday"},
  {SG_CLOCK,5,"Custom date format","clock pattern format tokens"},
+ {SG_CLOCK,7,"Agenda & tasks","calendar local events task list offline agenda"},
 };
 static inline int settings_search_page(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].page:-1;}
 static inline int settings_search_row(int i){return i>=0&&i<(int)G_N_ELEMENTS(sg_items)?sg_items[i].row:-1;}

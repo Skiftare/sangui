@@ -21,6 +21,7 @@ run() {
     "$work/$name"
 }
 run system-widgets tests/system_widgets_test.c native/system_widgets.c
+run agenda-store tests/agenda_store_test.c native/agenda_store.c $gio
 "$CC" $flags tests/app_theme_writer_test.c native/app_theme_writer.c -o "$work/app-theme-writer"
 "$work/app-theme-writer"
 run clock-locale tests/clock_locale_test.c native/clock_locale.c $gio
@@ -102,5 +103,7 @@ if [ "${WORKSPACE:-}" = "$root" ]; then
         python3 tests/clock_format_native.py "$daemon"
         python3 tests/mock_clock_seconds.py "$daemon"
         sh tests/motion_native.sh
+        python3 tests/mock_agenda_input.py "$daemon"
+        python3 tests/agenda_preview.py "$daemon"
     fi
 fi

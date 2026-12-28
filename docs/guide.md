@@ -276,7 +276,7 @@ With Telegram's tray option enabled, try three cases separately: (1) start Sangu
 ```sh
 for w in org.kde.StatusNotifierWatcher org.freedesktop.StatusNotifierWatcher; do
     busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetNameOwner s "$w"
-    busctl --user --auto-start=no get-property "$w" /StatusNotifierWatcher "$w" RegisteredStatusNotifierItems
+    busctl --user --auto-start=no call "$w" /StatusNotifierWatcher org.freedesktop.DBus.Properties Get ss "$w" RegisteredStatusNotifierItems
 done
 ```
 

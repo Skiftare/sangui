@@ -219,7 +219,10 @@ def exercise(binary,scale):
             assert server.shapes[-1]!=16, "fitted image does not advertise an impossible drag"
             server.button(True);server.move(300,300);server.button(False);server.settle()
             assert server.canvas().tobytes()==fitted.tobytes(), "Pan preserves full fitted image"
-            server.key(1)
+            # Final Escape closes the client on key-down; no key-up can be
+            # required after the Wayland connection has already closed.
+            server.serial += 1
+            server.send(server.keyboard,3,words(server.serial,0,1,1))
             assert proc.wait(timeout=3)==0, "Escape without an active draft closes editor"
         finally:
             if proc.poll() is None: proc.kill();proc.wait()

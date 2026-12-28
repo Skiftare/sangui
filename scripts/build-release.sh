@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Build and test both binaries, then call the same staging code used by CI.
+# The pinned, extracted Blood distribution must already be present.
+set -euo pipefail
+if [[ $# != 3 ]]; then
+    echo "Usage: $0 vX.Y.Z BLOOD_DISTRIBUTION OUTPUT_DIR" >&2
+    exit 2
+fi
+tag=$1
+[[ $tag =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || { echo "Expected vX.Y.Z" >&2; exit 2; }
+[[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || { echo 'Release target is Linux x86_64' >&2; exit 2; }
+repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
+blood_dist=$(realpath -- "$2")
+out=$(realpath -m -- "$3")
+blood="$blood_dist/blood"
+[[ -x $blood ]] || { echo "Missing compiler: $blood" >&2; exit 1; }
+[[ $("$blood" --version) == 'blood 0.0.25 '* ]] || { echo 'Blood 0.0.25 is required' >&2; exit 1; }
+
+python=${PYTHON:-python3}
+for tool in clang pkg-config "$python"; do
+    command -v "$tool" >/dev/null || { echo "Missing tool: $tool" >&2; exit 1; }
+done
+pkg-config --exists wayland-client wayland-cursor cairo xkbcommon gio-unix-2.0 json-c gdk-pixbuf-2.0
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+# Blood manifests use Arch GLib include paths. Add distro-specific paths.
+export SANGUI_CLANG=$(command -v clang)
+cat > "$work/clang" <<'WRAPPER'
+#!/usr/bin/env bash
+set -euo pipefail
+flags=$(pkg-config --cflags gio-unix-2.0 gdk-pixbuf-2.0)
+read -r -a includes <<< "$flags"
+exec "$SANGUI_CLANG" "${includes[@]}" "$@"
+WRAPPER
+chmod 755 "$work/clang"
+export BLOOD_CC="$work/clang"
+export BLOOD_CPU=generic
+export BLOOD_TOOLCHAIN=0.0.25
+export BLOOD_JOBS=${BLOOD_JOBS:-2}
+export BLOOD_NO_VERDICT_CACHE=1
+export PATH="$blood_dist:$PATH"
+
+cd "$repo"
+"$blood" check
+# Policy/unit tests run in Blood's VM; the two native smoke tests below
+# separately exercise the compiled C FFI and actual CPU renderer.
+"$blood" test --engine vm 2>&1 | tee "$work/blood-test.log"
+summary=$(grep -E '^ok listed=0 picked=[0-9]+ executed=[0-9]+ passed=[0-9]+ failed=0 skipped=0 refused=0$' "$work/blood-test.log" | tail -1)
+[[ $summary =~ picked=([1-9][0-9]*)\ executed=([1-9][0-9]*)\ passed=([1-9][0-9]*) ]]
+[[ ${BASH_REMATCH[1]} == "${BASH_REMATCH[2]}" && ${BASH_REMATCH[2]} == "${BASH_REMATCH[3]}" ]] || { echo 'Not all workspace tests passed' >&2; exit 1; }
+"$blood" lint
+"$blood" build --release -o "$work/sangui"
+(cd lockscreen && "$blood" build --release -o "$work/sangui-lock")
+env -u WAYLAND_DISPLAY "$python" tests/preview.py "$work/sangui"
+env -u WAYLAND_DISPLAY "$python" lockscreen/tests/preview.py "$work/sangui-lock"
+"$python" tests/release_package.py
+"$python" lockscreen/tests/packaging.py
+bash tests/install_test.sh
+# Confirm dynamic runtime libraries were resolved on the build runner.
+for binary in sangui sangui-lock; do
+    dependencies=$(ldd "$work/$binary")
+    printf '%s dependencies:\n%s\n' "$binary" "$dependencies"
+    if grep -Eq 'not found|libwgpu|libvulkan|libQt[56]|libgtk-[34]|libwebkit' <<< "$dependencies"; then
+        echo "Unexpected or missing dynamic runtime dependency: $binary" >&2
+        exit 1
+    fi
+done
+bash scripts/package-release.sh "$tag" "$work" "$blood_dist" "$out"

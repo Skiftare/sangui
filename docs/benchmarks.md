@@ -118,3 +118,18 @@ Across 30 native cases × 15 alternated new processes per binary (900 measured r
 | Settings search | 54.153 → 50.643 | 11,684 → 11,792 |
 
 [Raw interleaved samples](../benchmarks/followup-refactor.json) and [exact native comparison](regression/followup-comparison.json) record the source and executable identities. Large generic GdkPixbuf pixel premultiplication remains in its optimized C primitive after a synthetic Blood implementation measured slower; no unused duplicate is shipped. No live compositor FPS, frame pacing, or actual idle PSS is claimed.
+
+## Final native policy pass
+
+The verified final runtime (`fba3613`, with test-only harness correction in `883af40`) includes dynamic Settings and designer composition, clipboard and semantic icon UI, configuration ordering and preference policy, and the taskbar/editor fixes. Compared to `8470912`, handwritten runtime source is now **51.61% Blood**. The C boundary continues to own native transport, privileged authentication, Cairo primitives, optimized bulk pixels and GLib storage. Generated tables and development/test code remain excluded.
+
+| Handwritten runtime | Before | After |
+| --- | ---: | ---: |
+| Blood physical lines | 9,698 | 12,298 |
+| C / headers / include lines | 11,987 | 11,530 |
+| Blood share | 44.72% | 51.61% |
+| Release ELF bytes | 1,716,848 | 1,831,136 |
+
+The 900 representative matched renders show median per-case CPU **+2.44%**, wall **+0.89%**, peak RSS **+0.84%** (maximum +184 KiB). Individual CPU median ratios range from −15.02% to +16.04%. A separate 168-render Settings/designer run gives CPU +0.61%, wall +0.54%, RSS +0.65%. Against the immediately preceding editor-fix release `f7e7d30`, a 420-render isolated final-wave comparison gives CPU +0.58%, wall −0.15%, RSS −0.09% (maximum +64 KiB). Normalized dynamic dependency sets match. The measurements include startup and native PNG encoding; noisy differences do not establish actual desktop FPS, idle PSS or input latency.
+
+Raw samples: [representative](../benchmarks/final-policy-representative.json), [Settings/designer](../benchmarks/final-policy-settings.json), [incremental wave](../benchmarks/final-policy-increment.json).

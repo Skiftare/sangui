@@ -41,6 +41,10 @@ The second migration from `8470912` to `2529e47` moves additional settings and s
 
 [Machine-readable comparison](regression/followup-comparison.json) records exact fixture and binary identities for both checkpoints.
 
+## Final native policy pass
+
+The final runtime source `fba3613` and test-only correction `883af40` retain all **193/193 byte-identical native PNGs**, with zero changed pixels over 132,904,812 pixels, against the same `8470912` baseline. The [machine-readable comparison](regression/final-policy-comparison.json) includes exact source, binary and PNG identities. Additional worker-side native dynamic designer, Places, clipboard and icon Settings frames also matched. All **220 uncached workspace Blood tests** passed, plus native configuration, service, clipboard, Settings pointer, taskbar protocol, screenshot editor 1×/2× and mock lock lifecycle regressions. The editor now previews live text and annotation drafts and uses contextual Pan feedback; the native protocol fixture checks exact draft/commit pixels, cancellation, Unicode input, undo/redo and source-resolution export. The final Escape test sends the key-down only because the editor immediately closes.
+
 ## Limits
 
 The isolated environment cannot certify live compositor behavior, login PAM, session-bus ownership, hardware display scaling/capture or real video playback. Those require target-session smoke tests. Unknown capabilities are shown as unavailable. Plugins require a locally successful sandbox probe and explicit per-capability approval; Quick Run plugin dispatch and per-plugin editable settings remain separate integration work. Clipboard history remains bounded and RAM-only. The missing registration issue for some tray applications remains a deferred target-session diagnostic. Headless measurements are not live idle CPU, PSS or input latency.

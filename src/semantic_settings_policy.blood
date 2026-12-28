@@ -1,0 +1,103 @@
+namespace sangui
+
+priv fn semantic_clamp(n:i32,lo:i32,hi:i32)->i32 {std.num.max(lo,std.num.min(n,hi))}
+priv fn semantic_bound_add(a:i32,b:i32,lo:i32,hi:i32)->i32 {std.num.max(lo.to_i64(),std.num.min(a.to_i64()+b.to_i64(),hi.to_i64())).to_i32()}
+priv fn semantic_inside(x:i32,y:i32,rx:i32,ry:i32,w:i32,h:i32)->bool {w>0&&h>0&&x>=rx&&y>=ry&&x.to_i64()<rx.to_i64()+w.to_i64()&&y.to_i64()<ry.to_i64()+h.to_i64()}
+priv fn semantic_reveal(mut v:[i32],count:i32) {
+    let visible=std.num.max(1,v[4]);let r=v[1]-2
+    v[0]=semantic_clamp(v[0],0,std.num.max(0,count-visible))
+    if r>=0 {if r<v[0] {v[0]=r} else if r>=v[0]+visible {v[0]=r-visible+1}}
+}
+// Native view fields: scroll,row,column,pack,visible,drop_role,drop_selected,
+// drop_x,drop_y,drop_h,height,drop_open. Only validated UI state crosses ABI.
+@c_fn("sangui_shm_semantic_viewport")
+priv fn semantic_viewport(mut v:[i32],count:i32,height:i32,choices:i32,mut scrollbar:[i32])->i32 {
+    if v.len()<12||scrollbar.len()<2||count<=0||count>52||height<0||choices<0||choices>3 {return 0}
+    v[10]=height;v[4]=semantic_clamp((height-222-65)/44,1,16);v[0]=semantic_clamp(v[0],0,std.num.max(0,count-v[4]))
+    scrollbar[0]=0;scrollbar[1]=0
+    if count>v[4] {
+        let track=v[4]*44-4;let thumb=std.num.max(12,track*v[4]/count)
+        scrollbar[0]=thumb;scrollbar[1]=(track-thumb)*v[0]/std.num.max(1,count-v[4])
+    }
+    if v[11]!=0 {
+        if v[5]<0||v[5]>=count {v[11]=0;return 1}
+        let row_y=222+(v[5]-v[0])*44
+        v[7]=184;v[9]=(choices+1)*36+10;v[8]=semantic_clamp(row_y+41,100,std.num.max(100,height-v[9]-28))
+    }
+    1
+}
+priv fn semantic_target_impl(v:[i32],count:i32,x:i32,y:i32)->i32 {
+    if v.len()<12||count<=0||count>52 {return 0}
+    if v[11]!=0 {
+        if semantic_inside(x,y,v[7],v[8]+5,242,v[9]-10) {return 300+v[5]*4+(y-v[8]-5)/36}
+        return 9
+    }
+    if semantic_inside(x,y,20,134,418,48) {return 1+(x-20)/140}
+    if semantic_inside(x,y,454,134,126,48) {return 4}
+    if semantic_inside(x,y,20,222,560,v[4]*44) {
+        let r=v[0]+(y-222)/44
+        if r>=0&&r<count {return 100+r*4+(if x<184 {0} else if x<408 {1} else if x<496 {2} else {3})}
+    }
+    0
+}
+@c_fn("sangui_shm_semantic_target")
+priv fn semantic_target(v:[i32],count:i32,x:i32,y:i32)->i32 {semantic_target_impl(v,count,x,y)}
+priv fn semantic_row_action(mut v:[i32],count:i32,r:i32,col:i32)->i32 {
+    if r<0||r>=count {return 0}
+    v[1]=r+2;v[2]=col
+    if col==0 {v[11]=1;v[5]=r;v[6]=0;semantic_reveal(mut v,count);return 30+r}
+    if col==1 {v[11]=0;return 100+r}
+    200+r
+}
+priv fn semantic_choose(mut v:[i32],choices:i32,choice:i32)->i32 {
+    if choice<0||choice>choices {return 0}
+    v[11]=0;300+choice
+}
+// Plan codes: 2 redraw; 10..12 pack; 20 reset all; 30+role open;
+// 100+role import; 200+role reset; 300+choice apply. Native owns persistence.
+@c_fn("sangui_shm_semantic_step")
+priv fn semantic_step(mut v:[i32],count:i32,choices:i32,event:i32,a:i32,b:i32)->i32 {
+    if v.len()<12||count<=0||count>52||choices<0||choices>3 {return 0}
+    if event==4 {if v[11]!=0 {v[11]=0;return 2};return 0}
+    if event==3 {
+        if v[11]!=0 {return 0}
+        let old=v[0]
+        v[0]=semantic_bound_add(v[0],a,0,std.num.max(0,count-std.num.max(1,v[4])))
+        return if old!=v[0] {2} else {0}
+    }
+    if event==1 {
+        let target=semantic_target_impl(v,count,a,b)
+        if v[11]!=0 {
+            if target>=300 {return semantic_choose(mut v,choices,target-300-v[5]*4)}
+            v[11]=0;return 2
+        }
+        if target>=1&&target<=3 {v[1]=0;v[3]=target-1;return 10+v[3]}
+        if target==4 {v[1]=1;return 20}
+        if target>=100 {
+            let r=(target-100)/4;let col=(target-100)%4
+            if col==0 {v[1]=r+2;v[2]=0;return 2}
+            return semantic_row_action(mut v,count,r,col-1)
+        }
+        return 0
+    }
+    if event!=2 {return 0}
+    if v[11]!=0 {
+        if a==2||a==3 {v[6]=semantic_bound_add(v[6],if a==2 {-1} else {1},0,choices);return 2}
+        if a==1 {return semantic_choose(mut v,choices,v[6])}
+        if a==4||a==5 {v[11]=0;return 2}
+        return 0
+    }
+    if a==2||a==3 {v[1]=semantic_bound_add(v[1],if a==2 {-1} else {1},0,count+1);v[2]=0;semantic_reveal(mut v,count);return 2}
+    if a==4||a==5 {
+        let delta=if a==4 {-1} else {1}
+        if v[1]==0 {v[3]=semantic_bound_add(v[3],delta,0,2)} else if v[1]>=2 {v[2]=semantic_bound_add(v[2],delta,0,2)}
+        return 2
+    }
+    if a==9&&v[1]>=2 {return semantic_row_action(mut v,count,v[1]-2,2)}
+    if a==1 {
+        if v[1]==0 {return 10+semantic_clamp(v[3],0,2)}
+        if v[1]==1 {return 20}
+        return semantic_row_action(mut v,count,v[1]-2,v[2])
+    }
+    0
+}

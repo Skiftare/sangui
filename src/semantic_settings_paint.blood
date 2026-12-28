@@ -1,0 +1,74 @@
+namespace sangui
+
+priv extern service SemanticSettingsPaint {
+    fn fill(h:u64,x:i32,y:i32,w:i32,ht:i32,r:i32,color:u32) = "sangui_shm_semantic_ui_fill"
+    fn outline(h:u64,x:i32,y:i32,w:i32,ht:i32,r:i32,line:f64,color:u32) = "sangui_shm_semantic_ui_outline"
+    fn text(h:u64,t:[u8],kind:i32,x:i32,y:i32,w:i32,ht:i32,size:i32,bold:i32,color:u32) = "sangui_shm_semantic_ui_text"
+    fn meta(role:i32,kind:i32,choice:i32,mut out:[u8])->i32 = "sangui_shm_semantic_ui_meta"
+    fn glyph(h:u64,kind:i32,role:i32,option:i32,x:i32,y:i32,size:i32,color:u32) = "sangui_shm_semantic_ui_glyph"
+}
+priv fn semantic_meta(role:i32,kind:i32,choice:i32)->str needs {SemanticSettingsPaint} {
+    let b:[u8;96]=[0;96];let n=SemanticSettingsPaint.meta(role,kind,choice,mut b)
+    if n<=0||n>96 {return ""}
+    std.text.from_utf8_lossy(b[0..n.to_u64()])
+}
+priv fn semantic_choice_name(asset:str)->str {
+    if asset=="" {"Inherited"} else if asset.starts_with("local:") {"Local PNG"} else if asset.starts_with("rail:") {"Rail"} else if asset.starts_with("tile:") {"Tile"} else if asset.starts_with("gear:") {"Gear"} else {"Common"}
+}
+priv fn semantic_role_label(role:str)->str {
+    let text=std.bytes.of_str(role);let out:Vec<u8>=[]
+    for i in 0..text.len() {let b=text[i];out.push(if b==45 {32u8} else if i==0&&b>=97&&b<=122 {b-32} else {b})}
+    std.text.from_utf8_lossy(out.view_of())
+}
+priv fn semantic_paint_text(h:u64,t:str,kind:i32,x:i32,y:i32,w:i32,ht:i32,size:i32,bold:bool,c:u32) needs {SemanticSettingsPaint} {
+    SemanticSettingsPaint.text(h,std.bytes.of_str(t),kind,x,y,w,ht,size,if bold {1} else {0},c)
+}
+priv fn semantic_button(h:u64,x:i32,y:i32,w:i32,ht:i32,label:str,selected:bool,hot:bool,dim:bool,c:[u32]) needs {SemanticSettingsPaint} {
+    SemanticSettingsPaint.fill(h,x,y,w,ht,7,if hot {c[7]} else {c[1]})
+    if selected {SemanticSettingsPaint.outline(h,x,y,w,ht,7,1.3,c[5])}
+    semantic_paint_text(h,label,2,x,y,w,ht,12,false,if dim {c[4]} else {c[3]})
+}
+@c_fn("sangui_shm_semantic_paint")
+priv fn semantic_paint(h:u64,v:[i32],c:[u32],count:i32,pack:i32,choices:i32,px:i32,py:i32,bar:[i32]) needs {SemanticSettingsPaint} {
+    if v.len()<12||c.len()<8||bar.len()<2||count<1||count>52 {return}
+    let labels=["Rail","Tile","Gear"]
+    semantic_paint_text(h,"Icon pack",0,20,108,0,24,14,true,c[3])
+    for i in 0..3i32 {
+        let x=20+i*140;let selected=i==pack;let hot=semantic_inside(px,py,x,134,134,48)
+        SemanticSettingsPaint.fill(h,x,134,134,48,8,if hot {c[7]} else {c[1]})
+        if selected||v[1]==0&&v[3]==i {SemanticSettingsPaint.outline(h,x,134,134,48,8,1.4,c[5])}
+        SemanticSettingsPaint.glyph(h,1,0,i,x+10,146,24,if selected {c[5]} else {c[3]})
+        semantic_paint_text(h,labels[i.to_u64()],0,x+42,134,0,48,14,selected,c[3])
+    }
+    semantic_button(h,454,134,126,48,"Reset all roles",v[1]==1,semantic_inside(px,py,454,134,126,48),false,c)
+    semantic_paint_text(h,"Individual icons",0,20,193,0,24,14,true,c[3])
+    semantic_paint_text(h,"Presets keep explicit overrides · 52 roles",1,180,193,400,24,11,false,c[4])
+    let visible=std.num.max(0,std.num.min(v[4],count-v[0]))
+    let chosen_pack=semantic_meta(0,3,0)
+    for i in 0..visible {
+        let r=v[0]+i;let y=222+i*44
+        let role=semantic_meta(r,0,0);let override=semantic_meta(r,1,0);let chosen=semantic_meta(r,2,0)
+        let focus=v[1]==r+2;let hot=semantic_inside(px,py,20,y,560,40)
+        SemanticSettingsPaint.fill(h,20,y,560,40,7,if hot {c[7]} else {c[1]})
+        SemanticSettingsPaint.glyph(h,0,r,0,30,y+8,24,c[5])
+        semantic_paint_text(h,semantic_role_label(role),1,64,y,114,40,13,focus,c[3])
+        let missing=override.starts_with("local:")&&override!=chosen
+        let value=if override!="" {"${semantic_choice_name(override)}${if missing {" · missing"} else {" · override"}}"} else {"Inherited · ${chosen_pack}"}
+        semantic_button(h,184,y+5,218,30,value,focus&&v[2]==0,semantic_inside(px,py,184,y+5,218,30),override==""||missing,c)
+        SemanticSettingsPaint.glyph(h,3,0,0,380,y+14,12,c[4])
+        semantic_button(h,408,y+5,82,30,"PNG…",focus&&v[2]==1,semantic_inside(px,py,408,y+5,82,30),false,c)
+        semantic_button(h,496,y+5,76,30,"Reset",focus&&v[2]==2,semantic_inside(px,py,496,y+5,76,30),override=="",c)
+    }
+    if bar[0]>0 {SemanticSettingsPaint.fill(h,584,222+bar[1],3,bar[0],2,c[4])}
+    semantic_paint_text(h,"Use arrows to focus controls · Enter to choose · PNG masks are local only",1,20,v[10]-54,560,22,11,false,c[4])
+    if v[11]!=0 {
+        let r=v[5];let x=v[7];let y=v[8];let ht=v[9];let n=std.num.max(0,std.num.min(3,choices))+1
+        SemanticSettingsPaint.fill(h,x,y,242,ht,9,c[0]);SemanticSettingsPaint.outline(h,x,y,242,ht,9,1.2,c[2])
+        for i in 0..n {
+            let yy=y+5+i*36
+            if i==v[6]||semantic_inside(px,py,x+5,yy,232,36) {SemanticSettingsPaint.fill(h,x+5,yy,232,36,6,c[7])}
+            SemanticSettingsPaint.glyph(h,2,r,i,x+14,yy+6,24,c[5])
+            semantic_paint_text(h,if i==0 {"Inherited (preset default)"} else {semantic_choice_name(semantic_meta(r,4,i-1))},0,x+50,yy,0,36,13,i==v[6],c[3])
+        }
+    }
+}

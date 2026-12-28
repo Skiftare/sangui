@@ -28,8 +28,5 @@ int clip_panel_action(struct clip_panel *,int action,uint64_t now);
 int clip_panel_action_target(struct clip_panel *,struct clip_target,uint64_t now);
 void clip_panel_clear_query(struct clip_panel *);
 uint64_t sangui_clip_preview_sized(int32_t populated,int32_t width,int32_t scale);
-void sangui_clip_header(uint64_t,int32_t);
-void sangui_clip_search(uint64_t,int32_t);
-void sangui_clip_row(uint64_t,int32_t,int32_t,int32_t);
-void sangui_clip_footer(uint64_t,int32_t);
+void sangui_clip_paint(uint64_t,int32_t);
 #endif

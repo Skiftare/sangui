@@ -30,11 +30,17 @@ python3 tests/control_center_process.py "$work/cc-process"
 for name in bus mutes privacy; do run "notice-$name" "tests/notifications_${name}_test.c" native/notifications_bus.c $gio; done
 run notice-peer tests/notifications_peer_test.c $gio
 run tray tests/tray_test.c native/config.c native/icons.c $img
+lib="$work/clipboard-ui.a"
+sh tests/build_blood_test_abi.sh "$lib" --clipboard
 run clip-panel clipboard/tests/panel_test.c $clip_sources $clip
+lib="$work/policy.a"
 run clip-history clipboard/tests/history_test.c clipboard/native/history.c
 run semantic-icons tests/semantic_icons_test.c native/semantic_icons.c $(pkg-config --cflags --libs cairo)
 run semantic-live tests/semantic_icons_live_test.c native/semantic_icons.c native/semantic_icons_live.c $(pkg-config --cflags --libs glib-2.0 cairo)
+lib="$work/semantic-ui.a"
+sh tests/build_blood_test_abi.sh "$lib" --semantic
 run semantic-settings tests/semantic_icons_settings_test.c native/semantic_icons.c native/semantic_icons_live.c native/semantic_icons_settings.c native/ui.c $(pkg-config --cflags --libs glib-2.0 cairo)
+lib="$work/policy.a"
 run agent-profile tests/agent_profiles_test.c native/agent_hub.c $(pkg-config --cflags --libs glib-2.0 json-c)
 if [ "${1:-}" = --session ]; then
     # These three tests require a disposable private named bus, never the

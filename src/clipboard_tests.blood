@@ -76,3 +76,27 @@ test "clipboard clear, restore, pin and delete plans fail closed on stale state"
     assert clip_policy_action(300,1,1,0,0)==0
     assert clip_policy_action(300,0,1,0,1)==0
 }
+
+test "clipboard paint feedback preserves current and previous hover and release easing" {
+    assert clip_paint_amount(1,1,1,0,100,100,100)==0.0
+    assert clip_paint_amount(1,1,0,1,100,100,100)==1.0
+    assert clip_paint_amount(1,1,1,0,150,100,100)==0.875
+    assert clip_paint_amount(1,1,0,1,150,100,100)==0.125
+    assert clip_paint_amount(0,1,0,1,100,100,100)==0.0
+    assert clip_paint_press(1,1,1,1,150,100,100)==0.875
+    assert clip_paint_press(1,1,1,0,150,100,100)==0.125
+    assert clip_paint_press(0,1,1,0,150,100,100)==0.0
+    assert clip_paint_press(1,1,0,1,150,100,100)==0.0
+}
+test "clipboard paint slots maintain original bounds and status labels" {
+    assert clip_paint_y(154,100,1,150,100,100)==147
+    assert clip_paint_y(154,100,0,150,100,100)==154
+    assert clip_paint_right(360,1,0.0,0)==284
+    assert clip_paint_right(360,0,0.1,0)==284
+    assert clip_paint_right(360,0,0.0,1)==286
+    assert clip_paint_right(360,0,0.0,0)==336
+    assert clip_paint_footer(1,1,0,0,0)=="Enter  Restore      Esc  Close"
+    assert clip_paint_footer(0,0,0,0,0)=="Esc  Close"
+    assert clip_paint_footer(1,1,1,2,1)=="Click trash again to clear all items"
+    assert clip_paint_footer(1,1,0,201,1)=="Unpin item"
+}

@@ -49,3 +49,38 @@ test "missing local slots inherit selected preset without erasing override" {
     assert semantic_icon_resolve_available(p,"settings",true)=="local:settings"
     assert semantic_icon_override(p,"settings")=="local:settings"
 }
+
+test "semantic settings viewport and dropdown use original logical edges" {
+    let v:[i32;12]=[0;12]
+    let scrollbar:[i32;2]=[0;2]
+    assert semantic_viewport(mut v,52,650,0,mut scrollbar)==1
+    assert v[4]==8&&v[10]==650
+    assert semantic_target(v,52,20,134)==1
+    assert semantic_target(v,52,437,181)==3
+    assert semantic_target(v,52,438,181)==0
+    assert semantic_target(v,52,454,134)==4
+    assert semantic_target(v,52,183,222)==100
+    assert semantic_target(v,52,184,222)==101
+    assert semantic_target(v,52,408,222)==102
+    assert semantic_target(v,52,496,222)==103
+    assert scrollbar[0]==53&&scrollbar[1]==0
+    v[11]=1;v[5]=7
+    assert semantic_viewport(mut v,52,650,3,mut scrollbar)==1
+    assert v[7]==184&&v[9]==154&&v[8]==468
+    assert semantic_target(v,52,184,473)==328
+    assert semantic_target(v,52,10,10)==9
+}
+test "semantic settings state transitions preserve focus, independent options and actions" {
+    let v:[i32;12]=[0;12];v[4]=3
+    assert semantic_step(mut v,52,0,1,320,155)==12&&v[3]==2
+    assert semantic_step(mut v,52,0,1,460,155)==20&&v[1]==1
+    assert semantic_step(mut v,52,0,1,240,240)==30&&v[11]==1&&v[5]==0&&v[1]==2
+    assert semantic_step(mut v,52,3,2,3,0)==2&&v[6]==1
+    assert semantic_step(mut v,52,3,2,1,0)==301&&v[11]==0
+    assert semantic_step(mut v,52,0,2,5,0)==2&&v[2]==1
+    assert semantic_step(mut v,52,0,2,1,0)==100
+    v[1]=53;v[0]=0
+    assert semantic_step(mut v,52,0,2,3,0)==2&&v[0]==49
+    assert semantic_step(mut v,52,0,2,9,0)==251
+    assert semantic_step(mut v,52,0,3,-999,0)==2&&v[0]==0
+}

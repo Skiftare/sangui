@@ -21,8 +21,13 @@ callbacks. Blood owns the deterministic service policies behind these APIs:
   JSON-C parsing, JSON-RPC envelope shape and local profile argument validation;
   native subprocess and credential/permission boundaries remain unchanged
 - `clipboard_policy.blood`: painted-row hit tests, stable reorder origins,
-  cubic animation progress and action planning; raw clipboard payload, secure
-  memory clearing, thumbnails, text, transport and explicit actions stay in C
+  cubic animation progress and action planning; `clipboard_ui.blood` composes
+  the complete native panel, including row feedback and labels, from scalar
+  metadata. Raw clipboard payload, secure memory clearing, thumbnails, text
+  rasterization, transport and explicit actions stay in C
+- `semantic_settings_policy.blood` and `semantic_settings_paint.blood` own
+  the icon Settings viewport, scroll, dropdown, focus, typed actions and
+  complete page composition. Native keeps icon cache and persistence
 
 C callers use bounded borrowed slices or scalar snapshots, not copies of
 clipboard contents or extra process polling. Strict transport validation,

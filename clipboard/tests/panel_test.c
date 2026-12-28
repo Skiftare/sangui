@@ -5,9 +5,7 @@
 
 static void draw(struct clip_panel *p,cairo_t *cr,int w,uint64_t now,bool motion){
  clip_panel_frame(p,cr,now,motion);
- sangui_clip_header((uintptr_t)p,w);sangui_clip_search((uintptr_t)p,w);
- for(int i=0;i<clip_panel_visible(p);i++)sangui_clip_row((uintptr_t)p,i,100+i*54,w);
- sangui_clip_footer((uintptr_t)p,w);
+ sangui_clip_paint((uintptr_t)p,w);
 }
 static int cache_count(struct clip_panel *p){int n=0;for(int i=0;i<CLIP_THUMB_CACHE;i++)if(p->thumbs[i].id)n++;return n;}
 static void wait_cache(struct clip_panel *p,int expected){

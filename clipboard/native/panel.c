@@ -99,7 +99,6 @@ void clip_panel_close(struct clip_panel *p){if(!p)return;thumb_clear(p);if(p->fi
 void clip_panel_rebind(struct clip_panel *p,struct clip_wayland *w,const uint32_t roles[7],bool external_entry){p->wayland=w;memcpy(p->roles,roles,sizeof p->roles);p->external_entry=external_entry;}
 int clip_panel_visible(struct clip_panel *p){int n=p->count-p->offset;return n>ROWS?ROWS:n<0?0:n;}
 uint64_t clip_panel_selected_id(const struct clip_panel *p){return p&&p->count?p->ids[p->selected]:0;}
-static double ease(uint64_t now,uint64_t start,unsigned duration){return sangui_clip_policy_ease(now,start,duration);}
 void clip_panel_motion(struct clip_panel*p,bool hover,unsigned hm,bool order,unsigned om){if(!p)return;p->hover_motion=hover;p->order_motion=order;p->hover_ms=hm?hm:HOVER_MS;p->order_ms=om?om:MOTION_MS;if(!hover){p->previous_hot=p->hot_id;p->previous_target=p->hot;}if(!order)p->reordering=false;}
 bool clip_panel_animating(const struct clip_panel *p,uint64_t now){
  return p&&p->motion&&((p->order_motion&&p->reordering&&sangui_clip_policy_motion_due(now,p->order_since,p->order_ms))||(p->hover_motion&&((p->hot_id!=p->previous_hot&&sangui_clip_policy_motion_due(now,p->hover_since,p->hover_ms))||(!clip_target_equal(p->hot,p->previous_target)&&sangui_clip_policy_motion_due(now,p->target_since,p->hover_ms))||sangui_clip_policy_motion_due(now,p->press_since,p->hover_ms))));
@@ -187,9 +186,6 @@ int clip_panel_action(struct clip_panel *p,int action,uint64_t now){
 }
 static struct clip_panel *ptr(uint64_t h){return (void*)(uintptr_t)h;}
 static void rgb(cairo_t *c,uint32_t v){cairo_set_source_rgb(c,((v>>16)&255)/255.,((v>>8)&255)/255.,(v&255)/255.);}
-static uint32_t blend(uint32_t a,uint32_t b,double t){
- uint32_t c=0;for(int s=0;s<24;s+=8)c|=((uint32_t)((a>>s&255)*(1-t)+(b>>s&255)*t))<<s;return c;
-}
 static void round_path(cairo_t *c,double x,double y,double w,double h,double r){
  if(r>w/2)r=w/2;if(r>h/2)r=h/2;cairo_new_sub_path(c);
  if(r<=0){cairo_rectangle(c,x,y,w,h);return;}
@@ -202,7 +198,6 @@ static void fill(struct clip_panel *p,double x,double y,double w,double h,double
 static void outline(struct clip_panel *p,double x,double y,double w,double h,double r,uint32_t color){
  if(w<=1||h<=1)return;rgb(p->cr,color);cairo_set_line_width(p->cr,1);round_path(p->cr,x+.5,y+.5,w-1,h-1,r);cairo_stroke(p->cr);
 }
-static void rect(struct clip_panel *p,int x,int y,int w,int h,int role){if(role>=0&&role<=6)fill(p,x,y,w,h,0,p->roles[role]);}
 static void text(struct clip_panel *p,const char *s,int x,int y,int w,int h,int size,int role,bool bold){
  if(w<=0||h<=0||role<0||role>6||!s)return;cairo_t *c=p->cr;
  cairo_save(c);cairo_rectangle(c,x,y,w,h);cairo_clip(c);cairo_select_font_face(c,"sans-serif",CAIRO_FONT_SLANT_NORMAL,bold?CAIRO_FONT_WEIGHT_BOLD:CAIRO_FONT_WEIGHT_NORMAL);cairo_set_font_size(c,size);
@@ -244,24 +239,6 @@ static void snippet(const struct clip_item *i,char out[160]){
  size_t n=i->size<150?i->size:150;while(n<i->size&&n&&(i->data[n]&0xc0)==0x80)n--;
  for(size_t j=0;j<n;j++){unsigned char c=i->data[j];out[j]=(c<32||c==127)?' ':(char)c;}out[n]=0;
 }
-static double hot_amount(const struct clip_panel *p,uint64_t id){
- if(!p->motion||!p->hover_motion)return id==p->hot_id?1:0;
- double v=ease(p->now,p->hover_since,p->hover_ms);
- return id==p->hot_id?v:id==p->previous_hot?1-v:0;
-}
-static double press_amount(const struct clip_panel *p,struct clip_target target){
- if(!clip_target_equal(p->down,target))return 0;
- double v=p->motion&&p->hover_motion?ease(p->now,p->press_since,p->hover_ms):1;
- return p->pressed?v:p->motion&&p->hover_motion?1-v:0;
-}
-static void button(struct clip_panel *p,int x,int y,int w,int kind,struct clip_target target,bool accent,double opacity){
- bool hot=clip_target_equal(p->hot,target);
- double t=p->motion&&p->hover_motion?ease(p->now,p->target_since,p->hover_ms):1;
- double h=hot?t:clip_target_equal(p->previous_target,target)?1-t:0;
- double press=press_amount(p,target);
- if(h>0||press>0)fill(p,x,y,w,28,7,blend(p->roles[1],p->roles[2],.07*h+.07*press));
- icon(p,x+(w-16)/2,y+6,kind,accent?p->roles[4]:hot?p->roles[2]:p->roles[3],opacity);
-}
 struct fixture_png {unsigned char data[4096];size_t n;};
 static cairo_status_t fixture_write(void *d,const unsigned char *b,unsigned int n){
  struct fixture_png *p=d;if(n>sizeof p->data-p->n)return CAIRO_STATUS_WRITE_ERROR;memcpy(p->data+p->n,b,n);p->n+=n;return CAIRO_STATUS_SUCCESS;
@@ -288,59 +265,36 @@ uint64_t sangui_clip_preview_sized(int32_t populated,int32_t width,int32_t scale
 }
 uint64_t sangui_clip_preview_mode(int32_t populated){return sangui_clip_preview_sized(populated,360,1);}
 uint64_t sangui_clip_preview(void){return sangui_clip_preview_mode(1);}
-int32_t sangui_clip_count(uint64_t h){return clip_panel_visible(ptr(h));}
-int32_t sangui_clip_enabled(uint64_t h){return ptr(h)->history->enabled;}
-int32_t sangui_clip_selected(uint64_t h){return clip_panel_selected(ptr(h));}
-void sangui_clip_rect(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t ht,int32_t role){rect(ptr(h),x,y,w,ht,role);}
+int32_t sangui_clip_paint_frame(uint64_t h,int32_t w,int32_t *flags,uint64_t nf,uint64_t *ids,uint64_t ni,uint64_t *times,uint64_t nt,uint32_t *colors,uint64_t nc){
+ struct clip_panel *p=ptr(h);if(!p||!p->cr||!flags||nf<16||!ids||ni<5||!times||nt<7||!colors||nc<7||w<24)return 0;
+ p->width=w;const struct clip_item *hot=clip_get(p->history,p->hot.id);
+ int32_t f[16]={p->history->enabled,p->history->count!=0,p->external_entry,*p->query!=0,p->fixture||clip_wayland_available(p->wayland),p->clear_armed,p->hot.action,hot&&hot->pinned,clip_panel_visible(p),p->motion,p->hover_motion,p->reordering,p->pressed,p->previous_target.action,p->down.action,0};
+ uint64_t i[5]={p->hot_id,p->previous_hot,p->hot.id,p->previous_target.id,p->down.id},t[7]={p->now,p->hover_since,p->target_since,p->press_since,p->order_since,p->hover_ms,p->order_ms};
+ memcpy(flags,f,sizeof f);memcpy(ids,i,sizeof i);memcpy(times,t,sizeof t);memcpy(colors,p->roles,sizeof p->roles);return 1;
+}
+static const struct clip_item *paint_item(struct clip_panel *p,int row){int index=p->offset+row;return row>=0&&row<p->slot_count&&index>=0&&index<p->count?clip_get(p->history,p->ids[index]):NULL;}
+int32_t sangui_clip_paint_row_state(uint64_t h,int32_t row,int32_t *data,uint64_t n,uint64_t *identity,uint64_t m){
+ struct clip_panel *p=ptr(h);if(!p||!data||n<4||!identity||m<2)return 0;const struct clip_item *i=paint_item(p,row);if(!i)return 0;
+ data[0]=i->kind;data[1]=i->pinned;data[2]=p->offset+row==p->selected;data[3]=p->slots[row].from_y;identity[0]=i->id;identity[1]=i->size;return 1;
+}
+void sangui_clip_paint_row_commit(uint64_t h,int32_t row,uint64_t id,int32_t y){
+ struct clip_panel *p=ptr(h);const struct clip_item *i=p?paint_item(p,row):NULL;if(!i||i->id!=id)return;
+ p->slots[row].y=y;p->slots[row].image=i->kind==CLIP_PNG;p->slots[row].pinned=i->pinned;
+}
+void sangui_clip_paint_fill(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t ht,int32_t r,uint32_t c){fill(ptr(h),x,y,w,ht,r,c);}
+void sangui_clip_paint_outline(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t ht,int32_t r,uint32_t c){outline(ptr(h),x,y,w,ht,r,c);}
 void sangui_clip_text(uint64_t h,const unsigned char *s,size_t n,int32_t x,int32_t y,int32_t w,int32_t ht,int32_t size,int32_t role,int32_t bold){
  char b[256];if(n>=sizeof b)n=sizeof b-1;memcpy(b,s,n);b[n]=0;text(ptr(h),b,x,y,w,ht,size,role,bold!=0);clip_wipe(b,sizeof b);
 }
-void sangui_clip_header(uint64_t h,int32_t w){
- struct clip_panel *p=ptr(h);p->width=w;
- text(p,p->clear_armed?"Clear all?":"Clipboard",14,10,w-102,30,20,2,true);
- if(!p->history->enabled)text(p,"History is off",14,34,w-100,13,11,3,false);
- else if(!p->fixture&&!clip_wayland_available(p->wayland))text(p,"Unavailable",14,34,w-100,13,11,3,false);
- button(p,p->history->enabled?w-78:w-44,12,28,7,(struct clip_target){1,0},false,1);
- if(p->history->enabled)button(p,w-44,12,30,6,(struct clip_target){2,0},p->clear_armed,p->history->count?1:.35);
+void sangui_clip_paint_query(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t ht,int32_t size,int32_t role){struct clip_panel *p=ptr(h);if(p&&p->history->enabled&&!p->external_entry)text(p,p->query,x,y,w,ht,size,role,false);}
+void sangui_clip_paint_payload(uint64_t h,int32_t row,uint64_t id,int32_t x,int32_t y,int32_t w,int32_t ht,int32_t size,int32_t role){
+ struct clip_panel *p=ptr(h);const struct clip_item *i=p?paint_item(p,row):NULL;if(!i||i->id!=id||i->kind!=CLIP_TEXT)return;
+ char line[160]={0};snippet(i,line);text(p,line,x,y,w,ht,size,role,false);clip_wipe(line,sizeof line);
 }
-void sangui_clip_search(uint64_t h,int32_t w){
- struct clip_panel *p=ptr(h);if(!p->history->enabled){text(p,"Enable history in Settings to use this panel.",14,52,w-28,36,12,3,false);return;}fill(p,12,52,w-24,36,9,p->roles[1]);outline(p,12,52,w-24,36,9,p->roles[5]);
- icon(p,22,62,1,p->roles[3],1);if(!p->external_entry)text(p,*p->query?p->query:"Search history",47,52,w-66,36,13,*p->query?2:3,false);
-}
-void sangui_clip_status(uint64_t h,int32_t w){(void)h;(void)w;}
-void sangui_clip_row(uint64_t h,int32_t row,int32_t y,int32_t w){
- struct clip_panel *p=ptr(h);int index=p->offset+row;if(row<0||row>=p->slot_count||index>=p->count)return;
- struct row_slot *slot=&p->slots[row];const struct clip_item *i=clip_get(p->history,p->ids[index]);if(!i)return;
- if(p->reordering){double t=ease(p->now,p->order_since,p->order_ms);y=(int)(slot->from_y+(y-slot->from_y)*t);}
- slot->y=y;slot->image=i->kind==CLIP_PNG;slot->pinned=i->pinned;
- bool selected=index==p->selected;double hot=hot_amount(p,i->id);
- cairo_save(p->cr);cairo_rectangle(p->cr,0,ROW_Y,w,ROWS*ROW_STEP-6);cairo_clip(p->cr);
- uint32_t bg=blend(p->roles[1],p->roles[2],(selected?.08:.04*hot)+.06*press_amount(p,(struct clip_target){100+row,i->id}));
- fill(p,12,y,w-24,ROW_H,9,bg);
- if(selected)outline(p,12,y,w-24,ROW_H,9,blend(p->roles[5],p->roles[3],.24));
- if(i->kind==CLIP_PNG){if(!image(p,i,20,y+4))icon(p,32,y+16,4,p->roles[3],1);}else icon(p,22,y+16,5,p->roles[3],1);
- char line[160]={0};if(i->kind==CLIP_TEXT)snippet(i,line);else snprintf(line,sizeof line,"PNG image");
- int tx=i->kind==CLIP_PNG?68:48;
- int right=selected||hot>0?w-76:i->pinned?w-74:w-24;
- text(p,line,tx,y+2,right-tx,25,13,2,false);clip_wipe(line,sizeof line);
- char meta[80];snprintf(meta,sizeof meta,"%s · %zu %s%s",i->kind==CLIP_TEXT?"Text":"Image",i->size>=1024?i->size/1024:i->size,i->size>=1024?"KiB":"B",i->pinned?" · Pinned":"");
- text(p,meta,tx,y+27,right-tx,17,11,3,false);
- double alpha=selected?1:hot;
- if(i->pinned||alpha>0)button(p,w-70,y+10,26,i->pinned?8:2,(struct clip_target){200+row,i->id},i->pinned,i->pinned?1:alpha);
- if(alpha>0)button(p,w-42,y+10,26,3,(struct clip_target){300+row,i->id},false,alpha);
- cairo_restore(p->cr);
-}
-void sangui_clip_footer(uint64_t h,int32_t w){
- struct clip_panel *p=ptr(h);rect(p,12,378,w-24,1,5);
- const char *hint=p->history->enabled&&p->count?"Enter  Restore      Esc  Close":"Esc  Close";
- if(p->clear_armed)hint="Click trash again to clear all items";
- else if(p->hot.action==1)hint="Settings";
- else if(p->hot.action==2)hint="Clear all history";
- else if(p->hot.action/100==2){const struct clip_item *i=clip_get(p->history,p->hot.id);hint=i&&i->pinned?"Unpin item":"Pin item";}
- else if(p->hot.action/100==3)hint="Delete item";
- else if(p->hot.action/100==1)hint="Restore item";
- text(p,hint,14,382,w-28,16,11,3,false);
-}
+void sangui_clip_paint_icon(uint64_t h,int32_t x,int32_t y,int32_t kind,uint32_t ink,double alpha){icon(ptr(h),x,y,kind,ink,alpha);}
+int32_t sangui_clip_paint_image(uint64_t h,uint64_t id,int32_t x,int32_t y){struct clip_panel *p=ptr(h);const struct clip_item *i=p?clip_get(p->history,id):NULL;return i&&i->kind==CLIP_PNG&&image(p,i,x,y);}
+void sangui_clip_paint_clip(uint64_t h,int32_t x,int32_t y,int32_t w,int32_t ht){struct clip_panel*p=ptr(h);cairo_save(p->cr);cairo_rectangle(p->cr,x,y,w,ht);cairo_clip(p->cr);}
+void sangui_clip_paint_restore(uint64_t h){cairo_restore(ptr(h)->cr);}
 int32_t sangui_clip_save(uint64_t h,const unsigned char *s,size_t n){
  struct clip_panel *p=ptr(h);char path[1024];if(!p->fixture||!n||n>=sizeof path||memchr(s,0,n))return -1;memcpy(path,s,n);path[n]=0;return cairo_surface_write_to_png(p->surface,path)==CAIRO_STATUS_SUCCESS?0:-1;
 }

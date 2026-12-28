@@ -2,25 +2,124 @@ namespace sangui
 pub extern service ClipboardHost {
  fn preview()->u64 = "sangui_clip_preview"
  fn preview_mode(enabled:i32)->u64 = "sangui_clip_preview_mode"
- fn count(h:u64)->i32 = "sangui_clip_count"
- fn enabled(h:u64)->i32 = "sangui_clip_enabled"
- fn selected(h:u64)->i32 = "sangui_clip_selected"
- fn rect(h:u64,x:i32,y:i32,w:i32,ht:i32,role:i32) = "sangui_clip_rect"
+ fn frame(h:u64,w:i32,mut flags:[i32],mut ids:[u64],mut times:[u64],mut colors:[u32])->i32 = "sangui_clip_paint_frame"
+ fn row_state(h:u64,row:i32,mut data:[i32],mut identity:[u64])->i32 = "sangui_clip_paint_row_state"
+ fn row_commit(h:u64,row:i32,id:u64,y:i32) = "sangui_clip_paint_row_commit"
+ fn fill(h:u64,x:i32,y:i32,w:i32,ht:i32,r:i32,color:u32) = "sangui_clip_paint_fill"
+ fn outline(h:u64,x:i32,y:i32,w:i32,ht:i32,r:i32,color:u32) = "sangui_clip_paint_outline"
  fn text(h:u64,t:[u8],x:i32,y:i32,w:i32,ht:i32,size:i32,role:i32,bold:i32) = "sangui_clip_text"
- fn search(h:u64,w:i32) = "sangui_clip_search"
- fn header(h:u64,w:i32) = "sangui_clip_header"
- fn footer(h:u64,w:i32) = "sangui_clip_footer"
- fn row(h:u64,row:i32,y:i32,w:i32) = "sangui_clip_row"
+ fn query(h:u64,x:i32,y:i32,w:i32,ht:i32,size:i32,role:i32) = "sangui_clip_paint_query"
+ fn payload(h:u64,row:i32,id:u64,x:i32,y:i32,w:i32,ht:i32,size:i32,role:i32) = "sangui_clip_paint_payload"
+ fn icon(h:u64,x:i32,y:i32,kind:i32,ink:u32,alpha:f64) = "sangui_clip_paint_icon"
+ fn image(h:u64,id:u64,x:i32,y:i32)->i32 = "sangui_clip_paint_image"
+ fn clip(h:u64,x:i32,y:i32,w:i32,ht:i32) = "sangui_clip_paint_clip"
+ fn restore(h:u64) = "sangui_clip_paint_restore"
  fn save(h:u64,path:[u8])->i32 = "sangui_clip_save"
  fn close(h:u64) = "sangui_clip_close"
 }
+priv fn clip_paint_amount(motion:i32,hover_motion:i32,current:i32,previous:i32,now:u64,start:u64,ms:u32)->f64 {
+    if motion==0||hover_motion==0 {return if current!=0 {1.0} else {0.0}}
+    let t=clip_ease(now,start,ms)
+    if current!=0 {t} else if previous!=0 {1.0-t} else {0.0}
+}
+priv fn clip_paint_press(motion:i32,hover_motion:i32,matching:i32,pressed:i32,now:u64,start:u64,ms:u32)->f64 {
+    if matching==0 {return 0.0}
+    let animated=motion!=0&&hover_motion!=0
+    let t=if animated {clip_ease(now,start,ms)} else {1.0}
+    if pressed!=0 {t} else if animated {1.0-t} else {0.0}
+}
+priv fn clip_paint_y(y:i32,from:i32,reordering:i32,now:u64,start:u64,ms:u32)->i32 {
+    if reordering==0 {y} else {(from.to_f64()+(y-from).to_f64()*clip_ease(now,start,ms)).to_i32()}
+}
+priv fn clip_paint_right(w:i32,selected:i32,hot:f64,pinned:i32)->i32 {
+    if selected!=0||hot>0.0 {w-76} else if pinned!=0 {w-74} else {w-24}
+}
+priv fn clip_paint_footer(enabled:i32,count:i32,armed:i32,action:i32,pinned:i32)->str {
+    if armed!=0 {return "Click trash again to clear all items"}
+    if action==1 {return "Settings"}
+    if action==2 {return "Clear all history"}
+    if action/100==2 {return if pinned!=0 {"Unpin item"} else {"Pin item"}}
+    if action/100==3 {return "Delete item"}
+    if action/100==1 {return "Restore item"}
+    if enabled!=0&&count!=0 {"Enter  Restore      Esc  Close"} else {"Esc  Close"}
+}
+priv fn clip_paint_blend(a:u32,b:u32,t:f64)->u32 {
+    let color=0u32
+    for shift in [0u32,8,16] {
+        color=color|((((a>>shift)&255).to_f64()*(1.0-t)+((b>>shift)&255).to_f64()*t).to_u32()<<shift)
+    }
+    color
+}
+priv struct ClipPaintFrame {
+    motion:i32,hover_motion:i32,reordering:i32,pressed:i32,
+    hot_id:u64,previous_id:u64,hot_action:i32,hot_target:u64,
+    previous_action:i32,previous_target:u64,down_action:i32,down_target:u64,
+    now:u64,hover_since:u64,target_since:u64,press_since:u64,order_since:u64,hover_ms:u32,order_ms:u32,
+    colors:[u32;7]
+}
+priv fn clip_paint_bool(b:bool)->i32 {if b {1} else {0}}
+priv fn clip_paint_text(h:u64,t:str,x:i32,y:i32,w:i32,ht:i32,size:i32,role:i32,bold:i32) needs {ClipboardHost} {
+    ClipboardHost.text(h,std.bytes.of_str(t),x,y,w,ht,size,role,bold)
+}
+priv fn clip_paint_button(h:u64,s:ClipPaintFrame,x:i32,y:i32,w:i32,kind:i32,action:i32,id:u64,accent:bool,opacity:f64) needs {ClipboardHost} {
+    let hot=s.hot_action==action&&s.hot_target==id
+    let old=s.previous_action==action&&s.previous_target==id
+    let hover=clip_paint_amount(s.motion,s.hover_motion,clip_paint_bool(hot),clip_paint_bool(old),s.now,s.target_since,s.hover_ms)
+    let press=clip_paint_press(s.motion,s.hover_motion,clip_paint_bool(s.down_action==action&&s.down_target==id),s.pressed,s.now,s.press_since,s.hover_ms)
+    if hover>0.0||press>0.0 {ClipboardHost.fill(h,x,y,w,28,7,clip_paint_blend(s.colors[1],s.colors[2],0.07*hover+0.07*press))}
+    ClipboardHost.icon(h,x+(w-16)/2,y+6,kind,if accent {s.colors[4]} else if hot {s.colors[2]} else {s.colors[3]},opacity)
+}
+priv fn clip_paint_row(h:u64,s:ClipPaintFrame,row:i32,w:i32) needs {ClipboardHost} {
+    let data:[i32;4]=[0;4];let identity:[u64;2]=[0;2]
+    if ClipboardHost.row_state(h,row,mut data,mut identity)==0 {return}
+    let id=identity[0];let size=identity[1];let kind=data[0];let pinned=data[1]!=0;let selected=data[2]!=0
+    let y=clip_paint_y(100+row*54,data[3],s.reordering,s.now,s.order_since,s.order_ms)
+    ClipboardHost.row_commit(h,row,id,y)
+    let hot=clip_paint_amount(s.motion,s.hover_motion,clip_paint_bool(id==s.hot_id),clip_paint_bool(id==s.previous_id),s.now,s.hover_since,s.hover_ms)
+    let press=clip_paint_press(s.motion,s.hover_motion,clip_paint_bool(s.down_action==100+row&&s.down_target==id),s.pressed,s.now,s.press_since,s.hover_ms)
+    ClipboardHost.clip(h,0,100,w,264)
+    ClipboardHost.fill(h,12,y,w-24,48,9,clip_paint_blend(s.colors[1],s.colors[2],(if selected {0.08} else {0.04*hot})+0.06*press))
+    if selected {ClipboardHost.outline(h,12,y,w-24,48,9,clip_paint_blend(s.colors[5],s.colors[3],0.24))}
+    let image=kind==2
+    if image {
+        if ClipboardHost.image(h,id,20,y+4)==0 {ClipboardHost.icon(h,32,y+16,4,s.colors[3],1.0)}
+    } else {ClipboardHost.icon(h,22,y+16,5,s.colors[3],1.0)}
+    let tx=if image {68} else {48}
+    let right=clip_paint_right(w,data[2],hot,data[1])
+    if image {clip_paint_text(h,"PNG image",tx,y+2,right-tx,25,13,2,0)}
+    else {ClipboardHost.payload(h,row,id,tx,y+2,right-tx,25,13,2)}
+    let amount=if size>=1024 {size/1024} else {size}
+    let unit=if size>=1024 {"KiB"} else {"B"}
+    let name=if image {"Image"} else {"Text"}
+    let suffix=if pinned {" · Pinned"} else {""}
+    clip_paint_text(h,"${name} · ${amount} ${unit}${suffix}",tx,y+27,right-tx,17,11,3,0)
+    let alpha=if selected {1.0} else {hot}
+    if pinned||alpha>0.0 {clip_paint_button(h,s,w-70,y+10,26,if pinned {8} else {2},200+row,id,pinned,if pinned {1.0} else {alpha})}
+    if alpha>0.0 {clip_paint_button(h,s,w-42,y+10,26,3,300+row,id,false,alpha)}
+    ClipboardHost.restore(h)
+}
+@c_fn("sangui_clip_paint")
 pub fn clipboard_draw(h:u64,w:i32) needs {ClipboardHost} {
- ClipboardHost.rect(h,0,0,w,CLIP_HEIGHT,0)
- ClipboardHost.header(h,w)
- ClipboardHost.search(h,w)
- let n=std.num.min(CLIP_ROWS,ClipboardHost.count(h))
- if n==0&&ClipboardHost.enabled(h)!=0 {ClipboardHost.text(h,std.bytes.of_str("No items in history"),24,106,w-48,48,13,3,0)}
- let i:i32=0
- while i<n {ClipboardHost.row(h,i,100+i*54,w);i+=1}
- ClipboardHost.footer(h,w)
+    let f:[i32;16]=[0;16];let i:[u64;5]=[0;5];let t:[u64;7]=[0;7];let c:[u32;7]=[0;7]
+    if ClipboardHost.frame(h,w,mut f,mut i,mut t,mut c)==0 {return}
+    let s=ClipPaintFrame{motion:f[9],hover_motion:f[10],reordering:f[11],pressed:f[12],hot_id:i[0],previous_id:i[1],hot_action:f[6],hot_target:i[2],previous_action:f[13],previous_target:i[3],down_action:f[14],down_target:i[4],now:t[0],hover_since:t[1],target_since:t[2],press_since:t[3],order_since:t[4],hover_ms:t[5].to_u32(),order_ms:t[6].to_u32(),colors:c}
+    let enabled=f[0]!=0;let count=f[8];let armed=f[5]!=0
+    ClipboardHost.fill(h,0,0,w,CLIP_HEIGHT,0,c[0])
+    clip_paint_text(h,if armed {"Clear all?"} else {"Clipboard"},14,10,w-102,30,20,2,1)
+    if !enabled {clip_paint_text(h,"History is off",14,34,w-100,13,11,3,0)}
+    else if f[4]==0 {clip_paint_text(h,"Unavailable",14,34,w-100,13,11,3,0)}
+    clip_paint_button(h,s,if enabled {w-78} else {w-44},12,28,7,1,0,false,1.0)
+    if enabled {clip_paint_button(h,s,w-44,12,30,6,2,0,armed,if f[1]!=0 {1.0} else {0.35})}
+    if enabled {
+        ClipboardHost.fill(h,12,52,w-24,36,9,c[1]);ClipboardHost.outline(h,12,52,w-24,36,9,c[5])
+        ClipboardHost.icon(h,22,62,1,c[3],1.0)
+        if f[2]==0 {
+            if f[3]!=0 {ClipboardHost.query(h,47,52,w-66,36,13,2)}
+            else {clip_paint_text(h,"Search history",47,52,w-66,36,13,3,0)}
+        }
+        if count==0 {clip_paint_text(h,"No items in history",24,106,w-48,48,13,3,0)}
+    } else {clip_paint_text(h,"Enable history in Settings to use this panel.",14,52,w-28,36,12,3,0)}
+    for row in 0..std.num.max(0,std.num.min(CLIP_ROWS,count)) {clip_paint_row(h,s,row,w)}
+    ClipboardHost.fill(h,12,378,w-24,1,0,c[5])
+    clip_paint_text(h,clip_paint_footer(f[0],f[8],f[5],f[6],f[7]),14,382,w-28,16,11,3,0)
 }

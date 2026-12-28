@@ -102,8 +102,7 @@ priv fn clip_policy_origins(old:[u64],old_y:[i32],next:[u64],moving:i32,mut out:
     }
     next.len().to_i32()
 }
-@c_fn("sangui_clip_policy_ease")
-priv fn clip_policy_ease(now:u64,start:u64,duration:u32)->f64 {
+priv fn clip_ease(now:u64,start:u64,duration:u32)->f64 {
     if now<=start {return 0.0}
     if duration==0 {return 1.0}
     let t=(now-start).to_f64()/duration.to_f64()
@@ -111,6 +110,8 @@ priv fn clip_policy_ease(now:u64,start:u64,duration:u32)->f64 {
     let a=1.0-t
     1.0-a*a*a
 }
+@c_fn("sangui_clip_policy_ease")
+priv fn clip_policy_ease(now:u64,start:u64,duration:u32)->f64 {clip_ease(now,start,duration)}
 @c_fn("sangui_clip_policy_motion_due")
 priv fn clip_policy_motion_due(now:u64,start:u64,duration:u32)->i32 {
     if now<start||now-start<duration.to_u64() {1} else {0}

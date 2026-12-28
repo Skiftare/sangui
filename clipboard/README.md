@@ -28,7 +28,7 @@ The component's native files are in `clipboard/native`; the canonical Blood layo
 
 ```sh
 blood check
-blood test --engine vm
+blood test
 blood build --release -o sangui
 ./sangui --preview-clipboard preview.png
 ./sangui --preview-clipboard-disabled disabled.png
@@ -36,13 +36,14 @@ blood build --release -o sangui
 ./sangui --preview-clipboard-size 260 1 preview-narrow.png
 python3 tests/clipboard_integration.py ./sangui
 python3 tests/clipboard_preview.py ./sangui
-sh tests/build_blood_test_abi.sh /tmp/clip-policy.a src/clipboard_policy.blood
+sh tests/build_blood_test_abi.sh /tmp/clip-policy.a
+sh tests/build_blood_test_abi.sh /tmp/clip-ui.a --clipboard
 cc -std=c17 -Wall -Wextra clipboard/tests/history_test.c clipboard/native/history.c /tmp/clip-policy.a -lm -pthread -ldl -o /tmp/clip-history-test
 /tmp/clip-history-test
-cc -std=c17 -Wall -Wextra $(pkg-config --cflags glib-2.0) clipboard/tests/panel_test.c clipboard/native/history.c clipboard/native/wayland.c clipboard/native/thumbnail.c clipboard/native/ext-data-control-v1-protocol.c $(pkg-config --libs glib-2.0 wayland-client cairo) /tmp/clip-policy.a -lm -pthread -ldl -o /tmp/clip-panel-test
+cc -std=c17 -Wall -Wextra $(pkg-config --cflags glib-2.0) clipboard/tests/panel_test.c clipboard/native/history.c clipboard/native/wayland.c clipboard/native/thumbnail.c clipboard/native/ext-data-control-v1-protocol.c $(pkg-config --libs glib-2.0 wayland-client cairo) /tmp/clip-ui.a -lm -pthread -ldl -o /tmp/clip-panel-test
 /tmp/clip-panel-test
-cc -std=c17 -Wall -Wextra $(pkg-config --cflags glib-2.0) tests/clipboard_bridge_test.c native/clipboard_bridge.c native/config.c clipboard/native/history.c clipboard/native/panel.c clipboard/native/thumbnail.c clipboard/native/wayland.c clipboard/native/ext-data-control-v1-protocol.c $(pkg-config --libs glib-2.0 wayland-client wayland-server cairo) /tmp/clip-policy.a -lm -pthread -ldl -o /tmp/clip-bridge-test
+cc -std=c17 -Wall -Wextra $(pkg-config --cflags glib-2.0) tests/clipboard_bridge_test.c native/clipboard_bridge.c native/config.c clipboard/native/history.c clipboard/native/panel.c clipboard/native/thumbnail.c clipboard/native/wayland.c clipboard/native/ext-data-control-v1-protocol.c $(pkg-config --libs glib-2.0 wayland-client wayland-server cairo) /tmp/clip-ui.a -lm -pthread -ldl -o /tmp/clip-bridge-test
 /tmp/clip-bridge-test
 ```
 
-Previews use hardcoded synthetic fixtures and never connect to a real clipboard. The C mock fixture uses a private socketpair and child Wayland server; the CLI integration fixture additionally needs permission to bind a private AF_UNIX socket. It can be run on a normal Linux test machine when the build sandbox forbids named sockets. Protocol XML and generated bindings preserve their permissive notices; original component code follows WTFPL.
+The native panel fixture calls the exact production Blood `sangui_clip_paint` composition export; payload text and thumbnail decoding remain native and wiped. Previews use hardcoded synthetic fixtures and never connect to a real clipboard. The C mock fixture uses a private socketpair and child Wayland server; the CLI integration fixture additionally needs permission to bind a private AF_UNIX socket. It can be run on a normal Linux test machine when the build sandbox forbids named sockets. Protocol XML and generated bindings preserve their permissive notices; original component code follows WTFPL.

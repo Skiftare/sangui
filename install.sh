@@ -25,17 +25,18 @@ sangui_preflight() {
 
 # Stage files alongside their destinations for atomic renames on each filesystem.
 # Publish the executable last. Roll back earlier renames if publication fails.
-sangui_publish() (
-    local binary=$1 i dest stage_dir mode
+sangui_publish() {
+    local build_dir=$1 i dest stage_dir mode
     shift
     local -a destinations=("$@") stages=()
     local -a sources=(assets/sangui.settings.desktop assets/sangui.agent-hub.desktop
         assets/sangui-settings.svg assets/sangui-agent-hub.svg
-        assets/pulse.jpg assets/pulse-angular.jpg "$binary")
+        assets/pulse.jpg assets/pulse-angular.jpg "$build_dir/sangui")
     local committing=0
     cleanup() {
         local status=$? i stage
         trap - EXIT
+        trap '' HUP INT TERM
         for ((i=${#stages[@]}-1; i>=0; i--)); do
             stage=${stages[i]}
             if ((committing)) && [[ ! -e $stage/new ]]; then
@@ -52,35 +53,38 @@ sangui_publish() (
             fi
             rm -rf -- "$stage"
         done
+        rm -rf -- "$build_dir"
         exit "$status"
     }
     trap cleanup EXIT
     trap 'exit 130' INT
     trap 'exit 143' HUP TERM
     for dest in "${destinations[@]}"; do
-        mkdir -p -- "${dest%/*}" || return $?
+        mkdir -p -- "${dest%/*}" || exit $?
     done
-    sangui_preflight "${destinations[@]}" || return $?
+    sangui_preflight "${destinations[@]}" || exit $?
     for i in "${!destinations[@]}"; do
         dest=${destinations[i]}
-        stage_dir=$(mktemp -d -- "${dest%/*}/.sangui-install.XXXXXX") || return $?
+        stage_dir=$(mktemp -d -- "${dest%/*}/.sangui-install.XXXXXX") || exit $?
         stages[i]=$stage_dir
         mode=644
         if ((i == ${#destinations[@]}-1)); then mode=755; fi
-        install -T -m "$mode" -- "${sources[i]}" "$stage_dir/new" || return $?
+        install -T -m "$mode" -- "${sources[i]}" "$stage_dir/new" || exit $?
         if [[ -e $dest ]]; then
-            cp -aT -- "$dest" "$stage_dir/old" || return $?
+            cp -aT -- "$dest" "$stage_dir/old" || exit $?
         fi
     done
     committing=1
     for i in "${!destinations[@]}"; do
-        mv -fT -- "${stages[i]}/new" "${destinations[i]}" || return $?
+        mv -fT -- "${stages[i]}/new" "${destinations[i]}" || exit $?
     done
     committing=0
-)
+    echo 'Installed. Add ~/.local/bin to PATH if needed and follow README Quick start.'
+    exit 0
+}
 
-sangui_install() (
-    local dry=0 skip=0 distro root work answer data_home
+sangui_install() {
+    local dry=0 skip=0 distro root work answer data_home blood_bin quoted_work
     local -a deps destinations
     while (($#)); do
         case $1 in
@@ -98,6 +102,9 @@ sangui_install() (
     done
     if [[ $(id -u) == 0 ]]; then
         echo 'Do not run this installer as root.' >&2; return 2
+    fi
+    if [[ ${HOME:-} != /* ]]; then
+        echo 'HOME must be absolute and nonempty.' >&2; return 2
     fi
     data_home=${XDG_DATA_HOME:-$HOME/.local/share}
     if [[ $data_home != /* ]]; then
@@ -132,10 +139,15 @@ sangui_install() (
     printf 'Install: %s/.local/bin/sangui, resources in %s\n' "$HOME" "$data_home"
     if ((dry)); then return; fi
 
-    export PATH="$HOME/.blood/bin:$PATH"
-    if ! command -v blood >/dev/null; then
+    # Resolve Blood without allowing its private bin directory to shadow sudo,
+    # package managers, or other tools on the caller's PATH.
+    if [[ -x $HOME/.blood/bin/blood ]]; then
+        blood_bin="$HOME/.blood/bin/blood"
+    elif ! blood_bin=$(type -P blood); then
         echo 'Blood is required. Install it from https://github.com/anomalyco/blood#readme and rerun.' >&2; return 1
     fi
+    trap 'exit 130' INT
+    trap 'exit 143' HUP TERM
     if ((!skip)); then
         command -v "${deps[0]}" >/dev/null || { echo "Missing package manager: ${deps[0]}" >&2; return 1; }
         command -v sudo >/dev/null || { echo 'sudo unavailable; install dependencies manually and use --skip-deps.' >&2; return 1; }
@@ -151,7 +163,8 @@ sangui_install() (
 
     cd -- "$root" || return $?
     work=$(mktemp -d) || return $?
-    trap 'rm -rf -- "$work"' EXIT
+    printf -v quoted_work "%q" "$work"
+    trap "rm -rf -- $quoted_work" EXIT
     unset BLOOD_CC
     if [[ $distro != arch && $distro != cachyos ]]; then
         # Blood 0.0.25 accepts a clang wrapper via BLOOD_CC. Resolve
@@ -167,12 +180,13 @@ WRAPPER
         export SANGUI_CLANG="$(command -v clang)"
         export BLOOD_CC="$work/clang"
     fi
-    blood toolchain install 0.0.25 || return $?
-    BLOOD_TOOLCHAIN=0.0.25 blood build --release -o "$work/sangui" || return $?
+    "$blood_bin" toolchain install 0.0.25 || return $?
+    BLOOD_TOOLCHAIN=0.0.25 "$blood_bin" build --release -o "$work/sangui" || return $?
 
-    sangui_publish "$work/sangui" "${destinations[@]}" || return $?
-    echo 'Installed. Add ~/.local/bin to PATH if needed and follow README Quick start.'
-)
+    # Publish in this shell, not a child subshell. A signal received during a
+    # foreground rename is handled before EXIT cleanup and the caller returns.
+    sangui_publish "$work" "${destinations[@]}"
+}
 
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
     sangui_install "$@"

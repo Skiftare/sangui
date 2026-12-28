@@ -33,6 +33,7 @@ run tray tests/tray_test.c native/config.c native/icons.c $img
 run app-icons tests/app_icon_theme_test.c native/config.c native/icons.c native/settings_controls.c $img
 "$work/app-icons" --no-mime
 run notice-output -ffunction-sections -fdata-sections -Wl,--gc-sections -Wno-unused-function tests/notice_output_test.c $img $json $clip
+sh tests/blood_config_fixture.sh
 lib="$work/clipboard-ui.a"
 sh tests/build_blood_test_abi.sh "$lib" --clipboard
 run clip-panel clipboard/tests/panel_test.c $clip_sources $clip
@@ -65,6 +66,7 @@ if [ "${WORKSPACE:-}" = "$root" ]; then
         *) daemon='' ;;
     esac
     if [ -n "$daemon" ]; then
+        sh tests/blood_cli_fixtures.sh "$daemon"
         python3 tests/mock_palette_wallpaper.py "$daemon"
     fi
 fi

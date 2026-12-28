@@ -99,8 +99,7 @@ blood check
 blood test --engine vm -k video
 python3 tests/video_wallpaper.py
 sh tests/build_blood_test_abi.sh /tmp/libsangui-blood-abi.a
-cc tests/video_config_test.c native/config.c /tmp/libsangui-blood-abi.a $(pkg-config --cflags --libs glib-2.0) -lm -pthread -ldl -o video-config-test
-./video-config-test
+sh tests/blood_config_fixture.sh
 sh tests/build_blood_test_abi.sh /tmp/libsangui-host-abi.a --host
 cc tests/video_integration_ui.c $(find native -maxdepth 1 -name '*.c' ! -name host.c) \
   clipboard/native/{history,wayland,panel,thumbnail,ext-data-control-v1-protocol}.c \

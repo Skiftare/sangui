@@ -65,3 +65,11 @@ identities, Unicode normalization and GKeyFile persistence.
 See [native visual regression](design-review.md), [benchmarks](benchmarks.md) and [architecture](architecture.md) for reproducibility and remaining platform boundaries.
 
 Native fixtures that include `native/host.c` also need the rendering exports: `sh tests/build_blood_test_abi.sh /tmp/libsangui-host-abi.a --host`. Standalone chooser fixtures can use `--chooser`; policy and service fixtures can use the default archive.
+
+The video and notification configuration regressions run as native Blood tests:
+
+```sh
+sh tests/blood_config_fixture.sh
+```
+
+This isolated test package copies the actual `native/config.c`, shared Blood policy and required ABI headers into a disposable workspace. Blood owns the expected values, state transitions and assertions; a small test-only C bridge handles GLib temporary directory setup and string/slice marshaling. Native test processes use separate private XDG paths. The root workspace, shell runtime capabilities and existing C list/persistence rollback and ABI fixtures are unchanged.

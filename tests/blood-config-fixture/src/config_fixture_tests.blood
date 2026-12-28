@@ -1,0 +1,81 @@
+namespace config_fixture
+
+priv extern service NativeConfig {
+    fn open()->i32 = "fixture_open"
+    fn close()->i32 = "fixture_close"
+    fn load() = "cfg_load"
+    fn unload() = "cfg_close"
+    fn notices_enabled()->i32 = "cfg_notifications_enabled"
+    fn notices_set(enabled:i32)->i32 = "cfg_notifications_set"
+    fn margin(axis:i32)->i32 = "cfg_notification_margin"
+    fn notification_output_none()->i32 = "fixture_notification_output_none"
+    fn save()->i32 = "cfg_save"
+    fn wallpaper_managed()->i32 = "cfg_wallpaper_managed"
+    fn wallpaper_name(mut out:[u8])->i32 = "fixture_wallpaper_name"
+    fn video_outputs(names:[u8])->i32 = "fixture_video_outputs"
+    fn video_count()->i32 = "cfg_video_output_count"
+    fn video_selected(mut out:[u8])->i32 = "fixture_video_selected"
+    fn video_enabled(name:std.ffi.CStr)->i32 = "cfg_video_enabled"
+    fn create_media(mut out:[u8])->i32 = "fixture_create_media"
+    fn video_set_path(name:std.ffi.CStr,poster:i32,path:[u8])->i32 = "fixture_video_set_path"
+    fn video_set_enabled(name:std.ffi.CStr,enabled:i32)->i32 = "cfg_video_set_enabled"
+    fn video_revision(name:std.ffi.CStr)->u64 = "cfg_video_revision"
+    fn video_set_hwdec(name:std.ffi.CStr,enabled:i32)->i32 = "cfg_video_set_hwdec"
+    fn video_hwdec(name:std.ffi.CStr)->i32 = "cfg_video_hwdec"
+    fn video_retry(name:std.ffi.CStr)->i32 = "cfg_video_retry"
+    fn video_path(name:std.ffi.CStr,poster:i32,mut out:[u8])->i32 = "fixture_video_path"
+    fn video_select(index:i32)->i32 = "cfg_video_select"
+}
+
+test "notification config persists explicit opt-in through real native adapter" {
+    provide { NativeConfig } {
+        assert NativeConfig.open()==0
+        defer NativeConfig.close()
+        assert NativeConfig.notices_enabled()==0
+        assert NativeConfig.margin(0)==12&&NativeConfig.margin(1)==12
+        assert NativeConfig.notification_output_none()==1
+        assert NativeConfig.notices_set(1)==0&&NativeConfig.notices_enabled()==1
+        NativeConfig.unload();NativeConfig.load()
+        assert NativeConfig.notices_enabled()==1
+        assert NativeConfig.notices_set(0)==0&&NativeConfig.notices_enabled()==0
+        NativeConfig.unload();NativeConfig.load();assert NativeConfig.notices_enabled()==0
+        assert NativeConfig.close()==0
+    }
+}
+
+
+priv fn output_is(want:str)->bool needs {NativeConfig} {
+    let out:[u8;256]=[0;256];let n=NativeConfig.video_selected(mut out)
+    n>=0&&n<=256&&std.text.from_utf8_lossy(out[0..n.to_u64()])==want
+}
+
+test "video config preserves output selection, validation, revisions, reload and explicit enable" {
+    provide { NativeConfig } {
+        assert NativeConfig.open()==0
+        defer NativeConfig.close()
+        let text:[u8;256]=[0;256];let n=NativeConfig.wallpaper_name(mut text)
+        assert NativeConfig.wallpaper_managed()==0&&n==5&&std.text.from_utf8_lossy(text[0..5])=="Pulse"
+        assert NativeConfig.video_outputs(std.bytes.of_str("DP-1\nHDMI-A-1\nall\nDP-1\nDP-2"))==1
+        assert NativeConfig.video_count()==3&&output_is("DP-1")&&NativeConfig.video_enabled(c"DP-1")==0
+        let path:[u8;4096]=[0;4096];let pn=NativeConfig.create_media(mut path)
+        assert pn>0&&pn<=4096
+        let media=path[0..pn.to_u64()]
+        assert NativeConfig.video_set_path(c"DP-1",0,std.bytes.of_str("https://example.com/a.mp4"))<0
+        assert NativeConfig.video_set_enabled(c"DP-1",1)<0
+        assert NativeConfig.video_set_path(c"DP-1",0,media)==0&&NativeConfig.video_enabled(c"DP-1")==0
+        let before=NativeConfig.video_revision(c"DP-1")
+        assert NativeConfig.video_set_enabled(c"DP-1",1)==0&&NativeConfig.video_revision(c"DP-1")>before
+        assert NativeConfig.video_enabled(c"HDMI-A-1")==0&&NativeConfig.wallpaper_managed()==0
+        assert NativeConfig.video_set_hwdec(c"DP-1",1)==0&&NativeConfig.video_hwdec(c"DP-1")==1
+        let rev=NativeConfig.video_revision(c"DP-1");assert NativeConfig.save()==0;NativeConfig.load()
+        assert NativeConfig.video_revision(c"DP-1")==rev
+        assert NativeConfig.video_retry(c"DP-1")==0&&NativeConfig.video_revision(c"DP-1")>rev
+        assert NativeConfig.video_set_path(c"DP-1",1,[])==0&&NativeConfig.video_enabled(c"DP-1")==1
+        let returned:[u8;4096]=[0;4096];let rn=NativeConfig.video_path(c"DP-1",0,mut returned)
+        assert rn==pn&&returned[0..rn.to_u64()]==media
+        assert NativeConfig.video_select(1)==0&&output_is("HDMI-A-1")
+        assert NativeConfig.video_outputs(std.bytes.of_str("DP-1\nDP-2"))==1&&output_is("DP-1")
+        assert NativeConfig.video_set_path(c"DP-1",0,[])==0&&NativeConfig.video_enabled(c"DP-1")==0
+        assert NativeConfig.close()==0
+    }
+}
